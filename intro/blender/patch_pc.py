@@ -21,4 +21,5 @@ for name, tall in (('Quer', False), ('Hoch', True)):
     c.data.animation_data_clear(); curves(c.data, {('lens', 0): [k[2] for k in K], ('dof.aperture_fstop', 0): [k[3] for k in K], ('dof.focus_distance', 0): [k[4] for k in K]}, frames)
 for n in ('Boden', 'Wand'):
     for w in O[n].data.vertices: w.co.x = math.copysign(135, w.co.x)
+for w in O['Wand'].data.vertices: w.co.y = math.copysign(60, w.co.y)      # im Hochformat sah man sonst das Ende der Wand
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=True); print('KORREKTUR FERTIG', out, os.path.getsize(out)//1024, 'KB', flush=True)
