@@ -42,7 +42,7 @@ def main(out):
         else: bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=r1)
         me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); me.materials.append(MAT[name]); o = bpy.data.objects.new(name, me); s.collection.objects.link(o); o.rotation_mode = 'QUATERNION'; ms = []
         for t in tt:
-            x = t-(LAND+.24); k = 1e-5 if x <= 0 else (1+.9*math.exp(-9*x)*math.sin(x*22))*ss(x, 0, .10); k *= 1+(.10 if r0 else .05)*math.sin(x*7.5); k *= 1-ss(t, T0-.20, T0-.06); k = max(k, 1e-5); ms.append(T(X(29), -D+.02, Y0+4.5*P) @ Sc(k, k, k))
+            x = t-DOT; k = 1e-5 if x <= 0 else (1+.9*math.exp(-9*x)*math.sin(x*22))*ss(x, 0, .10); k *= 1+(.10 if r0 else .05)*math.sin(x*7.5); k *= 1-ss(t, T0-.20, T0-.06); k = max(k, 1e-5); ms.append(T(X(29), -D+.02, Y0+4.5*P) @ Sc(k, k, k))
         bake(o, ms, frames)
     # CONNECT und Träger
     L, _ = place(CONNECT); rnd.seed(5)

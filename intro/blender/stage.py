@@ -11,7 +11,7 @@ def stage():
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.010, .014, .024, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .6
     def plane(name, size, m, k):
         me = bpy.data.meshes.new(name); x, y = size[0]/2, size[1]/2; me.from_pydata([(-x, -y, 0), (x, -y, 0), (x, y, 0), (-x, y, 0)], [], [(0, 1, 2, 3)]); me.materials.append(MAT[k]); o = bpy.data.objects.new(name, me); s.collection.objects.link(o); o.matrix_world = m; return o
-    plane('Boden', (90, 60), T(cx, 0, 0), 'floor'); plane('Wand', (90, 40), T(cx, 13, 0) @ Rx(PI/2), 'wall')
+    plane('Boden', (270, 60), T(cx, 0, 0), 'floor'); plane('Wand', (270, 40), T(cx, 13, 0) @ Rx(PI/2), 'wall')
     top = [area('Himmel', (cx, 0, 8.5), (cx, 0, 0), 17, 4, 620, (1, .97, .94)),
            area('Front', (cx, -6.2, 8.2), (cx, 0, 1.4), 20, 2.6, 1280, (1, .975, .945))]
     area('Schluessel', (cx-11, -6.5, 5.2), (cx-3, 0, 1.8), 4, 4, 780, (1, .955, .89))

@@ -1,7 +1,7 @@
 """Ablauf: alle Bewegungen als Funktionen der Zeit (Sekunden), dazu die Ereignisse für den Ton."""
 from scene import *
 G = 30.; TOP = lambda r: Y0+r*P+CAP
-PADS = [(3, 5, 0), (6, 5, 1), (9, 5, 2), (12, 4, 2), (15, 5, 2), (18, 5, 3), (21, 5, 3), (24, 5, 4), (26, 1, 4)]     # (Einheit, Reihen darunter, Buchstabe)
+PADS = [(3, 5, 0), (6, 5, 1), (9, 5, 2), (12, 4, 2), (15, 5, 2), (18, 5, 3), (21, 5, 3), (24, 5, 4), (26.16, 1, 4)]     # (Einheit, Reihen darunter, Buchstabe)
 BASE = Y0+5*P+LOW+CAP                               # SIMPLI steht am Ende auf CONNECT
 EV = []
 def ev(t, kind, **k): EV.append(dict(t=round(t, 4), kind=kind, **k))
@@ -14,7 +14,7 @@ for k in range(len(PADS)-1):
     tu = math.sqrt(2*up/G); td = math.sqrt(2*(up+za-zb)/G); HOPS.append(dict(t0=t, tu=tu, a=tu+td, ua=ua, ub=ub, za=za, zb=zb, lb=lb, rb=rb, up=up)); t += tu+td
     ev(t, 'hop', k=k, u=ub, last=k == 7); LAND = t; t += CONTACT
 LEAP = LAND+1.16; AIR = 1.02; T0 = LEAP+AIR         # Sprung in die Lücke, Einrasten
-ev(LAND+.24, 'dot'); ev(LEAP, 'leap'); ev(T0, 'dock')
+DOT = LAND+.12; ev(DOT, 'dot'); ev(LEAP, 'leap'); ev(T0, 'dock')
 WAVE_T = .72; WAVE_R = 12.4
 JUMP = T0+.98; GW = 17.; WUP = BASE+.50; WTU = math.sqrt(2*WUP/GW); WTD = math.sqrt(2*.50/GW); WAIR = WTU+WTD; LAG = .042
 LANDED = JUMP+WAIR; END_LAND = LANDED+5*LAG
@@ -66,6 +66,9 @@ def flap_simpli(i, r, u, t, seed):
 def edge_tilt(a, half=.38):
     """Kippen um die untere linke (a>0) oder rechte Kante"""
     s = -1 if a > 0 else 1; return T(s*half, 0, 0) @ Ry(-a) @ T(-s*half, 0, 0)
+def clear(m):
+    """hält den Helden aus dem Stamm des L heraus: so weit nach rechts, dass keine Ecke hineinragt"""
+    lo = min((m @ Vector((x, y, z)))[0] for x in (-.38, .38) for y in (-D, D) for z in (0, P)); return T(max(0, X(25)+.004-lo), 0, 0) @ m
 def hero(t):
     """(Lage in der Welt, Klappe 0..1)"""
     u, r, _ = PADS[0]; z = TOP(5)
@@ -80,21 +83,22 @@ def hero(t):
             q = x/h['a']; z = h['za']+h['up']-G*(h['tu']-x)**2/2; vz = abs(h['tu']-x)*G; sz = 1+min(.09, .012*vz)
             big = k == 7; th = math.radians(13 if not big else 20)*math.sin(2*PI*q**.85); yaw = math.radians(13)*math.sin(PI*q)*(1 if k % 2 else -.55)
             v = (.05+.42*ss(q, .45, .8))*(1-ss(q, .93, 1.)) if not big else .62*ss(q, .3, .6)*(1-ss(q, .94, 1))
-            return T(X(mix(h['ua'], h['ub'], q)), 0, z) @ T(0, 0, .2) @ Ry(-th) @ T(0, 0, -.2) @ Rz(yaw) @ squash(sz), v
+            xx = X(mix(h['ua'], h['ub'], q)) if not big else mix(X(h['ua']), X(h['ub'])+.05*math.sin(PI*q), 1-(1-min(1, q/.55))**2)      # erst über die Kante, dann fallen
+            return T(xx, 0, z) @ T(0, 0, .2) @ Ry(-th) @ T(0, 0, -.2) @ Rz(yaw) @ squash(sz), v
         if t < n:
             q = (t-h['t0']-h['a'])/(n-h['t0']-h['a']); a = .15 if k < 7 else .24; return T(X(h['ub']), 0, h['zb']) @ squash(1-a*math.sin(PI*q)), .06*math.sin(PI*q)
     if t < LEAP:                                      # sieht die Lücke, sieht dich an, geht in die Hocke
         x = t-LAND; u, r, _ = PADS[-1]; sz = 1-ring(x-.085, -.05, 4.8, 8)
-        tilt = math.radians(17)*(s5(x, .20, .40)-s5(x, .62, .76)); tilt += math.radians(2.6)*math.sin(2*PI*(x-.42)*7)*ss(x, .42, .46)*(1-ss(x, .56, .62)); yaw = math.radians(20)*(s5(x, .16, .36)-s5(x, .60, .76))-math.radians(9)*(s5(x, .60, .76)-s5(x, .92, 1.02))
-        v = max(.20*(ss(x, .24, .34)-ss(x, .56, .64)), burst(x-.74, .26, .17)); c = s5(x, .86, 1.06); g = ss(x, 1.10, 1.16); sz -= .24*c*(1-g)-.06*g; lean = math.radians(-6)*c*(1-g)
-        return T(X(u), 0, TOP(r)) @ edge_tilt(tilt+lean) @ Rz(yaw) @ squash(sz), v
+        tilt = math.radians(12)*(s5(x, .20, .40)-s5(x, .62, .76)); tilt += math.radians(2.6)*math.sin(2*PI*(x-.42)*7)*ss(x, .42, .46)*(1-ss(x, .56, .62)); yaw = math.radians(20)*(s5(x, .16, .36)-s5(x, .60, .76))-math.radians(9)*(s5(x, .60, .76)-s5(x, .92, 1.02))
+        v = max(.20*(ss(x, .24, .34)-ss(x, .56, .64)), burst(x-.74, .26, .17)); c = s5(x, .86, 1.06); g = ss(x, 1.10, 1.16); sz -= .27*c*(1-g)-.06*g
+        return clear(T(X(u), 0, TOP(r)) @ edge_tilt(tilt) @ Rz(yaw) @ squash(sz)), v
     if t < T0:                                        # großer Sprung, in der Mitte fast angehalten
         s = (t-LEAP)/AIR; q = s+.135*math.sin(2*PI*s); za, zd, za2 = TOP(1), 4*P, 4*P+.80; ta = .60
-        z = za2-(za2-za)*((ta-q)/ta)**2 if q < ta else za2-(za2-zd)*((q-ta)/(1-ta))**2; x = mix(X(26), X(29), ss(q, 0, .80)); yaw = 2*PI*s5(q, .04, .90)
+        z = za2-(za2-za)*((ta-q)/ta)**2 if q < ta else za2-(za2-zd)*((q-ta)/(1-ta))**2; x = mix(X(PADS[-1][0]), X(29), ss(q, 0, .80)); yaw = 2*PI*s5(q, .04, .66)
         th = math.radians(12)*math.sin(2*PI*q)*(1-q); sz = 1+.07*(1-ss(q, .05, .4))+.05*ss(q, .8, 1.); v = .70*ss(q, .18, .5)*(1-ss(q, .80, .985))
         return T(x, 0, z) @ T(0, 0, .2) @ Ry(-th) @ T(0, 0, -.2) @ Rz(yaw) @ squash(sz), v
-    v = max(burst(t-T0-.10, .34, .30), burst(t-(JUMP+WAIR)-.02, .30, .28)); x = t-WINK; v = max(v, .42*(ss(x, 0, .13)-ss(x, .30, .38)), burst(x-.44, .10, .12))
-    return letter(5, t) @ T(X(29), 0, 4*P), v
+    v = max(burst(t-T0-.10, .34, .30), burst(t-(JUMP+WAIR)-.02, .30, .28)); x = t-WINK; v = max(v, .60*(ss(x, 0, .13)-ss(x, .30, .38)), burst(x-.44, .10, .12)); b = -.07*(ss(x, -.12, 0)-ss(x, 0, .10))+.09*(ss(x, 0, .12)-ss(x, .30, .42))
+    return letter(5, t) @ T(X(29), 0, 4*P) @ squash(1+b), v
 
 # --- Geburt des Helden: letzte Schraube zuerst in Nahaufnahme, dann alles auf einmal ---
 def birth(p, k):
