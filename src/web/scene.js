@@ -191,7 +191,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const lathe = p => new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 64), outer = lathe([[.210, 0], [.2085, .012], [.200, .050], [.184, .088], [.160, .124], [.128, .154], [.092, .176], [.056, .190], [.026, .197], [.022, .230], [.0, .232]]), innerG = lathe([[.2075, .001], [.198, .046], [.181, .084], [.157, .119], [.125, .149], [.090, .170], [.0, .184]]);
   { const p = innerG.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const t = p.getY(i) / .184; c.set([1, .74 + .10 * t, .44 + .20 * t].map(v => v * (.42 + 1.05 * t * t)), i * 3); } innerG.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
   const head = () => { const g = new THREE.Group(), o = new THREE.Mesh(outer, shadeM), b = new THREE.Mesh(new THREE.SphereGeometry(.052, 32, 20), bulbM), n = new THREE.Mesh(innerG, innerM); b.position.y = .062; n.renderOrder = 1; b.renderOrder = 2; o.renderOrder = 3; g.add(o, n, b); return g; }; // erst innen, dann außen: der Schirm deckt das helle Innere immer zu
-  const lampG = new THREE.Group(), arcHead = head(); arcHead.position.set(.84, 1.12, 0); lampG.add(new THREE.Mesh(geo.lampstem, darkM), arcHead); lampG.children[0].castShadow = lampG.children[0].receiveShadow = true;
+  const lampG = new THREE.Group(), arcHead = head(); arcHead.position.set(.84, 1.12, 0); lampG.scale.setScalar(1.22); lampG.add(new THREE.Mesh(geo.lampstem, darkM), arcHead); lampG.children[0].castShadow = lampG.children[0].receiveShadow = true;
   const pend = head(), cordU = { top: { value: 1 }, o: { value: 1 }, c: { value: new THREE.Color() } }; // Kabel läuft oben weich aus, statt unter der Kopfzeile abzureißen
   { const k = new THREE.Mesh(new THREE.CylinderGeometry(.0032, .0032, 6, 8), new THREE.ShaderMaterial({ transparent: true, uniforms: { ...cordU, res }, vertexShader: 'void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec2 res; uniform float top,o; uniform vec3 c; void main(){ gl_FragColor=vec4(c,o*smoothstep(top,top-.07,gl_FragCoord.y/res.y)); }' })); k.position.y = 3.23; k.frustumCulled = false; k.renderOrder = 4; pend.add(k); }
   plant.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); roomG.add(plant, lampG, pend);
@@ -282,10 +282,10 @@ export async function createStage(canvas, engine, assets, tier) {
     // Einrichtung rückt weich mit, wenn das Möbel wächst. Der Schirm hängt nie im Möbel.
     const port = H > W * 1.05, wd = b[3] - b[0], L = b[6] || 0, glide = (o, x, y, z, q = 5) => o.position.set(damp(o.position.x, x, q * k, dt), damp(o.position.y, y, q * k, dt), damp(o.position.z, z, q * k, dt)), jump = port !== lampAt.port; lampAt.port = port;
     side.visible = L > 0; side.position.x = b[3] + .11; if (L) port ? glide(plant, b[0] - .40, 0, .02) : glide(plant, b[3] - .20, 0, b[5] + .46); else glide(plant, b[3] + (port ? .40 : .52), 0, .02); plant.scale.setScalar(port ? .82 : 1);
-    lampG.visible = !port; const high = b[4] > 1.02; glide(lampG, b[0] - (high ? 1.16 : .50), 0, high ? .05 : -.02);
-    const hang = port && b[4] < 1.70 ? 1 : 0; glide(pend, hx + wd * .24, Math.max(1.02, b[4] + .40), .06, jump ? 1e3 : 4); lampAt.o = damp(lampAt.o, hang, 7 * k, dt); pend.visible = port && lampAt.o > .02; cordU.top.value = 1 - Math.max(0, rect.y - 6) / H;
+    lampG.visible = !port; const high = b[4] > 1.02; glide(lampG, b[0] - (high ? 1.46 : 1.26), 0, .04); // Schirm leuchtet neben dem Möbel, nicht darauf
+    const hang = port && b[4] < 1.70 ? 1 : 0; glide(pend, hx + wd * .24, Math.max(1.5, b[4] + .72), .06, jump ? 1e3 : 4); lampAt.o = damp(lampAt.o, hang, 7 * k, dt); pend.visible = port && lampAt.o > .02; cordU.top.value = 1 - Math.max(0, rect.y - 6) / H;
     glide(art, hx + (port ? -wd * .23 : wd * .16), Math.max(port ? 1.46 : 1.62, b[4] + (port ? .72 : .62)), -.285); art.visible = b[4] < 1.3 && !(port && wd < 1.1) && !L;
-    if (port) lampL.position.copy(pend.position); else lampL.position.copy(lampG.position).add(arcHead.position); lampL.position.y += .03; lampL.target.position.copy(lampL.position).y -= 1; lampL.target.updateMatrixWorld();
+    if (port) lampL.position.copy(pend.position); else lampL.position.copy(arcHead.position).multiplyScalar(lampG.scale.x).add(lampG.position); lampL.position.y += .03; lampL.target.position.copy(lampL.position).y -= 1; lampL.target.updateMatrixWorld();
   }
 
   // ---------- Dein Zimmer: das Foto als Bühne ----------

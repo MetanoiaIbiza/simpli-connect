@@ -20,7 +20,7 @@
   <div id="mats" role="group" aria-label="Material"><span class="lab">Material</span></div>
   <button id="ext" class="tb" aria-pressed="false" data-i="ext">Aufsatz</button>
   <div id="acts">
-    <button id="undo" class="tb" data-i="undo">Zurück</button><button id="redo" class="tb" data-i="redo">Vor</button>
+    <button id="fresh" class="tb" data-i="fresh">Neu</button><button id="undo" class="tb" data-i="undo">Zurück</button><button id="redo" class="tb" data-i="redo">Vor</button>
     <button id="day" class="tb" data-i="sun" aria-pressed="false">Day</button><button id="share" class="tb" data-i="share">Teilen</button>
     <button id="save" class="tb" data-i="save">Speichern</button>
   </div>
@@ -28,8 +28,6 @@
 </header>
 
 <section id="colors" class="card" role="group" aria-label="Farbe"><div class="cap"><span class="lab">Farbe</span><b id="colName"></b></div></section>
-<section id="format" class="card" role="group" aria-label="Format"><span class="lab">Format</span>
-  <button data-w="80"><b>80</b><small>75 cm</small></button><button data-w="40"><b>40</b><small>38 cm</small></button></section>
 <ol id="steps" class="card"><li>Modul wählen</li><li>Leuchtenden Punkt antippen</li><li>In den Warenkorb</li></ol>
 
 <nav id="rail" class="card" aria-label="Bauen und Ansehen">
@@ -46,9 +44,9 @@
 <div id="tuneBox" class="card" hidden><label><span>Blickwinkel</span><output id="tPitchV"></output><input id="tPitch" type="range" min="-12" max="62" step=".25"></label><label><span>Kamerahöhe</span><output id="tHighV"></output><input id="tHigh" type="range" min=".7" max="2.6" step=".01"></label><button id="walls" role="switch" aria-checked="true">An Wänden einrasten<i></i></button></div>
 <button id="spin" class="off" aria-label="Möbel drehen" data-i="turn"></button><input id="file" type="file" accept="image/*" tabindex="-1" aria-label="Foto von deinem Zimmer">
 <button id="flip" aria-label="Zwischen Farbe und Material wechseln"><span class="lab"></span><b></b></button>
-<button id="fmt" class="card" data-i="down"><span></span></button>
 <div id="nav"><button id="prev" class="rd" aria-label="Vorheriges Modul" data-i="left"></button>
-  <button id="modName"><b></b><small></small></button><button id="pill" aria-label="Format wechseln"><i></i><i></i></button>
+  <div id="pick"><button id="modName"><b></b><small></small></button>
+    <div id="size" class="card" role="group" aria-label="Breite des Moduls"><button data-w="80"><i></i><b>80</b><small>75 cm</small></button><button data-w="40"><i></i><b>40</b><small>38 cm</small></button></div></div>
   <button id="next" class="rd" aria-label="Nächstes Modul" data-i="right"></button></div>
 
 <section id="price" class="card"><div class="ph"><span class="lab">Dein Möbel</span><span id="elems"></span></div>

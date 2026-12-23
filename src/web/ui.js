@@ -4,6 +4,7 @@ export const euro = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2, m
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const I = {
   ext: '<path d="M4 11h16v8H4zM8 11V7h8v4M12 7V4"/>', undo: '<path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 11h-2"/>', redo: '<path d="m16 5 4 4-4 4M20 9h-9a6 6 0 0 0 0 11h2"/>',
+  fresh: '<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400"/><path d="M19.800 3.200v4h-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100"/>',
   share: '<circle cx="6" cy="12" r="2.600"/><circle cx="17.500" cy="5.500" r="2.600"/><circle cx="17.500" cy="18.500" r="2.600"/><path d="m8.300 10.700 7-4M8.300 13.300l7 4"/>', save: '<path d="M12 4v10M8 10.500l4 4 4-4M4 16v3.500h16V16"/>',
   cart: '<path d="M3 4h2.500l2.200 11h10.300L20 7.500H6.300"/><circle cx="9" cy="19" r="1.300"/><circle cx="16.500" cy="19" r="1.300"/>', module: '<path d="M4 4h16v16H4zM12 4v16M4 12h16"/>',
