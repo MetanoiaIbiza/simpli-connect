@@ -62,7 +62,7 @@ export function createRooms(ctx) {
       fragmentShader: `#include <common>\n#include <packing>\n#include <lights_pars_begin>\n#include <shadowmap_pars_fragment>\n` + LIB + PANE + `
         uniform vec3 tone,tile,mainP,gloss; uniform sampler2D mapT,nrmT,tM; uniform vec3 skyT; uniform float relief,sunOn,thru,real; uniform int face; uniform vec2 res; uniform vec4 spot[6]; varying vec3 wP,wM; varying vec2 vUv;
         float hs(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-        void main(){ vec3 P=wP, N=normalize(wM);
+        void main(){ vec3 P=wP, N=normalize(wM), K=vec3(clamp(P.x,R0.x+.004,R1.x-.004),P.yz); float ox=abs(P.x-K.x); // K: Punkt im Zimmer. Hinter einer ausgeblendeten Seitenwand läuft der Boden mit ihrem Licht weiter
         #ifdef WALL
           { vec3 l=P-wO; vec2 w=vec2(dot(l,wU)/dot(wU,wU),dot(l,wV)/dot(wV,wV)); if(abs(dot(l,wN))<.02&&w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) discard; }
         #endif
@@ -74,12 +74,12 @@ export function createRooms(ctx) {
           { vec3 a=texture2D(mapT,vUv).rgb; alb*=a; }
         #endif
           vec3 NF=face==0?vec3(0.,1.,0.):face==1?vec3(0.,0.,1.):face==2?vec3(1.,0.,0.):face==3?vec3(-1.,0.,0.):face==4?vec3(0.,-1.,0.):vec3(0.,0.,-1.), TX=abs(NF.x)>.5?vec3(0.,0.,1.):vec3(1.,0.,0.), TY=abs(NF.y)>.5?vec3(0.,0.,1.):vec3(0.,1.,0.), Nd=normalize(N+(TX*nr.x+TY*nr.y)*relief);
-          vec3 E=lmAt(P,face); float turn=dot(N,NF); E*=mix(1.+.55*dot(N,L),1.,clamp(turn,0.,1.))*max(.35,1.+(dot(Nd,L)-dot(N,L))*.9);
+          vec3 E=lmAt(K,face)/(1.+ox*.22); float turn=dot(N,NF); E*=mix(1.+.55*dot(N,L),1.,clamp(turn,0.,1.))*max(.35,1.+(dot(Nd,L)-dot(N,L))*.9);
         #ifdef FLOOR
           for(int i=0;i<6;i++){ vec4 s=spot[i]; if(s.z<=0.) continue; vec2 q=(P.xz-s.xy)/s.zw; E*=1.-.62*exp(-dot(q,q)*1.6); }
         #endif
         #if NUM_SPOT_LIGHT_SHADOWS > 0
-          if(sunOn>.01){ vec3 s=normalize(sunP-P); float c=dot(Nd,s); c=mix(max(c,0.),abs(c),thru); if(dot(N,s)>0.||thru>0.){ float o=pane(P); if(o>.002){ SpotLightShadow q=spotLightShadows[0]; o*=getShadow(spotShadowMap[0],q.shadowMapSize,q.shadowIntensity,q.shadowBias,q.shadowRadius,vSpotLightCoord[0]); E+=sunC*(c*o*.3183); } } }
+          if(sunOn>.01){ vec3 s=normalize(sunP-P); float c=dot(Nd,s); c=mix(max(c,0.),abs(c),thru); if(dot(N,s)>0.||thru>0.){ float o=ox>.006?0.:pane(P); if(o>.002){ SpotLightShadow q=spotLightShadows[0]; o*=getShadow(spotShadowMap[0],q.shadowMapSize,q.shadowIntensity,q.shadowBias,q.shadowRadius,vSpotLightCoord[0]); E+=sunC*(c*o*.3183); } } }
         #endif
           vec3 col=alb*(E+skyT*thru), V=normalize(cameraPosition-P);
         #ifdef FLOOR
@@ -134,7 +134,7 @@ export function createRooms(ctx) {
       #ifdef LEAF
         reflectedLight.directDiffuse+=directLight.color*max(dot(-geometryNormal,directLight.direction),0.)*(material.diffuseColor+.02)*vec3(.22,.28,.06);
       #endif`)); };
-  const std = (o, glow) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = s => { sunny(s); if (glow) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=mix(vec3(.62,.40,.20),vec3(1.),pow(abs(dot(normalize(vNormal),normalize(vViewPosition))),.6));'); }; m.customProgramCacheKey = () => glow ? 'rg' : 'r'; if (glow) glows.push([m, glow]); return m; };
+  const std = (o, glow) => { const m = new THREE.MeshStandardMaterial(o), gone = m.userData.gone = { value: 0 }; m.onBeforeCompile = s => { sunny(s); s.uniforms.gone = gone; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float gone;\nvoid main() {\n if(gone>.004&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<gone)discard;'); if (glow) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=mix(vec3(.62,.40,.20),vec3(1.),pow(abs(dot(normalize(vNormal),normalize(vViewPosition))),.6));'); }; m.customProgramCacheKey = () => glow ? 'rg' : 'r'; if (glow) glows.push([m, glow]); return m; };
   const put3 = (p, geom, m, x = 0, y = 0, z = 0, sh = true) => { const o = new THREE.Mesh(geom, m); o.position.set(x, y, z); o.castShadow = sh; o.receiveShadow = true; p.add(o); return o; }, lathe = (p, n = 56) => new THREE.LatheGeometry(p.map(q => new V2(...q)), n), rod = (r, h, r2 = r) => new THREE.CylinderGeometry(r2, r, h, 20).translate(0, h / 2, 0);
   let glows = [], lampO = [], art = null, rug = null, plant = null, chair = null, vase = null;
   /** Leuchten. Der Ursprung ist die Lichtquelle, cord reicht zur Decke, foot steht am Boden. */
@@ -165,16 +165,16 @@ export function createRooms(ctx) {
     const s = put3(o, cu(.62, .15, .62, .06), f, 0, .37, .02); s.rotation.x = -.07; const b = put3(o, cu(.62, .15, .58, .06), f, 0, .66, -.33); b.rotation.x = PI / 2 - .30; const bar = (x0, y0, z0, x1, y1, z1, r = .014) => { const a = new V3(x0, y0, z0), d = new V3(x1, y1, z1).sub(a), m = put3(o, rod(r, d.length(), r * .8), w); m.position.copy(a); m.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.normalize()); };
     for (const x of [-.345, .345]) { bar(x, 0, .30, x, .56, .24); bar(x, 0, -.36, x, .52, -.28); bar(x, .56, .27, x, .53, -.34, .016); bar(x, .27, .27, x, .24, -.30, .012); } bar(-.345, .27, .27, .345, .27, .27, .012); bar(-.345, .24, -.30, .345, .24, -.30, .012); return o; }
 
-  const X3 = new THREE.Color(), MB = new THREE.Matrix4(), X = new V3(), Y = new V3(), Z = new V3(), far = 14;
+  let box = [0, 0, 0, 1, 1]; const X3 = new THREE.Color(), MB = new THREE.Matrix4(), X = new V3(), Y = new V3(), Z = new V3(), far = 14;
   const span = b => Math.max(b[4], b[3] - b[0], (b[6] || 0) * 1.3);
   /** Zimmer um das Möbel herum bauen. b: Hülle, port: Handy hochkant. Auf der Fensterseite ist Platz für Leuchte und Sessel, auf der anderen rückt die Wand näher. */
   function layout(b, port, dt, k = 1) {
     const wl = b[8] || 0, wr = b[9] || 0, flip = wl > 0 && !wr, near = port ? .60 : 1.15, wide = port ? 1.55 : 2.05, w = b[3] - b[0], cx = (b[0] + b[3]) / 2, wing = Math.max(wl, wr), a0 = U.R0.value, a1 = U.R1.value, f = first ? 1e3 : 3.2 * k, W = S.win; T.flip = flip; T.port = port;
-    const to = [b[0] - (wl ? .11 : flip ? near : wide), b[3] + (wr ? .11 : flip ? wide : near), Math.max(2.72, b[4] + .46), Math.max(port ? 5.6 : 5.2, wing + 3.6)], was = [a0.x, a1.x, a1.y, a1.z]; a0.x = damp(a0.x, to[0], f, dt); a1.x = damp(a1.x, to[1], f, dt); a1.y = damp(a1.y, to[2], f, dt); a1.z = damp(a1.z, to[3], f, dt); a0.z = ZW;
+    const to = [b[0] - (wl ? .11 : flip ? near : wide), b[3] + (wr ? .11 : flip ? wide : near), Math.max(2.72, b[4] + .46), Math.max(port ? 5.6 : 5.2, wing + 3.6)], was = [a0.x, a1.x, a1.y, a1.z]; a0.x = damp(a0.x, to[0], f, dt); a1.x = damp(a1.x, to[1], f, dt); a1.y = damp(a1.y, to[2], f, dt); a1.z = damp(a1.z, to[3], f, dt); a0.z = ZW; box = b;
     if (Math.abs(was[0] - a0.x) + Math.abs(was[1] - a1.x) + Math.abs(was[2] - a1.y) + Math.abs(was[3] - a1.z) > .0015) stir(6);
     const x0 = a0.x, x1 = a1.x, H = a1.y, c = (x0 + x1) / 2, B = x1 - x0; const put = (o, x, y, z, a, h, d) => { o.position.set(x, y, z); o.scale.set(a, h, d); };
-    const L = 16, zl = ZW + L / 2; put(face[0], c, 0, zl, B, 1, L); put(face[1], c, H / 2, ZW, B, H, 1); put(face[2], x0, H / 2, zl, 1, H, L); put(face[3], x1, H / 2, zl, 1, H, L); put(face[4], c, H, zl, B, 1, L);
-    skirts.forEach((o, i) => { put(o, i === 0 ? c : i === 1 ? x0 : x1, 0, i ? zl : ZW, 1, S.skirt.h, i ? L : B); o.rotation.y = [-PI / 2, 0, PI][i]; });
+    const L = 16, zl = ZW + L / 2, BX = B + 18; put(face[0], c, 0, zl, BX, 1, L); put(face[1], c, H / 2, ZW, BX, H, 1); put(face[2], x0, H / 2, zl, 1, H, L); put(face[3], x1, H / 2, zl, 1, H, L); put(face[4], c, H, zl, BX, 1, L);
+    skirts.forEach((o, i) => { put(o, i === 0 ? c : i === 1 ? x0 : x1, 0, i ? zl : ZW, 1, S.skirt.h, i ? L : BX); o.rotation.y = [-PI / 2, 0, PI][i]; });
     // Fenster: links, bei Eckmöbeln links auf der rechten Seite, oder als Lichtschlitz in der Decke
     const zc = Math.max(1.55 + W.w / 2 - .55, wing + .45 + W.w / 2); if (W.top) { U.wO.value.set(x1, H, .30); U.wU.value.set(-B, 0, 0); U.wV.value.set(0, 0, W.h); U.wN.value.set(0, -1, 0); X.set(-1, 0, 0); Y.set(0, 0, 1); Z.set(0, 1, 0); } else { const s = flip ? -1 : 1, h = W.h; U.wO.value.set(flip ? x1 : x0, W.y, zc - s * W.w / 2); U.wU.value.set(0, 0, s * W.w); U.wV.value.set(0, h, 0); U.wN.value.set(s, 0, 0); X.set(0, 0, s); Y.set(0, 1, 0); Z.set(-s, 0, 0); }
     G.area.value = U.wU.value.length() * U.wV.value.length(); win.quaternion.setFromRotationMatrix(MB.makeBasis(X, Y, Z)); win.position.copy(U.wO.value); win.scale.x = W.top ? B : 1; const wf = W.top ? 4 : flip ? 3 : 2; if (win.userData.f !== wf) { win.userData.f = wf; win.traverse(o => { if (o.material?.userData.own) o.material.userData.own.face.value = wf; }); }
@@ -189,8 +189,8 @@ export function createRooms(ctx) {
     lampO.forEach((o, i) => { const p = G.lpP.value[i], u = o.userData; o.position.set(p.x, p.y, p.z); if (S.lamps[i].t === 'sconce') o.position.z = -.17; if (S.lamps[i].t === 'slit') o.position.set(T.flip ? x0 + .012 : x1 - .012, 1.1, ZW + .012); for (const c of o.children) { const v = c.userData; if (v.up) { const y = u.cord ?? .05; c.position.y = y; c.scale.y = Math.max(.01, H - p.y - y); } if (v.top) c.position.y = H - p.y; if (v.down) { c.position.y = -p.y; c.scale.y = p.y - (u.stem[3] || 0); } if (v.base) c.position.y = -p.y; } if (u.stem) spot(p.x, p.z, u.stem[2] * 1.5, u.stem[2] * 1.5); else if (u.floor) { o.position.y = u.floor; p.y = u.floor; spot(p.x, p.z, .26, .26); } });
     const hi = b[4] > 1.32 || wing && w < 1.9; art.visible = !hi; art.scale.setScalar(port ? .56 : .84); go(art, cx - q * (port ? Math.round(w / .76) % 2 ? .38 : 0 : w * .16), b[4] + (port ? .37 : Math.max(.50, 1.44 - b[4])), ZW + .001);
     if (rug) { const W = Math.min(x1 - x0 - .5, Math.max(1.8, w + .95)), z0 = wing ? wing + .5 : .55; rug.scale.set(W, 1, port ? 1.5 : 1.7); go(rug, wing ? cx + q * .3 : cx - q * .12, .009, z0 + .85); }
-    { const gap = Math.abs(nearX - (T.flip ? b[0] : b[3])); const open = Math.abs(far(0) - (T.flip ? b[3] : b[0])) > .5; plant.visible = gap > .5 || open; const s = port ? .82 : 1.02; plant.scale.setScalar(s); if (gap < .5) go(plant, far(port ? .30 : .36), 0, port ? .0 : .06); else go(plant, nearX - q * Math.min(.36, gap * .5), 0, port ? .0 : .06); if (plant.visible) spot(plant.position.x, plant.position.z, .22 * s, .22 * s); }
-    if (chair) { chair.visible = (!port || w < .9) && x1 - x0 > 3.3; go(chair, far(port ? .5 : .86), 0, wing + 1.62); chair.rotation.y = q * (PI / 2 - .55) * 1; if (chair.visible) spot(chair.position.x, chair.position.z, .46, .46); }
+    { const gap = Math.abs(nearX - (T.flip ? b[0] : b[3])); const open = Math.abs(far(0) - (T.flip ? b[3] : b[0])) > .5; plant.visible = gap > .5 || open; const s = port ? .82 : 1.02; plant.scale.setScalar(s); if (gap < .5) go(plant, far(port ? .30 : .36), 0, port ? .0 : .06); else go(plant, nearX - q * Math.min(.36, gap * .5), 0, port ? .0 : .06); const v = 1 - (plant.userData.gone || 0); if (plant.visible && v > .02) spot(plant.position.x, plant.position.z, .22 * s * v, .22 * s * v); }
+    if (chair) { chair.visible = (!port || w < .9) && x1 - x0 > 3.3; go(chair, far(port ? .5 : .86), 0, wing + 1.62); chair.rotation.y = q * (PI / 2 - .55) * 1; const v = 1 - (chair.userData.gone || 0); if (chair.visible && v > .02) spot(chair.position.x, chair.position.z, .46 * v, .46 * v); }
   }
   /** Licht für das Möbel selbst: dieselbe Sonne, dieselben Leuchten */
   function lamps(b, on, time) {
@@ -209,8 +209,14 @@ export function createRooms(ctx) {
     if (!force && !(dirty && n >= 12) && !(n >= LIMIT && envAt < LIMIT)) return envT?.texture; dirty = false; envAt = n; const hid = scene.children.filter(o => o !== g && !o.isLight && o.visible); hid.forEach(o => { o.visible = false; }); const v = g.visible, a = R.shadowMap.autoUpdate; g.visible = true; R.shadowMap.autoUpdate = false; U.real.value = 0;
     const t = pm.fromScene(scene, 0, .05, 40, { size: 256, position: X.set((b[0] + b[3]) / 2, Math.min(1.1, b[4] * .55 + .1), .42) }); U.real.value = 1; g.visible = v; R.shadowMap.autoUpdate = a; hid.forEach(o => { o.visible = true; }); envT?.dispose(); envT = t; return t.texture;
   }
+  /** Steht Sessel oder Pflanze zwischen Kamera und Möbel, löst sich das Stück auf, bis der Blick wieder frei ist */
+  function freeView(cam, dt) {
+    const px = cam.position.x, pz = cam.position.z, fx = (box[0] + box[3]) / 2 - px, fz = .1 - pz, D = Math.hypot(fx, fz), ang = (x, z) => Math.atan2((x - px) * fz - (z - pz) * fx, (x - px) * fx + (z - pz) * fz); let lo = 9, hi = -9;
+    for (const x of [box[0], box[3]]) for (const z of [-.19, Math.max(.19, box[6] || 0)]) { const a = ang(x, z); lo = Math.min(lo, a); hi = Math.max(hi, a); }
+    for (const [o, r] of [[chair, .42], [plant, .30]]) { if (!o) continue; const x = o.position.x, z = o.position.z, d = Math.hypot(x - px, z - pz), a = ang(x, z), h = Math.asin(Math.min(1, r / Math.max(d, r))), over = Math.min(hi, a + h) - Math.max(lo, a - h), u = o.userData, was = u.gone || 0; u.gone = damp(was, d < D - .35 && over > h * (was > .5 ? .35 : .55) ? 1 : 0, 9, dt); if (u.gone < .004) u.gone = 0; if (u.gone !== was) o.traverse(c => { const m = c.material; if (m?.userData.gone) m.userData.gone.value = u.gone; }); if (u.gone > .985) o.visible = false; }
+  }
   /** Von außen gesehen verschwinden Wand und alles, was an ihr hängt */
-  function peek(cam) { const x = cam.position.x, l = x > U.R0.value.x + .04, r = x < U.R1.value.x - .04; side[0].visible = l; side[1].visible = r; if (!S.win.top) win.visible = T.flip ? r : l; else win.visible = true; skirts[1].visible = l; skirts[2].visible = r; }
+  function peek(cam, dt = .016) { freeView(cam, dt); const x = cam.position.x, l = x > U.R0.value.x + .04, r = x < U.R1.value.x - .04; side[0].visible = l; side[1].visible = r; if (!S.win.top) win.visible = T.flip ? r : l; else win.visible = true; skirts[1].visible = l; skirts[2].visible = r; }
   /** Farbe hinter einer weggeklappten Wand: wie eine unscharfe Wand direkt vor der Kamera */
   const tone = (c, on) => c.copy(G.alb.value[2]).multiplyScalar(on ? .74 : .13).multiply(on ? WHITE : X3.copy(G.lpC.value[0]).lerp(WHITE, .5).multiplyScalar(1 / Math.max(G.lpC.value[0].r * .5 + .5, .5)));
   let wait = null;

@@ -9,9 +9,9 @@ export function createCarousel(stage) {
   let row = 0; const c = { rowPos: 0, rowGo: 0, take: 0, fade: 0, tfade: 0, drag: null, held: 0, snap: 0, dock: null, mirror: false, enter: 1, airy: 0, inside: 0,
     get pos() { return pos[row]; }, set pos(v) { pos[row] = v; }, get target() { return target[row]; }, set target(v) { target[row] = v; },
     get row() { return row; }, set row(v) { if (v === 2) while (todo.length) rows[2].push(make(todo.shift(), look)); row = v; } };
-  const SHINY = new Set(['paint', 'chrome', 'steel', 'inlay']), quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { half_: { value: new THREE.Vector2() }, k: { value: 0 } },
+  const SHINY = new Set(['paint', 'chrome', 'steel', 'inlay']), quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { half_: { value: new THREE.Vector2() }, k: { value: 0 }, fall: { value: 9 } },
     vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(0.,0.,0.,k*exp(-max(d,0.)*9.)*smoothstep(.45,.25,d)); }' });
+    fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k,fall; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(0.,0.,0.,k*exp(-max(d,0.)*fall)*smoothstep(.45,.15,d)); }' });
   const make = (q, m) => {
     const { type, w, nook } = q, wide = w === 80, g = stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m), node = new THREE.Group(), body = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
     const fill = (src, into, a, low) => { for (const k of Object.keys(M)) if (src[k] && !(low && !SHINY.has(k))) {
@@ -48,7 +48,7 @@ export function createCarousel(stage) {
       const a = Math.abs(d), ar = Math.abs(dr), mine = it === centre; it.d = a; it.dr = ar;
       const near = Math.exp(-a * a * 1.1) * (1 - Math.min(1, ar)), off = c.fade * (1 - (mine ? c.held : 0)), size = L.unit * (photoLike ? 1 - off : 1) * (a < 1 ? 1 - .36 * a : Math.max(0, .64 - .11 * (a - 1))) * (1 - .45 * Math.min(1, ar)) * it.size;
       const X = L.cx + Math.sign(d) * (a < 1 ? a * L.gap : L.gap + (a - 1) * L.step) * (1 - .25 * Math.min(1, ar)), Y = L.y + Math.min(a, 1.4) * L.unit * .11 + dr * L.rowGap;
-      const air = c.airy; let dim = (a < 1 ? 1 - (.36 - .16 * air) * a : a < 1.5 ? .64 + .16 * air : .64 + .16 * air - (.34 + (.13 + .8 * c.inside) * air) * Math.min(2, (a - 1.5) * 2)) * (ar > 0 ? 1 - Math.min(1, ar * 1.4) : 1); dim = Math.max(0, dim); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (ar > 1.4) dim = 0; if (dr < 0) dim *= Math.max(0, 1 + dr * 1.5); // nach oben verschwindet eine Reihe ganz
+      const air = c.airy, side = .64 + .16 * air + (day ? .13 : .04) * c.inside; let dim = (a < 1 ? 1 - (1 - side) * a : a < 1.5 ? side : side - (.34 + (.13 + .8 * c.inside) * air) * Math.min(2, (a - 1.5) * 2)) * (ar > 0 ? 1 - Math.min(1, ar * 1.4) : 1); dim = Math.max(0, dim); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (ar > 1.4) dim = 0; if (dr < 0) dim *= Math.max(0, 1 + dr * 1.5); // nach oben verschwindet eine Reihe ganz
       const taken = near > .6 ? c.take : 0, held = mine ? c.held : 0; dim *= 1 - Math.min(1, taken * 1.6); dim = dim * (photoLike ? 1 : 1 - off) + (1 - dim) * held; if (photoLike && off > .97) dim = 0; const en = c.enter >= 1 ? 1 : 1 - (1 - Math.min(1, Math.max(0, c.enter * 1.7 - Math.min(4, a) * .15 - Math.min(1, ar) * .10))) ** 3; dim *= Math.min(1, en * 2.2); it.holder.visible = dim > .02; // auf dem Foto schrumpft das Karussell weg statt dunkel zu werden
       it.dimmed = dim; it.held = held;
       // kurz öffnen, sobald ein Modul in der Mitte ankommt
@@ -67,8 +67,8 @@ export function createCarousel(stage) {
         if (c.dock && c.snap > .001) { P.set(c.dock.x, c.dock.y, c.dock.z).applyMatrix4(stage.cam.matrixWorldInverse); F.lerp(P, c.snap); q.copy(camQ); if (c.dock.turn) q.multiply(YT[c.dock.turn]); q2.slerp(q, c.snap); }
         const h = held * held * (3 - 2 * held); it.holder.position.lerp(F, h); it.holder.scale.setScalar(it.holder.scale.x + (k - it.holder.scale.x) * h); it.node.quaternion.slerp(q2, h);
       }
-      const soft = it.soft = (a > 1.5 || ar > .5 || c.fade > .04 && c.tfade > 0) && held < .01, glow = soft ? 0 : Math.max(0, 1 - held * 3) * (1 - c.inside) * (1 - Math.min(1, taken * 1.6)); if (glow > .01 && !it.earth) it.earth = it.ground();
-      it.glow = glow; if (it.earth) it.earth.s.material.uniforms.k.value = dim * Math.max(0, 1 - held * 3) * (.55 - .15 * air);
+      const soft = it.soft = (a > 1.5 || ar > .5 || c.fade > .04 && c.tfade > 0) && held < .01, glow = soft ? 0 : Math.max(0, 1 - held * 3) * (1 - c.inside) * (1 - Math.min(1, taken * 1.6)); if ((glow > .01 || c.inside > .01 && !soft && dim > .02) && !it.earth) it.earth = it.ground();
+      it.glow = glow; if (it.earth) { const u = it.earth.s.material.uniforms, i = c.inside; u.k.value = dim * Math.max(0, 1 - held * 3) * ((.55 - .15 * air) * (1 - i) + .86 * i); u.fall.value = 9 - 4.8 * i; } // auf Teppich und Dielen: ein breiter, weicher Schatten
       for (const m of it.mats) { const f = 1 + .35 * held, u = m.mt.userData; // am Finger so hell wie das Möbel
         if (m.k === 'paint') m.mt.color.copy(m.a ? arm : cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * (m.a ? .5 : f);
         // hintere Module werden durchsichtig, vordere gehen in den Hintergrund über
