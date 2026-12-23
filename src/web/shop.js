@@ -1,6 +1,6 @@
 // Shop: Jede Kachel ist ein echtes 3D-Bild. Eine Leinwand zeichnet alle nacheinander, jede Kachel behält ihre Kopie.
 // Beim Rollen sieht man von oben nach unten anders auf die Möbel, wie auf eine Wand voller Schaukästen.
-import { createEngine } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js';
+import { createEngine, palette, centre } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js';
 import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data.js'; import { $, euro, esc, icon, icons, dialog } from './ui.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -13,7 +13,7 @@ const prices = new Map(); /** Preis zu einem Kurzcode, gemerkt */
 export const priceOf = code => { if (!prices.has(code)) prices.set(code, D.bom(D.decode(code)).totalPrice); return prices.get(code); };
 
 /** hooks: day() ist es Tag, turn() anderes Regal, tick() Klick, pick(kachel, code) Möbel gewählt, module(it, farbe) Modul gewählt, add(was, kachel) in den Warenkorb, later() Bühne neu zeichnen */
-export function createShop({ stage, wasm, palette, centre, tilt, calm, hooks }) {
+export function createShop({ stage, wasm, tilt, calm, hooks }) {
   const root = $('#shop'), scroll = $('#shopScroll'), grid = $('#grid'), cats = $('#cats'), tabs = $('#tabs'), gl = stage.R.domElement, wideQ = matchMedia('(min-width:1000px) and (min-height:620px)');
   const Q = { on: false, covers: false, tab: 'piece', cat: '', color: null, tiles: {}, tops: {}, list: [], dpr: 2, gw: 1, vh: 1, y0: 0, quota: 2, hover: null, sheet: null };
   let engine = null, kit = null, props = null, loading = null;
@@ -132,6 +132,12 @@ export function createShop({ stage, wasm, palette, centre, tilt, calm, hooks }) 
       if (gl.width < 184 || gl.height < 128 || !draw(c, d ? { d } : v, { yaw: -.47, pitch: .20, rect: { x: 14, y: 14, w: 156, h: 92 }, min: d ? .9 : 0, day: hooks.day(), tint })) return; if (!Q.covers) hooks.later(); if (stock.size > 90) stock.delete(stock.keys().next().value); stock.set(id, c); } cv.width = 184; cv.height = 128; cv.getContext('2d').drawImage(stock.get(id), 0, 0); }
   }
 
+  /** Ein fertig aufgebautes Möbel als Bild für ein <img>, auch während es auf der Bühne noch zusammenfliegt. foot: Anteil unten, der frei bleibt */
+  async function portrait(d, w, h, foot = 0) {
+    await load(); const k = Math.min(1, gl.width / w, gl.height / h), c = document.createElement('canvas'), [l, r] = D.corners(d); c.width = w * k | 0; c.height = h * k | 0; const x = c.width, y = c.height;
+    const ok = draw(c, { d }, { yaw: l >= 0 && r < 0 ? .47 : -.47, pitch: l < 0 && r < 0 ? .20 : .36, rect: { x: x * .08, y: y * .10, w: x * .84, h: y * (.80 - foot) }, min: .9, day: hooks.day(), tint: tintOf(d) }); if (!Q.covers) hooks.later(); return ok ? c.toDataURL('image/jpeg', .86) : '';
+  }
+
   // ---------- Bedienung ----------
   tabs.innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join(''); marks();
   tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { hooks.tick(); show(b.dataset.tab, b); } });
@@ -149,7 +155,7 @@ export function createShop({ stage, wasm, palette, centre, tilt, calm, hooks }) 
     c.animate([{ transform: `translate(${x}px,${y}px) scale(1)`, opacity: 0 }, { transform: `translate(${x}px,${y - 14}px) scale(1.06)`, opacity: 1, offset: .16, easing: 'cubic-bezier(.5,0,.3,1)' }, { transform: `translate(${(x + X) / 2 + (X - x) * .12}px,${Math.min(y, Y) - 10}px) scale(.62)`, opacity: 1, offset: .62, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${X}px,${Y}px) scale(.12)`, opacity: .5 }], { duration: 760 }).finished.catch(() => {}).then(() => { c.remove(); to.animate([{ scale: 1 }, { scale: 1.16 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,1.6,.5,1)' }); });
   }
   if (matchMedia('(hover:hover)').matches) { grid.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const t = e.target.closest('.tile')?.tile; if (!t) return; const r = t.el.getBoundingClientRect(), x = (e.clientX - r.x) / r.width - .5, y = (e.clientY - r.y) / r.height - .5; if (Q.hover?.t !== t) Q.hover = { t, x: 0, y: 0 }; Object.assign(Q.hover, { tx: x, ty: y, end: false }); }); grid.addEventListener('pointerleave', () => { if (Q.hover) Object.assign(Q.hover, { tx: 0, ty: 0, end: true }); }); }
-  return { load, open, cover, close, layout, frame, box, find, toss, fill, show, wave: e => wave(middle(e)), get on() { return Q.on; }, get covers() { return Q.covers; }, get tab() { return Q.tab; }, get color() { return Q.color; }, get list() { return Q.list; }, Q,
+  return { load, open, cover, close, layout, frame, box, find, toss, fill, portrait, show, wave: e => wave(middle(e)), get on() { return Q.on; }, get covers() { return Q.covers; }, get tab() { return Q.tab; }, get color() { return Q.color; }, get list() { return Q.list; }, Q,
     /** Alle Kacheln in Farbe i, nochmal tippen bringt die Vielfalt zurück */
     setColor(i, from) { Q.color = Q.color === i ? null : i; Q.list.forEach(t => { t.flash = true; label(t); }); wave(middle(from)); return Q.color; } };
 }

@@ -1,6 +1,13 @@
 // Liest parts.bin: die Bauteile aus den CAD-Dateien, kompakt gespeichert von src/blender/import_parts.py
 import { BufferGeometry, BufferAttribute } from 'three';
 
+const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
+const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
+/** Kleinteile werfen keinen eigenen Schatten und fehlen im Spiegelbild: spart dem Handy Arbeit, sichtbar ist es nicht */
+export const SMALL = new Set(['wallh','plug','conn','cin','cout','head','thread','strip','lock','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
+/** Woraus ein Bauteil besteht */
+export const mat = n => n === 'strip' ? 'inlay' : PAINT.has(n) ? 'paint' : STEEL.has(n) ? 'steel' : n === 'foot' || n === 'wallh' || n.endsWith('_b') ? 'foot' : n.endsWith('_s') ? 'steel' : n.endsWith('_k') ? 'cast' : n[0] === 'g' ? 'glass' : 'chrome';
+
 export function readParts(bytes) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), n = new DataView(buf).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), out = {}; let o = 4 + n;

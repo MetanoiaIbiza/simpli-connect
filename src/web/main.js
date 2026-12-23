@@ -1,17 +1,15 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
 import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
-import { createEngine, PARTS, W80, W40, H, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import * as audio from './audio.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import '../../intro/player/intro.js';
+import { createEngine, palette, centre, solids, outer, PARTS, W80, W40, H, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import * as audio from './audio.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
 const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, wings: [0, 0], open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
   photo: null, place: { u: 0, d: 2, turn: 0, px: 0, pz: 0, h: 1.45 }, scan: null, hide: false, tune: false, clean: false, grip: 0, guide: { grid: 0, ring: 0, r: 1, wave: -9, foot: 0, hit: 0 }, dock: {}, slip: [0, 0], swing: null, glide: null };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
-let engine, stage, car, holo, shop, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
+let engine, stage, car, holo, shop, camera, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
 
 // ---------- Start ----------
-/** Lackfarben in linearen Werten, für jeden Kern gleich */
-const palette = e => D.COLORS.forEach((q, i) => { const n = parseInt(q.hex.slice(1), 16); e.x.set_palette(i, ...[n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; })); });
 /** Ein Link auf #shop öffnet direkt den Shop */
 const direct = location.hash === '#shop';
 async function boot() {
@@ -19,7 +17,9 @@ async function boot() {
   engine = await createEngine(wasm); const c = document.createElement('canvas'), small = !desk.matches;
   palette(engine);
   stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage); holo = createHolo(stage, small);
-  shop = createShop({ stage, wasm, palette, centre, tilt, calm, hooks: { day: () => S.day, turn: () => refresh(), tick: () => { audio.unlock(); audio.tick(); }, pick: showPiece, module: pickModule, add: toCart, later: () => { cam(1e-4); draw(1e-4); } } });
+  shop = createShop({ stage, wasm, tilt, calm, hooks: { day: () => S.day, turn: () => refresh(), tick: () => { audio.unlock(); audio.tick(); }, pick: showPiece, module: pickModule, add: toCart, later: () => { cam(1e-4); draw(1e-4); } } });
+  camera = createCamera({ here: web, home: web ? location.origin + location.pathname : LIVE, calm, kit: () => ({ wasm, geo: stage.geo, ao }), design: () => S.d, code: () => D.encode(S.d), name: () => title(S.d, true), size: outside, portrait: (w, h, foot) => shop.portrait(S.d, w, h, foot), open: () => [...S.open].map(k => k.split(' ').map(Number)), photo: () => $('#file').click(), pause: on => { S.live = on; if (!on) { measure(); refresh(); } },
+    paint: i => { if (S.d.cols.every(q => q.cells.every(m => m.m || m.c === i))) return S.d; remember(); S.d.cols.forEach(q => q.cells.forEach(m => { m.c = i; })); S.color = i; car.color(i); apply(2); return S.d; } });
   S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = D.decode(location.hash); // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
   build(); match(); fillCar(5); // Klappe, wie im Entwurf
@@ -27,7 +27,7 @@ async function boot() {
   apply(direct ? 3 : 1); if (!calm && !direct && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
   if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01;
   if (dolly) { dollyTo(.6); step(.02); cam(.02); draw(.02); dollyTo(0); stage.view.first = true; } // einmal alles zeichnen, damit der Einstieg nicht stockt
-  ready = true; built(); begin(); if (direct) openShop();
+  ready = true; built(); begin(); if (direct) openShop(); else if (from && /[?&]ar\b/.test(location.search)) camera.open(false);
 }
 function fillCar(type) {
   car.fill([...[80, 40].map(w => D.carouselTypes(w, S.mat).map(t => ({ type: t, w }))), D.nookTypes(S.mat).map(([type, w, name]) => ({ type, w, name, nook: true }))], S.mat); car.row = S.row; const i = Math.max(0, car.list().findIndex(q => q.type === type)); car.pos = car.target = i; car.color(S.color);
@@ -111,8 +111,6 @@ const wid = q => q.w === 80 ? W80 : W40, colX = c => S.d.cols.slice(0, c).reduce
 const wing = c => { const [l, r] = D.corners(S.d); return r >= 0 && c > r ? 1 : c < l ? 2 : 0; };
 /** Punkt aus der geraden Reihe in den Raum: hinter einer Ecke laufen die Spalten nach vorn */
 const at = (c, x, y, z = 0) => { const w = wing(c); if (!w) return [x, y, z]; const [l, r] = D.corners(S.d), xs = colX(w === 1 ? r + 1 : l); return w === 1 ? [xs - Z - z, y, Z + x - xs] : [xs + Z + z, y, Z + xs - x]; };
-/** Linker Rand der abgewickelten Reihe, so dass das Möbel mittig steht */
-const centre = d => { const [l, r] = D.corners(d), a = Math.max(0, l), s = q => q.reduce((n, c) => n + wid(c), 0); return -s(d.cols.slice(0, a)) - s(d.cols.slice(a, r < 0 ? undefined : r + 1)) / 2; };
 /** Eckmöbel von der offenen Seite und etwas von oben zeigen */
 function look() {
   const [l, r] = D.corners(S.d), v = stage.view; if (l < 0 && r < 0) return; const u = l >= 0 && r >= 0, s = u ? Math.sign(v.tyaw) || -1 : r >= 0 ? -1 : 1;
@@ -126,7 +124,7 @@ const front = () => { const v = stage.view; if (Math.abs(v.tyaw) > 1.2) v.tyaw =
 function remember() { S.past.push({ c: D.encode(S.d), x0: S.x0 }); if (S.past.length > 80) S.past.shift(); S.next = []; }
 /** Mittlere Farbe einer Spalte, damit sie im Zimmer auf Wand und Boden abfärbt */
 const toneOf = q => { const o = [0, 0, 0]; q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16); [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { o[i] += (v / 255) ** 2.2 / q.cells.length * .62; }); }); return o; };
-function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.wings = [engine.io[6], engine.io[7]]; S.L = Math.max(...S.wings); settled = false; const l = Math.max(0, D.corners(S.d)[0]), seq = S.d.cols.map((_, c) => c); stage.solids = [...(l ? seq.slice(0, l + 1).reverse() : []), ...seq.slice(l)].map(c => { const q = S.d.cols[c], a = at(c, colX(c), 0, -Z), b = at(c, colX(c) + wOf(c), 0, Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2]), levelY(q.cells.length), toneOf(q)]; }); const code = D.encode(S.d); if (!code) vacant(); else store.set('last', code); if (linked && ready) try { window.history.replaceState(null, '', location.pathname + location.search + (code && '#m-' + code)); } catch { linked = false; } store.set('cart', S.parked); } // wer über einen Link kam, findet nach dem Neuladen seinen Umbau wieder
+function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.wings = [engine.io[6], engine.io[7]]; S.L = Math.max(...S.wings); settled = false; stage.solids = solids(S.d, S.x0).map(q => [...q.slice(0, 5), toneOf(S.d.cols[q[5]])]); const code = D.encode(S.d); if (!code) vacant(); else store.set('last', code); if (linked && ready) try { window.history.replaceState(null, '', location.pathname + location.search + (code && '#m-' + code)); } catch { linked = false; } store.set('cart', S.parked); } // wer über einen Link kam, findet nach dem Neuladen seinen Umbau wieder
 /** Hülle des Möbels samt Flügeln für Kamera, Licht und Schatten */
 const hullNow = () => [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0, ...S.wings];
 function release() { if (S.hold) { S.hold = false; holdUntil = 0; } }
@@ -336,7 +334,7 @@ function build() {
   { const views = { nordic, bauhaus, soft, mid, mono, noir }; $('#rooms .row').innerHTML = Object.keys(views).map(k => `<button data-room="${k}" style="background-image:url(${views[k]})"><b>${STYLES[k].name}</b></button>`).join(''); }
   for (const id of ['#rail', '#mats', '#acts']) $$(id + ' .tb').forEach((e, i) => e.style.setProperty('--n', i)); // Reihenfolge beim Einfliegen
   document.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || b.closest('dialog')) return; const q = b.dataset;
+    const b = e.target.closest('button'); if (!b || b.closest('dialog, #live')) return; const q = b.dataset;
     if (q.part) return markPart(q.part); if (b.closest('#shop, #tabs')) return; if (b.id !== 'tilt') wake(); if (q.do === 'shop') return shop.on ? closeShop() : openShop(b);
     if (shop.on && (q.view || q.mode || q.do)) { closeShop(); if (S[q.view]) return; }
     if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
@@ -344,7 +342,7 @@ function build() {
     else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), del: () => remove(r, c) })[q.p](); }
     else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
       tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
-      photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
+      camera: () => { if (!blocked()) camera.open(); }, photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
       last: () => { const d = D.decode(store.get('last') || ''); audio.unlock(); wake(); load(d || D.START()); },
       ext: () => { if (blocked()) return; release(); if (!S.d.ext && D.bent(S.d)) return toast('Aufsatz und Ecke gehen nicht zusammen'); if (!S.d.ext && D.height(S.d) >= D.MAX_ROWS) return toast('Höher geht es nicht'); remember(); S.d.ext = !S.d.ext; audio.whoosh(S.d.ext); apply(2); refresh(); }, bullet: () => { S.bullet = !S.bullet; audio.tick(); refresh(); } })[b.id]?.();
   });
@@ -406,7 +404,11 @@ function popover() {
 /** Ausschnitt um das Möbel, wie es gerade zu sehen ist */
 const seen = () => { if (!inPhoto()) return rect; const o = PL.outline(S.photo, S.prect, S.place, S.b); return { x: o.x0, y: o.y0, w: o.x1 - o.x0, h: o.y1 - o.y0 }; };
 function snap() { const q = seen(), c = document.createElement('canvas'), k = q.w / q.h > 1.44 ? q.w : q.h * 1.44; c.width = 276; c.height = 192; draw(0); const s = stage.size.dpr; c.getContext('2d').drawImage($('#gl'), (q.x + q.w / 2 - k * .55) * s, (q.y + q.h / 2 - k * .55 / 1.44) * s, k * 1.1 * s, k * 1.1 / 1.44 * s, 0, 0, 276, 192); return c.toDataURL('image/jpeg', .8); }
-const title = d => { const q = D.size(d), known = lookup(d); return `${known?.sku ? known.name : D.count(d) === 1 ? D.TYPES[d.cols[0].cells[0].t].name : D.kind(d)} ${q.w}\u00a0×\u00a0${q.side ? q.side + '\u00a0×\u00a0' : ''}${q.h}`; };
+/** Echte Außenmaße, etwas kleiner als das Rastermaß 160 × 80 × 40 */
+const outside = () => outer(engine).map(v => Math.round(v * 100)).join(' × ') + ' cm';
+/** Läuft die Seite unter eigener Adresse? In der Vorschau und als einzelne Datei nicht */
+const web = /^https?:/.test(location.protocol) && !/claude/.test(location.hostname + document.referrer) && self === top;
+const title = (d, bare) => { const q = D.size(d), known = lookup(d), n = known?.sku ? known.name : D.count(d) === 1 ? D.TYPES[d.cols[0].cells[0].t].name : D.kind(d); return bare ? n : `${n} ${q.w}\u00a0×\u00a0${q.side ? q.side + '\u00a0×\u00a0' : ''}${q.h}`; };
 const partsList = d => `<details><summary>Stückliste</summary><table>${D.bom(d).items.map(i => `<tr><td>${i.quantity}</td><td>${esc(i.name)}</td><td>${euro(i.total)}</td></tr>`).join('')}</table></details>`;
 /** Zweite Zeile im Warenkorb: Anzahl und, wenn alles gleich ist, die Farbe */
 const about = d => { const n = D.count(d), c = new Set(d.cols.flatMap(q => q.cells.map(m => m.m ? 9 : m.c))); return `${n} ${n === 1 ? 'Modul' : 'Module'}${c.size === 1 && !c.has(9) ? `, ${D.COLORS[[...c][0]].name}` : ''}`; };
@@ -430,7 +432,7 @@ function saveDialog() {
     { share: shareDialog, load: i => { closeDialog(); load(D.decode(l[i].code)); }, del: i => { l.splice(+i, 1); store.set('designs', l); show(); } }); }; show();
 }
 function shareDialog() {
-  const code = D.encode(S.d), web = /^https?:/.test(location.protocol) && !/claude/.test(location.hostname + document.referrer) && self === top, link = location.href.split('#')[0] + '#m-' + code;
+  const code = D.encode(S.d), link = location.href.split('#')[0] + '#m-' + code;
   const code_ = `<div class="field"><input id="code" placeholder="Code einfügen" aria-label="Code einfügen" autocomplete="off" spellcheck="false"><button class="btn" data-a="load">Öffnen</button></div>`;
   dialog(hollow() ? `<h2>Entwurf öffnen</h2><p>Hast du einen Code bekommen? Hier öffnet er genau dieses Möbel.</p>${code_}` : `<h2>Entwurf teilen</h2><div class="line"><img src="${snap()}" alt=""><div><b>${title(S.d)}</b><small>${euro(price)}</small></div></div><div class="field"><input readonly value="${web ? esc(link) : code}" aria-label="${web ? 'Link' : 'Code'}"><button class="btn" data-a="copy" data-i="copy">Kopieren</button></div>
     <p>${web ? 'Wer den Link öffnet, sieht genau dieses Möbel.' : 'Mit diesem Code öffnet jeder im Konfigurator genau dieses Möbel.'}</p>${code_}`,
@@ -465,7 +467,7 @@ function wake() { if (intro) { intro = false; skip = true; } if (dolly) dolly.ra
 /** Beim ersten Besuch am Handy zeigt ein Fingerabdruck einmal, wie ein Modul ans Möbel kommt */
 let hintAt = calm || store.get('hint') || !matchMedia('(pointer:coarse)').matches ? 1e9 : 0;
 function hint() {
-  hintAt = 1e9; const p = S.pts.find(p => p.kind === 'top') || S.pts[0]; if (!p) return; store.set('hint', 1); toast(hollow() ? 'Zieh ein Modul auf das Hologramm' : 'Zieh ein Modul ans Möbel');
+  hintAt = 1e9; const p = S.pts.find(p => p.kind === 'top') || S.pts[0]; if (p?.x === undefined) return; store.set('hint', 1); toast(hollow() ? 'Zieh ein Modul auf das Hologramm' : 'Zieh ein Modul ans Möbel');
   const f = (x, y, s, opacity, offset, easing = 'ease') => ({ transform: `translate(${x}px,${y}px) scale(${s})`, opacity, offset, easing }), a = [L.cx, L.y], b = [p.x, p.y];
   $('#tip').animate([f(...a, 1.6, 0, 0), f(...a, 1, 1, .16), f(...a, .86, 1, .26, 'cubic-bezier(.55,0,.2,1)'), f(...b, .86, 1, .72), f(...b, 1, 1, .82), f(...b, 1.9, 0, 1)], { duration: 2000, iterations: 2 });
 }
@@ -597,7 +599,7 @@ function overlay() {
   else { const X = right ? x1 + .10 : x0 - .10; line([X, .02, .19], [X, y1 - .012, .19], h); const E = right ? x0 : x1; line([E, yT, -Z], [E, yT, Z], 40, true); } D3.innerHTML = o;
 }
 function loop(t) {
-  requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden) { prev = t; return; }
+  requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden || S.live) { prev = t; return; }
   if (shop?.covers) { prev = t; shop.frame(t, raw); return; }
   if ($('#dlg').open && raw < 45) return; prev = t; const real = Math.min(.05, raw / 1000);
   step(real); cam(real); draw(real); overlay();
@@ -605,5 +607,5 @@ function loop(t) {
   // Schärfe an das Gerät anpassen
   if (!held && !$('#dlg').open) { const r = sharp.feed(raw, t, ratio); if (r !== ratio) { ratio = r; measure(); } }
 }
-window.simpli = { S, tilt, get shop() { return shop; }, openShop, closeShop, showPiece, backToShop, get holo() { return holo; }, get dolly() { return dolly; }, set dolly(v) { dolly = v; }, dollyTo, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { held = true; for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
+window.simpli = { S, tilt, get shop() { return shop; }, get camera() { return camera; }, openShop, closeShop, showPiece, backToShop, get holo() { return holo; }, get dolly() { return dolly; }, set dolly(v) { dolly = v; }, dollyTo, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { held = true; for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
 boot().catch(e => { console.error(e); $('#load').innerHTML = '<b>SIMPLI</b><span>3D startet in diesem Browser nicht. Bitte einmal neu laden.</span>'; });

@@ -1,13 +1,8 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { readParts, mirrored } from './parts.js'; import { planes } from './place.js'; import { createRooms } from './rooms.js';
+import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms } from './rooms.js';
 
-const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
-const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
-/** Kleinteile werfen keinen eigenen Schatten und fehlen im Spiegelbild: spart dem Handy Arbeit, sichtbar ist es nicht */
-const SMALL = new Set(['wallh','plug','conn','cin','cout','head','thread','strip','lock','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
-const mat = n => n === 'strip' ? 'inlay' : PAINT.has(n) ? 'paint' : STEEL.has(n) ? 'steel' : n === 'foot' || n === 'wallh' || n.endsWith('_b') ? 'foot' : n.endsWith('_s') ? 'steel' : n.endsWith('_k') ? 'cast' : n[0] === 'g' ? 'glass' : 'chrome';
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const FSQ = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
@@ -20,17 +15,9 @@ export async function createStage(canvas, engine, assets, tier) {
 
   // ---------- Umgebung: Fotostudio aus Lichtflächen, zweimal (Nacht, Tag) ----------
   let pm = new THREE.PMREMGenerator(R);
-  const studio = day => {
-    const s = new THREE.Scene(), g = new THREE.PlaneGeometry(1, 1);
-    s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(day ? .62 : .035), side: THREE.BackSide })));
-    const lamp = (x, y, z, w, h, i, c = '#fff') => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.scale.set(w, h, 1); m.lookAt(0, .3, 0); s.add(m); };
-    lamp(0, 7, .5, 7, 4, day ? 5 : 5.2); lamp(-7, 3, 3, 2.2, 6, day ? 3 : 5, '#fff3dd'); lamp(7, 2.4, 2, 1.1, 6, day ? 2 : 4.2, '#dfe9ff');
-    lamp(-2.2, 3.2, 8, 4.5, 2.6, day ? 2.2 : 2.3); lamp(4, 1.2, 8, .5, 5, 3); lamp(0, 2.5, -8, 9, .8, 3, '#cfdcff'); lamp(0, -5, 0, 9, 9, day ? .5 : .03);
-    const t = pm.fromScene(s, .012, .1, 60).texture; return t;
-  };
-  const env = { night: studio(false), day: studio(true) };
+  const env = { night: studio(pm, false), day: studio(pm, true) };
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(false); env.day = studio(true); lightPhoto(); rooms.reset(); });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -171,13 +158,7 @@ export async function createStage(canvas, engine, assets, tier) {
         gl_FragColor=vec4(c*refl+pool*(1.-sh), clamp(sh,0.,.92)); }`.replaceAll('saturate(', 'clamp1(').replace('float hash', 'float clamp1(float x){return clamp(x,0.,1.);} float hash') }));
   floor.renderOrder = -5; scene.add(floor);
   // ---------- Schatten im Foto ----------
-  // Weicher Schlagschatten ohne Schattenkarte und ohne Rauschen: Wie viel vom Fenster verdecken die Quader des Möbels, vom Punkt p aus gesehen?
-  // Die Umrisskanten eines Quaders liegen paarweise in drei Ansichten. Nah am Möbel ist der Rand scharf, weiter weg wird er breit.
-  const CASTS = 6, cast = { bx: { value: Array.from({ length: CASTS }, () => new THREE.Vector4()) }, by: { value: new Array(CASTS).fill(0) }, sun: { value: new THREE.Vector3(-.4, .75, .5) }, wide: { value: .2 }, dark: { value: 0 } };
-  const CAST = `varying vec3 wP; uniform vec4 bx[${CASTS}]; uniform float by[${CASTS}], wide, dark; uniform vec3 sun;
-    float cn(vec2 w,vec2 c,vec2 l,bool a,bool b){ return a==b?0.:smoothstep(-wide,wide,(w.x*l.y-w.y*l.x)*sign(w.x*c.y-w.y*c.x)/max(length(w),1e-4))-.5; }
-    float pr(vec2 a,vec2 b,vec2 l){ bvec2 n=greaterThan(a,vec2(0.)), f=lessThan(b,vec2(0.)); if(!any(n)&&!any(f)) return 1.; vec2 c=a+b; return max(0.,cn(a,c,l,n.x,n.y)+cn(vec2(b.x,a.y),c,l,f.x,n.y)+cn(vec2(a.x,b.y),c,l,n.x,f.y)+cn(b,c,l,f.x,f.y))*smoothstep(-.15,.15,dot(l,c)/max(length(c),1e-4)); }
-    float shadow(vec3 p){ float s=0.; for(int i=0;i<${CASTS};i++){ if(by[i]<=0.) break; vec3 a=vec3(bx[i].x,.03,bx[i].z)-p, b=vec3(bx[i].y,by[i],bx[i].w)-p; s=max(s,pr(a.xy,b.xy,sun.xy)*pr(a.yz,b.yz,sun.yz)*pr(a.zx,b.zx,sun.zx)); } return s; }\n`;
+  const cast = { bx: { value: Array.from({ length: CASTS }, () => new THREE.Vector4()) }, by: { value: new Array(CASTS).fill(0) }, sun: { value: new THREE.Vector3(-.4, .75, .5) }, wide: { value: .2 }, dark: { value: 0 } };
   const castM = (u, frag) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...cast, ...u }, vertexShader: 'varying vec3 wP; void main(){ wP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(wP,1.); }', fragmentShader: CAST + frag });
   // Boden: Ohne erkannte Wand steht hinter dem Möbel meist trotzdem eine, dort läuft der Schatten aus
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), castM({ box, box2, box3, wl: floorU.wl }, WD + `uniform vec4 box,box2,box3; float bd(vec4 b){ vec2 q=abs(wP.xz-b.xy)-b.zw; return length(max(q,0.)); }
@@ -188,10 +169,8 @@ export async function createStage(canvas, engine, assets, tier) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), castM(u, `uniform vec4 rc[${RECTS}]; uniform vec2 tg; uniform float ao; uniform vec3 end; float sn(float e,float z,float o){ return e/sqrt(e*e+z*z+o*o); }
       void main(){ float q=dot(wP.xz,tg), occ=0.; for(int i=0;i<${RECTS};i++){ vec4 r=rc[i]; if(r.w>8.) continue; float e0=r.x-q, e1=r.y-q, h=r.z-wP.y, f=r.w+.38, ox=max(max(e0,-e1),0.), oy=max(-h,0.), U=.5*(sn(e1,e1<0.?f:r.w,oy)-sn(e0,e0>0.?f:r.w,oy)), V=.5+.5*sn(h,h<0.?f:r.w,ox); occ=max(occ,U*V); }
         gl_FragColor=vec4(0.,0.,0.,(1.-(1.-dark*shadow(wP)*exp(-max(rc[0].w-.02,0.)*1.2))*(1.-min(occ,.5)*ao))*smoothstep(end.z,end.z-.7,abs(q-end.x))*smoothstep(end.y,end.y-.7,wP.y)); }`)); m.renderOrder = -6; m.frustumCulled = false; m.userData = { u, now: [] }; wallG.add(m); return m; });
-  /** Spalten zu möglichst wenigen Quadern verbinden: je Höhe ein durchgehender über alle, die mindestens so hoch sind. Über Eck überlappen sie im Eckfeld, damit kein Licht durchfällt. */
   function setSolids(list) {
-    solids = list; const out = [], near = (a, b) => Math.abs(a - b) < .02;
-    for (const y of [...new Set(list.map(q => q[4]))]) { let r = null, last = null; for (const q of list) { if (q[4] < y - .001) { r = last = null; continue; } if (r && near(q[2], r[2]) && near(q[3], r[3]) && near(q[0], r[1])) r[1] = q[1]; else if (r && near(q[0], last[0]) && near(q[1], last[1]) && near(q[2], last[3])) { if (near(r[0], q[0])) r[3] = q[3]; else out.push(r = [q[0], q[1], last[2], q[3], y]); } else out.push(r = [...q.slice(0, 4), y]); last = q; } }
+    solids = list; const out = boxes(list);
     cast.bx.value.forEach((v, i) => { const b = out[i]; if (b) v.set(b[0], b[1], b[2], b[3]); cast.by.value[i] = b ? b[4] : 0; });
     const tone = b => { const c = [0, 0, 0]; let n = 0; for (const q of list) if (q[5] && q[0] > b[0] - .02 && q[1] < b[1] + .02 && q[2] > b[2] - .02 && q[3] < b[3] + .02) { q[5].forEach((v, i) => { c[i] += v; }); n++; } return c.map(v => v / Math.max(1, n)); }; rooms.solids(out.slice(0, CASTS).map(b => [...b, tone(b)]), list);
   }
