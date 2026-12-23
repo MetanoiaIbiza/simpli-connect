@@ -22,7 +22,7 @@ async function boot() {
   shop = createShop({ stage, wasm, palette, centre, tilt, calm, hooks: { day: () => S.day, turn: () => refresh(), tick: () => { audio.unlock(); audio.tick(); }, pick: showPiece, module: pickModule, add: toCart, later: () => { cam(1e-4); draw(1e-4); } } });
   S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = D.decode(location.hash); // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
-  build(); fillCar(5); // Klappe, wie im Entwurf
+  build(); match(); fillCar(5); // Klappe, wie im Entwurf
   addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
   apply(direct ? 3 : 1); if (!calm && !direct && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
   if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01;
@@ -173,14 +173,16 @@ function remove(r, c) {
 }
 function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; })) return toast('An der Ecke würden sich die Griffe stoßen'); if (S.d.cols[c].w !== mod().w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
 function toggleOpen(r, c) { release(); const k = `${r} ${c}`; S.open.has(k) ? S.open.delete(k) : S.open.add(k); engine.x.set_open(r, c, S.open.has(k) ? 1 : 0); audio.whoosh(S.open.has(k), .07); popover(); }
-function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = h.c ? D.decode(h.c) : D.EMPTY(); holo.fast = !hollow(); S.x0 = h.x0; select(null); S.open.clear(); opens(); audio.whoosh(false); apply(2); refresh(); }
-function load(d) { release(); remember(); S.d = d; S.x0 = centre(d); look(); S.open.clear(); opens(); select(null); holo.fast = !hollow(); apply(hollow() ? 2 : 1); audio.whoosh(!hollow()); refresh(); }
+function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = h.c ? D.decode(h.c) : D.EMPTY(); holo.fast = !hollow(); S.x0 = h.x0; select(null); S.open.clear(); opens(); match(); audio.whoosh(false); apply(2); refresh(); }
+function load(d) { release(); remember(); S.d = d; S.x0 = centre(d); match(); look(); S.open.clear(); opens(); select(null); holo.fast = !hollow(); apply(hollow() ? 2 : 1); audio.whoosh(!hollow()); refresh(); }
 /** Neu starten: leere Bühne mit Hologramm. „Zurück“ holt das Möbel wieder. */
 const single = () => ({ cols: [{ w: 80, cells: [{ t: 4, c: S.color, m: 0 }] }], ext: false });
 function restart() {
   audio.unlock(); if (hollow()) return toast('Schon am Anfang. Setz dein erstes Modul auf das Hologramm.');
   if (S.explode) toggleView('explode'); S.dims = false; S.focus = null; Object.assign(stage.view, { tzoom: 1, tyaw: -.47, tpitch: .20 }); vyaw = 0; load(D.EMPTY()); S.picked = false; refresh(); toast('Neu gestartet. „Zurück“ holt dein Möbel wieder.');
 }
+/** Ist das Möbel einfarbig, liegen auch die nächsten Module in dieser Farbe bereit */
+function match() { const c = new Set(S.d.cols.flatMap(q => q.cells.filter(m => !m.m).map(m => m.c))); if (c.size === 1 && !c.has(S.color)) { S.color = [...c][0]; car?.color(S.color); } }
 function setColor(i) {
   if (shop.on) { audio.unlock(); audio.tick(); shop.setColor(i, $(`#colors [data-c="${i}"]`)); return refresh(); }
   audio.unlock(); audio.tick(); S.color = i; car.color(i); const s = S.sel, cells = s ? [S.d.cols[s.c].cells[s.r]] : S.d.cols.flatMap(c => c.cells);
@@ -217,7 +219,7 @@ function closeShop(hero = null) {
 }
 /** Ein Möbel aus dem Regal: Es steht sofort fertig da und fliegt aus seiner Kachel auf die Bühne. „Zurück“ holt den eigenen Entwurf wieder. */
 function showPiece(t, code) {
-  audio.unlock(); const box = shop.box(t), v = stage.view; release(); engine.x.jump_hover(0); remember(); S.d = D.decode(code); S.x0 = centre(S.d); S.focus = S.cell = null; S.dims = S.explode = false; S.adding = 0; S.open.clear(); opens(); holo.fast = true; S.gone = 0; S.prod = t.it; S.bought = false; Object.assign(v, { tzoom: 1, tyaw: -.47, tpitch: .20 }); look(); apply(3); settled = true; intro = false;
+  audio.unlock(); const box = shop.box(t), v = stage.view; release(); engine.x.jump_hover(0); remember(); S.d = D.decode(code); S.x0 = centre(S.d); S.focus = S.cell = null; S.dims = S.explode = false; S.adding = 0; S.open.clear(); opens(); holo.fast = true; S.gone = 0; S.prod = t.it; S.bought = false; match(); Object.assign(v, { tzoom: 1, tyaw: -.47, tpitch: .20 }); look(); apply(3); settled = true; intro = false;
   if (calm || S.room) { closeShop(); return; } closeShop({ t: 0, dur: .95, box, yaw: v.tyaw, pitch: v.tpitch }); audio.whoosh(true, .14);
 }
 /** Und zurück an seinen Platz im Regal */
@@ -361,7 +363,7 @@ function refresh() {
   press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === hue); press($$('#size [data-w]'), e => +e.dataset.w === S.row); $('#size').style.setProperty('--at', S.row); press($$('[data-view]'), e => !selling && S[e.dataset.view]); press([$('#ext')], () => S.d.ext); press([$('#bullet')], () => S.bullet);
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', !selling && (desk.matches ? e.dataset.mode === S.mode : !anyView)));
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
-  $$('.cartN').forEach(e => { e.textContent = `Warenkorb · ${selling ? sum : all - add}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : 'Noch leer' : add ? `+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? `${S.parked.length + !none} Möbel` : '', loose ? `${loose} ${loose > 1 ? 'Teile' : 'Teil'}` : ''].filter(Boolean).join(', ') : none ? 'Noch leer' : 'Alles verbunden';
+  $$('.cartN').forEach(e => { e.textContent = `Warenkorb · ${selling || S.parked.length || loose ? sum : all - add}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : 'Noch leer' : add ? `+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? `${S.parked.length + !none} Möbel` : '', loose ? `${loose} ${loose > 1 ? 'Teile' : 'Teil'}` : ''].filter(Boolean).join(', ') : none ? 'Noch leer' : 'Alles verbunden';
   $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; $('#status').textContent = none ? 'Setz dein erstes Modul' : add ? `Connect · ${t}` : `Connect · ${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`;
   $('#modName small').textContent = `${i + 1}/${len}`; $('#modName').ariaLabel = `${t} hinzufügen`; if ($('#modName b').textContent !== t) { $('#modName b').textContent = t; fit(); }
   $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? 'Material' : 'Farbe';

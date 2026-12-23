@@ -365,7 +365,7 @@ export async function createStage(canvas, engine, assets, tier) {
     R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!ph) R.render(skyScene, quadCam); R.render(scene, cam);
     if (ph && s.scrim) { scrimP.u.y.value.set(s.scrim[0], s.scrim[1], s.scrim[2]); scrimP.u.c.value.copy(dayV > .5 ? DAY.b : NIGHT.b); R.render(scrimP, quadCam); }
     if (s.car) { // Karussell: hinten weich, vorne scharf
-      s.car.show('soft', dayV < .5 && !rm && !ph); R.setRenderTarget(soft); R.setClearColor(0, 0); R.clear(); R.render(carScene, carCam); R.setClearColor(0, 1);
+      s.car.show('soft'); R.setRenderTarget(soft); R.setClearColor(0, 0); R.clear(); R.render(carScene, carCam); R.setClearColor(0, 1);
       R.shadowMap.autoUpdate = false; R.setRenderTarget(main); R.render(softP, quadCam); R.clearDepth(); s.car.show('sharp'); R.render(carScene, carCam); if (ph && s.car.show('held')) R.render(carScene, flyCam); R.shadowMap.autoUpdate = true;
     }
     let src = main; if (s.shutter > 0) { // schnelle Teile verwischen entlang ihrer Bewegung

@@ -10,13 +10,13 @@ export function createCarousel(stage) {
     get pos() { return pos[row]; }, set pos(v) { pos[row] = v; }, get target() { return target[row]; }, set target(v) { target[row] = v; },
     get row() { return row; }, set row(v) { if (v === 2) while (todo.length) rows[2].push(make(todo.shift(), look)); row = v; } };
   const make = (q, m) => {
-    const { type, w, nook } = q, wide = w === 80, g = stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m), node = new THREE.Group(), refl = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
-    const fill = (src, into, r, a) => { for (const k of Object.keys(M)) if (src[k]) {
-      const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : M[k].color.clone(), r, a, env: M[k].envMapIntensity });
+    const { type, w, nook } = q, wide = w === 80, g = stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m), node = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
+    const fill = (src, into, a) => { for (const k of Object.keys(M)) if (src[k]) {
+      const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : M[k].color.clone(), a, env: M[k].envMapIntensity });
       const me = new THREE.Mesh(src[k], mt); me.frustumCulled = false; into.add(me);
     } };
-    if (g.arm) { fill(g.arm, side, false, true); node.add(side); } for (const root of nook ? [node] : [node, refl]) { fill(g, root, root === refl); g.fronts.forEach((f, i) => { const h = new THREE.Group(); fill(f, h, root === refl); root.add(h); (fronts[i] ??= { poses: f.poses, on: [] }).on.push(h); }); }
-    refl.scale.y = -1; const holder = new THREE.Group(); holder.add(node, refl); holder.visible = false; carScene.add(holder); return { ...q, holder, node, refl, side, mats, fronts, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
+    if (g.arm) { fill(g.arm, side, true); node.add(side); } fill(g, node); g.fronts.forEach(f => { const h = new THREE.Group(); fill(f, h); node.add(h); fronts.push({ poses: f.poses, on: [h] }); });
+    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, side, mats, fronts, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
   };
   c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [...lists[2]]; rows = [lists[0].map(q => make(q, m)), lists[1].map(q => make(q, m)), []]; lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden
   c.list = () => rows[row]; c.color = i => { want.set(COLORS[i].hex); };
@@ -52,23 +52,21 @@ export function createCarousel(stage) {
       if (it.nook) { // Eckstück von der offenen Seite, für die linke Ecke gespiegelt; am Finger zieht sich das angedeutete Nachbarfach ein
         it.mir = damp(it.mir, c.mirror ? -1 : 1, 15, dt); const g = it.mir < 0 ? Math.min(-.04, it.mir) : Math.max(.04, it.mir), k = Math.max(0, 1 - held * 1.5); e.set(.46, g * .62 + sway, 0, 'XYZ'); it.node.scale.x = g; it.side.visible = k > .02; it.side.scale.x = Math.max(.02, k); it.side.position.x = ARM * (1 - k);
       } else e.set(.32, -.56 + sway, 0, 'XYZ');
-      it.node.quaternion.setFromEuler(e); it.mirror = !it.nook && !L.phone && ar < .3 && a > .5 && !c.drag;
+      it.node.quaternion.setFromEuler(e);
       if (held > .001) { // am Finger: echte Größe in der Entfernung des Möbels, neigt sich mit der Bewegung
         const T = c.drag || c.last || { x: X, y: Y }, z = stage.view.dist; c.last = T; F.set((T.x / W * 2 - 1 - cx) * z / P0, (1 - T.y / H * 2 - cy) * z / P1, -z); let k = 1; q2.copy(camQ);
         const tilt = 1 - c.snap; e.set(Math.max(-.5, Math.min(.5, vy * .00045)) * tilt, Math.max(-.6, Math.min(.6, vx * .00040)) * tilt, Math.max(-.45, Math.min(.45, -vx * .00032)) * tilt, 'XYZ'); q.setFromEuler(e); q2.premultiply(q);
         if (c.dock && c.snap > .001) { P.set(c.dock.x, c.dock.y, c.dock.z).applyMatrix4(stage.cam.matrixWorldInverse); F.lerp(P, c.snap); q.copy(camQ); if (c.dock.turn) q.multiply(YT[c.dock.turn]); q2.slerp(q, c.snap); }
         const h = held * held * (3 - 2 * held); it.holder.position.lerp(F, h); it.holder.scale.setScalar(it.holder.scale.x + (k - it.holder.scale.x) * h); it.node.quaternion.slerp(q2, h);
       }
-      // Spiegelbild unterhalb der Standfläche
-      it.refl.position.set(0, -.60, 0); e.set(-.32, -.56 + d * .05, 0, 'XYZ'); it.refl.quaternion.setFromEuler(e);
-      for (const m of it.mats) { const f = m.r ? dim * .05 : dim * (1 + .35 * held); // am Finger so hell wie das Möbel
-        if (m.k === 'paint') m.mt.color.copy(m.a ? arm : cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * (m.r ? dim * .25 : dim * (m.a ? .5 : 1 + .35 * held)); }
+      for (const m of it.mats) { const f = dim * (1 + .35 * held); // am Finger so hell wie das Möbel
+        if (m.k === 'paint') m.mt.color.copy(m.a ? arm : cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * dim * (m.a ? .5 : 1 + .35 * held); }
     }); });
     if (!c.drag && c.held < .01) { c.last = null; c.dock = null; }
   };
-  /** Weicher Durchgang: hintere Module und die Spiegelbilder der vorderen. Scharfer Durchgang: nur die vorderen.
+  /** Weicher Durchgang: hintere Module. Scharfer Durchgang: nur die vorderen.
    *  Auf dem Foto hat das Modul am Finger die Perspektive des Zimmers und bekommt einen eigenen Durchgang. */
-  c.show = (mode, mirror) => { let any = false; const own = stage.photoOn; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = (it.d > 1.5 || it.dr > .5) && it.held < .01, now = mode === 'soft'; it.node.visible = mode === 'held' ? fly : !fly && soft === now; it.refl.visible = now && !soft && mirror && it.mirror; it.holder.visible = it.dimmed > .02 && (it.node.visible || it.refl.visible); any ||= it.holder.visible; })); return any; };
+  c.show = mode => { let any = false; const own = stage.photoOn; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = (it.d > 1.5 || it.dr > .5) && it.held < .01, now = mode === 'soft'; it.node.visible = mode === 'held' ? fly : !fly && soft === now; it.holder.visible = it.dimmed > .02 && it.node.visible; any ||= it.holder.visible; })); return any; };
   /** Lage des mittleren Moduls in der Möbelwelt: von hier startet das neue Modul */
   c.origin = io => {
     const it = rows[row][c.index()]; if (it.at && !(it.held > .001)) { const F = stage.flyCam.projectionMatrix.elements, [nx, ny, size] = it.at; it.holder.position.set((nx + F[8]) * 9 / F[0], (ny + F[9]) * 9 / F[5], -9); it.holder.scale.setScalar(size * 18 / (F[5] * stage.size.H) / .75); }
