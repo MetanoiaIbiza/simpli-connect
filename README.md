@@ -28,6 +28,7 @@ simpli connect konfigurator
 npm install
 npm run engine   # nur nach Änderungen am C++-Kern (clang, wasm-ld)
 npm run build    # schreibt site/index.html; die Logo-Filme liegen in site/intro/
+node tools/build.mjs simpli.html    # eine einzelne Datei ohne Film, zum Weitergeben
 npm test
 ```
 Bauteile neu aufbereiten (Paket `bpy`; die Originaldateien und die aufbereitete `.blend` liegen absichtlich nicht im öffentlichen Repository):
