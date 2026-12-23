@@ -38,22 +38,34 @@ export async function createStage(canvas, engine, assets, tier) {
   const ao = await new THREE.TextureLoader().loadAsync(assets.ao); ao.flipY = false; ao.colorSpace = THREE.NoColorSpace; ao.anisotropy = 4;
   /** Lichtstreifen, der über das Möbel fährt: Lage entlang der Diagonale, Breite, Stärke */
   const sheen = { value: new THREE.Vector3(9, .16, 0) }, noSheen = { value: new THREE.Vector3(9, 1, 0) };
-  /** Gebackener Schatten, Einrast-Glanz und Glasdeckkraft je Instanz */
-  const patch = (m, glass, still) => { m.onBeforeCompile = s => {
-    s.uniforms.aoT = { value: ao }; s.uniforms.sheen = still ? noSheen : sheen;
+  /** Stehende Lichtwände des Studios, die sich im Lack spiegeln und beim Drehen über die Flächen wandern: Stärke */
+  const gloss = { value: 0 }, off0 = { value: 0 };
+  /** Hervorgehobene Teilesorte beim Zerlegen: Alles, was nicht leuchtet, tritt zurück */
+  const mark = { value: 0 };
+  /** Gebackener Schatten, Einrast-Glanz und Glasdeckkraft je Instanz.
+   *  still: Karussell. haze: Farbe und Anteil des Hintergrunds, vis: Deckkraft, sink: Boden und Stärke des Spiegelbilds */
+  const patch = (m, glass, still) => { if (still) m.userData = { haze: { value: new THREE.Vector4() }, vis: { value: 1 }, sink: { value: new THREE.Vector2() } }; m.onBeforeCompile = s => {
+    s.uniforms.aoT = { value: ao }; s.uniforms.sheen = still ? noSheen : sheen; s.uniforms.gloss = gloss; s.uniforms.mark = still ? off0 : mark;
     s.vertexShader = 'attribute vec4 aExt; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  vExt=aExt; vAo=vec3(uv, normal.y); { vec4 wq=vec4(position,1.);
  #ifdef USE_INSTANCING
  wq=instanceMatrix*wq;
  #endif
  wq=modelMatrix*wq; vDg=dot(wq.xyz,vec3(1.,.42,.55)); }`);
-    s.fragmentShader = 'float sq(float x){ return x*x; } uniform sampler2D aoT; uniform vec3 sheen; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.fragmentShader
+    s.fragmentShader = 'float sq(float x){ return x*x; } float strip(vec2 r,float a,float w,float s){ vec2 h=vec2(sin(a),cos(a)); float f=dot(r,h); return f<=.02?0.:smoothstep(w+s,w-s*.3,abs(r.x*h.y-r.y*h.x)/f); } uniform sampler2D aoT; uniform vec3 sheen; uniform float gloss; uniform float mark; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.fragmentShader
       .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA);
         vec3 aoc=pow(vec3(max(aoV,.02)),1.15-.55*diffuseColor.rgb); { float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 hue=diffuseColor.rgb/max(mx,.05); aoc*=mix(vec3(1.),hue*hue*.55+.62,clamp((1.-aoV)*1.3,0.,1.)*.7); } reflectedLight.indirectDiffuse*=aoc; reflectedLight.indirectSpecular*=aoV*aoV; reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6)*smoothstep(0.,.04,aoV); reflectedLight.directSpecular*=aoV;`)
       .replace('#include <opaque_fragment>', `float fr=sq(1.-saturate(dot(normal,normalize(vViewPosition)))); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
         { float sd=(vDg-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-sq((sd-2.6)/.5)); outgoingLight+=sb*sheen.z*(.35+.65*fr)*(diffuseColor.rgb*.75+.25)*aoV; }
+        if(gloss>0.){ vec3 vw=normalize(vViewPosition), rw=inverseTransformDirection(reflect(-vw,normal),viewMatrix); vec2 q=rw.xz; float el=rw.y/max(length(q),.05), n5=1.-saturate(dot(normal,vw)); n5=sq(sq(n5))*n5;
+          float s=strip(q,.50,.035,.11)+.4*strip(q,.80,.008,.05)+.9*strip(q,1.45,.06,.14)+.8*strip(q,-.62,.035,.12)+.7*strip(q,-1.5,.07,.16)+.45*strip(q,-2.62,.09,.20)+.45*strip(q,2.5,.09,.20);
+          outgoingLight+=gloss*(1.-metalness)*(.04+.50*n5)*s*mix(.42,1.,smoothstep(-.38,.04,el))*smoothstep(-.9,-.5,el)*smoothstep(.7,.25,el)*aoV*aoV*vec3(1.,.985,.96); }
+        outgoingLight*=1.-mark*(1.-smoothstep(.02,.16,vExt.z));
         ${glass ? 'diffuseColor.a=clamp(vExt.w+fr*.25+dot(reflectedLight.directSpecular+reflectedLight.indirectSpecular,vec3(.3)),0.,1.);' : ''}\n#include <opaque_fragment>`);
-    rooms.sunny(s); }; m.customProgramCacheKey = () => glass ? 'g' : 'p'; return m; };
+    if (still) { Object.assign(s.uniforms, m.userData); s.vertexShader = 'varying float vLow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLow=position.y;');
+      s.fragmentShader = 'uniform vec4 haze; uniform float vis; uniform vec2 sink; varying float vLow;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,haze.rgb,haze.a); { float o=vis; if(sink.y>0.) o*=sink.y*exp(-max(vLow-sink.x,0.)*6.5); ${glass ? 'gl_FragColor.a*=o;' : 'gl_FragColor=vec4(gl_FragColor.rgb*o,o);'} }`); }
+    rooms.sunny(s); }; m.customProgramCacheKey = () => (glass ? 'g' : 'p') + (still ? 's' : ''); return m; };
   let rooms = null;
   /** Gegossener Stahl: feines Korn, das im Licht glitzert */
   const grain = m => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.vertexShader = 'varying vec3 vLoc;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc=position;');
@@ -313,7 +325,7 @@ export async function createStage(canvas, engine, assets, tier) {
     studioLight(); key.target.position.set(hx, hull[4] * .35, hz); key.position.copy(key.target.position).add(v); key.target.updateMatrixWorld(); key.angle = Math.min(1.1, Math.atan((span * .75 + .7) / D)); key.userData.d = D; scene.environmentRotation.y = -q.turn;
   }
   const NIGHT = { a: new THREE.Color('#25303f'), b: new THREE.Color('#080a10'), g: new THREE.Color('#0a0c10') }, DAY = { a: new THREE.Color('#f6f5f1'), b: new THREE.Color('#d3d2cc'), g: new THREE.Color('#000') };
-  const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
+  const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(), hazeC = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
   const mirrorCam = new THREE.PerspectiveCamera();
   const tintN = new THREE.Color();
   let want = 'nordic', swapT = 1, prep = 0;
@@ -334,7 +346,7 @@ export async function createStage(canvas, engine, assets, tier) {
     if (R.getContext().isContextLost()) return false; const P0 = P30 * h / w, r = o.rect, hw = r.w / w, cx = (r.x + r.w / 2) / w * 2 - 1, cy = 1 - (r.y + r.h / 2) / h * 2, day = o.day ? 1 : 0, u = sky.material.uniforms, was = scene.children.map(c => c.visible), glint = sheen.value.z, feet = [box, box2, box3].map(q => q.value.clone()), seen = m => { m.visible = m.count > 0; };
     axes(o.yaw, o.pitch); const far = reach(b, P0, P30, hw, r.h / h, (o.min || 0) / 2 * P0 / hw); v.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[7] || 0); snapCam.position.copy(fw).multiplyScalar(far).add(v); snapCam.position.y = Math.max(.06, snapCam.position.y); snapCam.lookAt(v); snapCam.aspect = w / h; lens(snapCam, 30, cx, cy); snapCam.updateMatrixWorld();
     scene.children.forEach(c => { c.visible = lights.has(c) || c === q.g; }); q.g.visible = true; q.list.forEach(seen); stand(b, 1e3, 1); beam(b); strong(day); mood(day, o.tint); mode.value = day; room.value = floorU.shot.value = outP.u.shot.value = floorU.lift.value = sheen.value.z = 0; floorU.solid.value = 1;
-    u.c.value.set((cx + 1) / 2, (cy + 1) / 2 + .05); u.hz.value = (1 + cy + Math.tan(o.pitch) * P30 * .42) / 2; u.asp.value = w / h; scene.environment = day ? env.day : env.night; scene.environmentRotation.y = 0;
+    u.c.value.set((cx + 1) / 2, (cy + 1) / 2 + .05); u.hz.value = (1 + cy + Math.tan(o.pitch) * P30 * .42) / 2; u.asp.value = w / h; scene.environment = day ? env.day : env.night; scene.environmentRotation.y = 0; gloss.value = day ? 2.8 : 4.4;
     const part = (t, n) => t.viewport.set(0, 0, Math.max(1, w >> n), Math.max(1, h >> n)), whole = t => t.viewport.set(0, 0, t.width, t.height), flip = y => { q.g.scale.y = y; q.g.updateMatrixWorld(true); };
     R.info.reset(); main.viewport.set(0, 0, 1, 1); R.setClearColor(0, 1); R.setRenderTarget(main); R.render(scene, snapCam); // ein Punkt genügt für die Schattenkarte
     R.shadowMap.autoUpdate = false; q.list.forEach(m => { if (m.userData.small) m.visible = false; }); flip(-1); part(mirror, 1); R.setRenderTarget(mirror); R.clear(); R.render(scene, snapCam); q.list.forEach(seen); flip(1);
@@ -348,12 +360,12 @@ export async function createStage(canvas, engine, assets, tier) {
     if (R.getContext().isContextLost()) return; shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
     dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); roomV = damp(roomV, s.room ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = roomV > .5 && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm; swapT = Math.min(1, swapT + s.dt / .66); if (rm && swapT >= .5 && rooms.style !== want) { prep = 2; rooms.dress(want); } else if (prep === 1 && !rooms.work()) { prep = 2; rooms.compile(cam, main); } floorU.lift.value = s.lift;
     mood(dayV, s.tint); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
-    carScene.environment = dayV > .5 ? env.day : env.night; scene.environment = ph ? shotEnv : carScene.environment; if (!ph) scene.environmentRotation.y = 0;
-    if (rm) { if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(rooms.count ? rooms.count < 40 ? tier ? 4 : 3 : 2 : 14); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; } scene.environmentIntensity = 1; }
+    const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
+    if (rm) { if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(rooms.count ? rooms.count < 40 ? tier ? 4 : 3 : 2 : 14); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; carScene.environment = scene.environment; } scene.environmentIntensity = 1; }
     else strong(dayV > .5);
-    if (ph) { const l = shot.light; scene.environmentIntensity = .95 * l.wall / l.fill; key.intensity = .65 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = (s.solid ?? 1) * (1 - (s.hollow || 0)); cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else { furniture.visible = true; floorU.solid.value = 1 - (s.hollow || 0); }
+    if (ph) { const l = shot.light; scene.environmentIntensity = 1.12 * l.wall / l.fill; key.intensity = .78 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = (s.solid ?? 1) * (1 - (s.hollow || 0)); cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else { furniture.visible = true; floorU.solid.value = 1 - (s.hollow || 0); }
     if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
-    carScene.environmentIntensity = 1; R.info.reset();
+    carScene.environmentIntensity = 1; gloss.value = rm || ph ? 0 : 4.4 - 1.6 * dayV; R.info.reset();
     if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } // Schatten einmal vorab
     // Spiegelung: Kamera unter den Boden klappen
     floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); shade.visible = wallG.visible = false; const under = on => { if (!rm) return; const q = on ? -1 : 1; rooms.U.flip.value = q; rooms.face[0].visible = !on; for (const l of [key, lampL]) { l.position.y = Math.abs(l.position.y) * q; l.target.position.y *= -1; l.updateMatrixWorld(); l.target.updateMatrixWorld(); } }; under(true); const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
@@ -374,5 +386,5 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, rooms, setStyle, warm, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
+  return { geo, kit, shoot, rooms, setStyle, warm, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
 }

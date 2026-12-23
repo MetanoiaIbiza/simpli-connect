@@ -1,4 +1,4 @@
-// 3D-Karussell: drei Reihen (80er, 40er, Eckstücke), Mitte scharf, außen dunkel und weich. Die nächste Reihe steht darunter.
+// 3D-Karussell: drei Reihen (80er, 40er, Eckstücke), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
 // Das mittlere Modul zeigt kurz, wie es aufgeht, und lässt sich mit dem Finger ans Möbel ziehen.
 import { damp } from './scene.js';
 import { COLORS } from './design.js';
@@ -6,17 +6,24 @@ const POSES = 10, ARM = .185; // so weit rechts der Mitte eines Eckstücks sitzt
 export function createCarousel(stage) {
   const { THREE, carScene, M } = stage; let rows = [], todo = [], look = 0, color = 3, tick = 0; const pos = [], target = [], arm = new THREE.Color('#74777e'), cur = new THREE.Color(COLORS[color].hex), want = cur.clone();
   /** held 0..1: am Finger · snap 0..1: am Magneten · fade: Rest des Karussells ausgeblendet */
-  let row = 0; const c = { rowPos: 0, rowGo: 0, take: 0, fade: 0, tfade: 0, drag: null, held: 0, snap: 0, dock: null, mirror: false, enter: 1,
+  let row = 0; const c = { rowPos: 0, rowGo: 0, take: 0, fade: 0, tfade: 0, drag: null, held: 0, snap: 0, dock: null, mirror: false, enter: 1, airy: 0, inside: 0,
     get pos() { return pos[row]; }, set pos(v) { pos[row] = v; }, get target() { return target[row]; }, set target(v) { target[row] = v; },
     get row() { return row; }, set row(v) { if (v === 2) while (todo.length) rows[2].push(make(todo.shift(), look)); row = v; } };
+  const SHINY = new Set(['paint', 'chrome', 'steel', 'inlay']), quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { half_: { value: new THREE.Vector2() }, k: { value: 0 } },
+    vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(0.,0.,0.,k*exp(-max(d,0.)*9.)*smoothstep(.45,.25,d)); }' });
   const make = (q, m) => {
-    const { type, w, nook } = q, wide = w === 80, g = stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m), node = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
-    const fill = (src, into, a) => { for (const k of Object.keys(M)) if (src[k]) {
-      const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : M[k].color.clone(), a, env: M[k].envMapIntensity });
+    const { type, w, nook } = q, wide = w === 80, g = stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m), node = new THREE.Group(), body = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
+    const fill = (src, into, a, low) => { for (const k of Object.keys(M)) if (src[k] && !(low && !SHINY.has(k))) {
+      const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : M[k].color.clone(), a, low, env: M[k].envMapIntensity });
       const me = new THREE.Mesh(src[k], mt); me.frustumCulled = false; into.add(me);
     } };
-    if (g.arm) { fill(g.arm, side, true); node.add(side); } fill(g, node); g.fronts.forEach(f => { const h = new THREE.Group(); fill(f, h); node.add(h); fronts.push({ poses: f.poses, on: [h] }); });
-    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, side, mats, fronts, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
+    if (g.arm) { fill(g.arm, side, true); body.add(side); } fill(g, body); g.fronts.forEach(f => { const h = new THREE.Group(); fill(f, h); body.add(h); fronts.push({ poses: f.poses, on: [h] }); }); node.add(body);
+    if (!g.bb) { g.bb = new THREE.Box3(); for (const k of Object.keys(M)) if (g[k]) { g[k].computeBoundingBox(); g.bb.union(g[k].boundingBox); } }
+    /** Spiegelbild und weicher Schatten unter dem Modul, erst wenn es nach vorn kommt */
+    const ground = () => { const low = new THREE.Group(), y = g.bb.min.y; low.scale.y = -1; low.position.y = 2 * y; fill(g, low, false, true); g.fronts.forEach((f, i) => { const h = new THREE.Group(); fill(f, h, false, true); low.add(h); fronts[i].on.push(h); }); for (const m of mats) if (m.low) m.mt.userData.sink.value.set(y, 1);
+      const s = new THREE.Mesh(quad, shadeM.clone()), a = g.bb.getSize(new THREE.Vector3()); s.material.uniforms.half_.value.set(a.x / 2 - .02, a.z / 2 - .02); s.position.set((g.bb.min.x + g.bb.max.x) / 2, y, (g.bb.min.z + g.bb.max.z) / 2); s.scale.set(a.x + .9, 1, a.z + .9); s.frustumCulled = false; node.add(low, s); return { low, s }; };
+    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, body, side, ground, mats, fronts, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
   };
   c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [...lists[2]]; rows = [lists[0].map(q => make(q, m)), lists[1].map(q => make(q, m)), []]; lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden
   c.list = () => rows[row]; c.color = i => { want.set(COLORS[i].hex); };
@@ -28,7 +35,8 @@ export function createCarousel(stage) {
   const swing = (it, v) => { for (const f of it.fronts) { const t = v * (POSES - 1), i = Math.min(POSES - 2, t | 0), a = f.poses[i], b = f.poses[i + 1]; for (const h of f.on) { h.position.lerpVectors(a.p, b.p, t - i); h.quaternion.slerpQuaternions(a.q, b.q, t - i); } } };
   let vx = 0, vy = 0, px0 = 0, py0 = 0;
   /** L = {cx, y, unit, gap, step, rowGap, phone}: Pixelmaße aus dem Layout */
-  c.update = (dt, L, time) => {
+  c.update = (dt, L, time, day, inside) => {
+    const calmDown = c.first === undefined ? 1e3 : 6; c.first = 0; c.airy = damp(c.airy, day || inside ? 1 : 0, calmDown, dt); c.inside = damp(c.inside, inside ? 1 : 0, calmDown, dt); const photoLike = stage.photoOn || c.inside > .5, haze = stage.haze;
     const R = rows.length; if (todo.length && !c.tfade && c.fade < .05 && !c.drag && ++tick % 5 === 0) rows[2].push(make(todo.shift(), look));
     pos.forEach((v, r) => { pos[r] = damp(v, target[r], 9, dt); }); { let k = ((row - Math.round(c.rowGo)) % R + R) % R; if (k > R / 2) k -= R; c.rowGo += k; } c.rowPos = damp(c.rowPos, c.rowGo, 8, dt); // reihum: nach den Eckstücken kommen wieder die 80er
     c.take = damp(c.take, 0, 3.2, dt); c.fade = damp(c.fade, c.tfade, 8, dt); cur.lerp(want, 1 - Math.exp(-7 * dt));
@@ -38,14 +46,14 @@ export function createCarousel(stage) {
     rows.forEach((list, r) => { const n = list.length, slots = Math.max(n, 5); let dr = ((r - c.rowPos) % R + R) % R; if (dr > R - 1) dr -= R; list.forEach((it, i) => {
       let d = i - pos[r]; d -= Math.round(d / slots) * slots; if (n < 5) { d = i - pos[r]; d -= Math.round(d / n) * n; }
       const a = Math.abs(d), ar = Math.abs(dr), mine = it === centre; it.d = a; it.dr = ar;
-      const near = Math.exp(-a * a * 1.1) * (1 - Math.min(1, ar)), off = c.fade * (1 - (mine ? c.held : 0)), size = L.unit * (photo ? 1 - off : 1) * (a < 1 ? 1 - .36 * a : Math.max(0, .64 - .11 * (a - 1))) * (1 - .45 * Math.min(1, ar)) * it.size;
+      const near = Math.exp(-a * a * 1.1) * (1 - Math.min(1, ar)), off = c.fade * (1 - (mine ? c.held : 0)), size = L.unit * (photoLike ? 1 - off : 1) * (a < 1 ? 1 - .36 * a : Math.max(0, .64 - .11 * (a - 1))) * (1 - .45 * Math.min(1, ar)) * it.size;
       const X = L.cx + Math.sign(d) * (a < 1 ? a * L.gap : L.gap + (a - 1) * L.step) * (1 - .25 * Math.min(1, ar)), Y = L.y + Math.min(a, 1.4) * L.unit * .11 + dr * L.rowGap;
-      let dim = (a < 1 ? 1 - .46 * a : .54 - .27 * Math.min(2, a - 1)) * (ar > 0 ? (L.two ? 1 - .72 * Math.min(1, ar) : 1 - Math.min(1, ar * 1.4)) : 1); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (ar > 1.4) dim = 0; if (dr < 0) dim *= Math.max(0, 1 + dr * 1.5); // nach oben verschwindet eine Reihe ganz
-      const taken = near > .6 ? c.take : 0, held = mine ? c.held : 0; dim *= 1 - Math.min(1, taken * 1.6); dim = dim * (photo ? 1 : 1 - off) + (1 - dim) * held; if (photo && off > .97) dim = 0; const en = c.enter >= 1 ? 1 : 1 - (1 - Math.min(1, Math.max(0, c.enter * 1.7 - Math.min(4, a) * .15 - Math.min(1, ar) * .10))) ** 3; dim *= Math.min(1, en * 2.2); it.holder.visible = dim > .02; // auf dem Foto schrumpft das Karussell weg statt dunkel zu werden
+      const air = c.airy; let dim = (a < 1 ? 1 - (.36 - .16 * air) * a : a < 1.5 ? .64 + .16 * air : .64 + .16 * air - (.34 + (.13 + .8 * c.inside) * air) * Math.min(2, (a - 1.5) * 2)) * (ar > 0 ? 1 - Math.min(1, ar * 1.4) : 1); dim = Math.max(0, dim); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (ar > 1.4) dim = 0; if (dr < 0) dim *= Math.max(0, 1 + dr * 1.5); // nach oben verschwindet eine Reihe ganz
+      const taken = near > .6 ? c.take : 0, held = mine ? c.held : 0; dim *= 1 - Math.min(1, taken * 1.6); dim = dim * (photoLike ? 1 : 1 - off) + (1 - dim) * held; if (photoLike && off > .97) dim = 0; const en = c.enter >= 1 ? 1 : 1 - (1 - Math.min(1, Math.max(0, c.enter * 1.7 - Math.min(4, a) * .15 - Math.min(1, ar) * .10))) ** 3; dim *= Math.min(1, en * 2.2); it.holder.visible = dim > .02; // auf dem Foto schrumpft das Karussell weg statt dunkel zu werden
       it.dimmed = dim; it.held = held;
       // kurz öffnen, sobald ein Modul in der Mitte ankommt
       if (mine && a < .12 && !c.drag && taken < .1) it.wait -= dt; else if (a > .4 || c.drag) { it.wait = .45; it.was = 0; }
-      if (it.wait < 0 && !it.was) it.was = 1; if (it.was) it.was += dt; const show = it.was && it.was < 2.1 ? .72 : 0; it.open = damp(it.open, show, show ? 4.5 : 6, dt); if (it.fronts.length) swing(it, it.open < .002 ? 0 : it.open);
+      if (it.wait < 0 && !it.was) it.was = 1; if (it.was) it.was += dt; const show = it.was && it.was < 2.1 ? it.type === 5 ? .50 : .72 : 0; it.open = damp(it.open, show, show ? 4.5 : 6, dt); if (it.fronts.length) swing(it, it.open < .002 ? 0 : it.open);
       if (!it.holder.visible) return;
       const nx = X / W * 2 - 1, ny = 1 - Y / H * 2, E = held > .001 ? fl : el, P1 = E[5], P0 = E[0], cx = -E[8], cy = -E[9], px = 2 * D / (P1 * H); it.at = [nx, ny, size]; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D)); if (en < 1) { const f = 1 - en, w = (d + .4) * 1.1 + f * 2.6, o = f * f; it.holder.position.x += Math.sin(w) * o * 5; it.holder.position.y -= o * 1.6; it.holder.position.z -= f * 9 + Math.cos(w) * o * 2; } // Einstieg: die Module kommen in einer Spirale aus der Tiefe
       const sway = near * Math.sin(time * .5) * .10 + d * .05 + (1 - en) * 4.2;
@@ -59,14 +67,19 @@ export function createCarousel(stage) {
         if (c.dock && c.snap > .001) { P.set(c.dock.x, c.dock.y, c.dock.z).applyMatrix4(stage.cam.matrixWorldInverse); F.lerp(P, c.snap); q.copy(camQ); if (c.dock.turn) q.multiply(YT[c.dock.turn]); q2.slerp(q, c.snap); }
         const h = held * held * (3 - 2 * held); it.holder.position.lerp(F, h); it.holder.scale.setScalar(it.holder.scale.x + (k - it.holder.scale.x) * h); it.node.quaternion.slerp(q2, h);
       }
-      for (const m of it.mats) { const f = dim * (1 + .35 * held); // am Finger so hell wie das Möbel
-        if (m.k === 'paint') m.mt.color.copy(m.a ? arm : cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * dim * (m.a ? .5 : 1 + .35 * held); }
+      const soft = it.soft = (a > 1.5 || ar > .5 || c.fade > .04 && c.tfade > 0) && held < .01, glow = soft ? 0 : Math.max(0, 1 - held * 3) * (1 - c.inside) * (1 - Math.min(1, taken * 1.6)); if (glow > .01 && !it.earth) it.earth = it.ground();
+      it.glow = glow; if (it.earth) it.earth.s.material.uniforms.k.value = dim * Math.max(0, 1 - held * 3) * (.55 - .15 * air);
+      for (const m of it.mats) { const f = 1 + .35 * held, u = m.mt.userData; // am Finger so hell wie das Möbel
+        if (m.k === 'paint') m.mt.color.copy(m.a ? arm : cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * (m.a ? .5 : f);
+        // hintere Module werden durchsichtig, vordere gehen in den Hintergrund über
+        if (m.low) { u.vis.value = dim * glow; u.sink.value.y = .34 - .14 * air; u.haze.value.w = 0; } else { u.vis.value = soft ? dim : 1; u.haze.value.set(haze.r, haze.g, haze.b, soft ? 0 : 1 - dim); } }
     }); });
     if (!c.drag && c.held < .01) { c.last = null; c.dock = null; }
   };
   /** Weicher Durchgang: hintere Module. Scharfer Durchgang: nur die vorderen.
    *  Auf dem Foto hat das Modul am Finger die Perspektive des Zimmers und bekommt einen eigenen Durchgang. */
-  c.show = mode => { let any = false; const own = stage.photoOn; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = (it.d > 1.5 || it.dr > .5) && it.held < .01, now = mode === 'soft'; it.node.visible = mode === 'held' ? fly : !fly && soft === now; it.holder.visible = it.dimmed > .02 && it.node.visible; any ||= it.holder.visible; })); return any; };
+  c.show = mode => { let any = false; const own = stage.photoOn; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = it.soft, now = mode === 'soft', on = it.dimmed > .02, e = it.earth, low = now && on && !soft && it.held < .3;
+    it.body.visible = mode === 'held' ? fly : !fly && soft === now; if (e) { e.low.visible = low && it.glow > .01; e.s.visible = low; } it.holder.visible = on && (it.body.visible || !!e && low); any ||= it.holder.visible; })); return any; };
   /** Lage des mittleren Moduls in der Möbelwelt: von hier startet das neue Modul */
   c.origin = io => {
     const it = rows[row][c.index()]; if (it.at && !(it.held > .001)) { const F = stage.flyCam.projectionMatrix.elements, [nx, ny, size] = it.at; it.holder.position.set((nx + F[8]) * 9 / F[0], (ny + F[9]) * 9 / F[5], -9); it.holder.scale.setScalar(size * 18 / (F[5] * stage.size.H) / .75); }

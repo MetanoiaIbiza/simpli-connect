@@ -322,6 +322,12 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
 }
 
 EXPORT(set_targets) void set_targets(float explode, float hover) { explodeT = explode; hoverT = hover; }
+/** Zerlegen: wie weit die Teile seitlich und nach oben auseinanderfahren. Hochkant ist eher Platz in der Höhe. */
+static float spreadX = 1, spreadY = 1;
+EXPORT(set_spread) void set_spread(float x, float y) { spreadX = x; spreadY = y; }
+/** Eine Teilesorte leuchten lassen. mask: Bit je PartType, color und mat: -1 für alle, v: Stärke */
+static unsigned markMask = 0; static int markColor = -1, markMat = -1; static float markV = 0;
+EXPORT(mark) void mark(int mask, int color, int mat, float v) { markMask = (unsigned)mask; markColor = color; markMat = mat; markV = v; }
 EXPORT(jump_hover) void jump_hover(float v) { hoverT = hoverV = v; for (int i = 0; i < nparts; i++) parts[i].hk = v; }
 EXPORT(set_open) void set_open(int r, int c, float v) { openT[r][c] = v; }
 EXPORT(clear_open) void clear_open() { for (auto &r : openT) for (float &v : r) v = 0; }
@@ -449,7 +455,7 @@ EXPORT(update) int update(float dt, float colorRate) {
     // Farbe läuft als Welle durchs Möbel
     V3 want = paint(p.color); float wave = 1 - expneg(dt * colorRate);
     if (p.cdelay > 0) p.cdelay -= dt; else p.rgb = mix(p.rgb, want, wave);
-    p.glow *= expneg(dt * 5.f);
+    p.glow *= expneg(dt * 5.f); if (markV > 0 && (markMask >> p.type & 1) && (markColor < 0 || p.color == markColor) && (markMat < 0 || p.mat == markMat)) p.glow = maxf(p.glow, markV);
     if (p.state == LEAVE) {
       p.t += dt; float u = clamp01(p.t / .55f), e = u * u * (3 - 2 * u);
       p.cp = mix(p.p0, p.p1, e); p.cq = nlerp(p.q0, p.q1, e); p.cs = p.s0 * (1 - u * u * u); flying++;
@@ -486,7 +492,7 @@ EXPORT(update) int update(float dt, float colorRate) {
     float ex = p.ex = smooth(explodeV * 1.7f - .7f * (1 - ord / 6.f)); // Fronten zuerst, Leitern zuletzt
     if (ex > 0) {
       V3 rel = p.home - mid; bool lad = p.type <= P_CAP; float w = clockT * .5f + p.seedv * 6;
-      V3 d{rel.x * .42f, lad ? .06f : (p.home.y) * .34f + .02f, bent(G) ? rel.z * .42f : 0}; d = d + o * .62f;
+      V3 d{rel.x * .42f * spreadX, lad ? .06f + mid.y * .34f * (spreadY - 1) : p.home.y * .34f * spreadY + .02f, bent(G) ? rel.z * .42f * spreadX : 0}; d = d + V3{o.x * spreadX, o.y, o.z} * .62f;
       if (!lad) d = d + V3{0, sinf_(w) * .008f, 0};
       pos = pos + d * ex; shade *= 1 - .85f * ex;
       if (!lad) q = mul(axis({p.type >= P_BACK80 ? sinf_(p.seedv * 40) * .3f : 0, sinf_(p.seedv * 90), 0}, ex * (.05f + .03f * sinf_(w * .8f))), q);
