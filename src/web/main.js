@@ -406,8 +406,8 @@ const seen = () => { if (!inPhoto()) return rect; const o = PL.outline(S.photo, 
 function snap() { const q = seen(), c = document.createElement('canvas'), k = q.w / q.h > 1.44 ? q.w : q.h * 1.44; c.width = 276; c.height = 192; draw(0); const s = stage.size.dpr; c.getContext('2d').drawImage($('#gl'), (q.x + q.w / 2 - k * .55) * s, (q.y + q.h / 2 - k * .55 / 1.44) * s, k * 1.1 * s, k * 1.1 / 1.44 * s, 0, 0, 276, 192); return c.toDataURL('image/jpeg', .8); }
 /** Echte Außenmaße, etwas kleiner als das Rastermaß 160 × 80 × 40 */
 const outside = () => outer(engine).map(v => Math.round(v * 100)).join(' × ') + ' cm';
-/** Läuft die Seite unter eigener Adresse? In der Vorschau und als einzelne Datei nicht */
-const web = /^https?:/.test(location.protocol) && !/claude/.test(location.hostname + document.referrer) && self === top;
+/** Läuft die Seite unter eigener Adresse? In der Vorschau und als einzelne Datei nicht. Woher jemand kommt, zählt nicht: Auch ein Link aus der Claude-App führt hierher. */
+const web = /^https?:/.test(location.protocol) && !/claude/.test(location.hostname) && self === top;
 const title = (d, bare) => { const q = D.size(d), known = lookup(d), n = known?.sku ? known.name : D.count(d) === 1 ? D.TYPES[d.cols[0].cells[0].t].name : D.kind(d); return bare ? n : `${n} ${q.w}\u00a0×\u00a0${q.side ? q.side + '\u00a0×\u00a0' : ''}${q.h}`; };
 const partsList = d => `<details><summary>Stückliste</summary><table>${D.bom(d).items.map(i => `<tr><td>${i.quantity}</td><td>${esc(i.name)}</td><td>${euro(i.total)}</td></tr>`).join('')}</table></details>`;
 /** Zweite Zeile im Warenkorb: Anzahl und, wenn alles gleich ist, die Farbe */
@@ -432,7 +432,7 @@ function saveDialog() {
     { share: shareDialog, load: i => { closeDialog(); load(D.decode(l[i].code)); }, del: i => { l.splice(+i, 1); store.set('designs', l); show(); } }); }; show();
 }
 function shareDialog() {
-  const code = D.encode(S.d), link = location.href.split('#')[0] + '#m-' + code;
+  const code = D.encode(S.d), link = location.origin + location.pathname + '#m-' + code;
   const code_ = `<div class="field"><input id="code" placeholder="Code einfügen" aria-label="Code einfügen" autocomplete="off" spellcheck="false"><button class="btn" data-a="load">Öffnen</button></div>`;
   dialog(hollow() ? `<h2>Entwurf öffnen</h2><p>Hast du einen Code bekommen? Hier öffnet er genau dieses Möbel.</p>${code_}` : `<h2>Entwurf teilen</h2><div class="line"><img src="${snap()}" alt=""><div><b>${title(S.d)}</b><small>${euro(price)}</small></div></div><div class="field"><input readonly value="${web ? esc(link) : code}" aria-label="${web ? 'Link' : 'Code'}"><button class="btn" data-a="copy" data-i="copy">Kopieren</button></div>
     <p>${web ? 'Wer den Link öffnet, sieht genau dieses Möbel.' : 'Mit diesem Code öffnet jeder im Konfigurator genau dieses Möbel.'}</p>${code_}`,

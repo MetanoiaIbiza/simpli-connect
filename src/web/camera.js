@@ -18,7 +18,7 @@ export function createCamera(h) {
   async function live() {
     if (busy) return; busy = true; if ($('#dlg').open) closeDialog(); h.pause(true);
     try { const run = await startLive(h.kit(), h.design(), { open: h.open(), calm: h.calm, name: h.name(), paint: h.paint, end: () => { busy = false; h.live = null; h.pause(false); } }); if (run) h.live = run; }
-    catch (e) { busy = false; h.pause(false); console.warn('Live-Kamera', e); toast(e?.name === 'NotAllowedError' ? 'Ohne die Kamera geht es nicht. Du kannst sie in den Einstellungen der Seite erlauben.' : 'Die Kamera ließ sich nicht öffnen. Bitte versuch es noch einmal.'); }
+    catch (e) { busy = false; h.pause(false); console.warn('Live-Kamera', e); if (e?.name === 'NotSupportedError') return other(); toast(e?.name === 'NotAllowedError' ? 'Ohne die Kamera geht es nicht. Du kannst sie in den Einstellungen der Seite erlauben.' : 'Die Kamera ließ sich nicht öffnen. Bitte versuch es noch einmal.'); }
   }
   /** iPhone und iPad: Das Modell entsteht auf dem Gerät, dann öffnet sich die Kamera von selbst. at: Es wurde gerade getippt */
   async function look(at) {
