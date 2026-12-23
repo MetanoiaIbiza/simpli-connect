@@ -1,5 +1,5 @@
 """Ton zum Logo-Intro, vollständig berechnet (keine fremden Aufnahmen). Zeiten kommen aus events.json."""
-import json, os, wave, numpy as np
+import json, os, sys, wave, numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 HERE = os.path.dirname(os.path.abspath(__file__)); E = json.load(open(HERE+'/events.json')); EV = E['events']; SR = 48000; END = E['end']; CUT = E['frames']/E['fps']; TAIL = 2.8; N = int((CUT+TAIL)*SR); dry = np.zeros((N+SR*4, 2)); wet = np.zeros_like(dry); R = np.random.default_rng(7)
 tm = lambda d: np.arange(int(d*SR))/SR
@@ -82,15 +82,17 @@ for j, n in enumerate((62, 69, 74, 78, 81, 86)): put(bell(n, 1.3), last+.02*j, .
 # 9 Zwinkern
 put(chirp(900, 1560, .10), wink, .10, .5, .5); put(chirp(1500, 1050, .09), wink+.30, .06, .5, .5); put(bell(98, .9), wink+.13, .11, .5, .9); put(bell(105, .7), wink+.18, .05, .6, .9)
 # 10 Übergang zur Seite: Kamera zieht zurück, die Buchstaben fliegen ins Logo (Zeiten wie in player/intro.js)
-c = CUT; put(whoosh(1.35, 160, 1500, .50, 1.7, 51), c+.02, .85, 0, .5); put(whoosh(1.10, 2600, 700, .45, 1.3, 52), c+.55, .22, -.4, .5); padput(pad((50, 57, 62, 66, 69), 2.5, .9, 1.1, 1700, 9), c, .34, .7)
-for k in range(7):                                  # beide Zeilen lösen sich von links nach rechts
-    for w_, (row, n) in enumerate(((SIM, (74, 76, 78, 81, 83, 86, 0)), (CON, (62, 64, 66, 69, 71, 74, 78)))):
-        if k < len(row): a, b = row[k]; put(wood(n[k], 1, .16), c+a, .17, -.5+.16*k, .6); put(click(1.7+.05*k, .35, 500+10*k+w_), c+b, .15, -.55+.03*k, .5)
-put(thud(73.42, .16), c+2.06, .42, -.4, .3); put(click(1.5, .6, 520), c+2.06, .20, -.4, .5); put(bell(86, 1.0), c+2.06, .10, -.4, .9); put(bell(93, .9), c+2.12, .07, -.3, .9)
+SOLO = 'solo' in sys.argv                             # python sound.py solo: Film allein, ohne Übergang
+if not SOLO:
+    c = CUT; put(whoosh(1.35, 160, 1500, .50, 1.7, 51), c+.02, .85, 0, .5); put(whoosh(1.10, 2600, 700, .45, 1.3, 52), c+.55, .22, -.4, .5); padput(pad((50, 57, 62, 66, 69), 2.5, .9, 1.1, 1700, 9), c, .34, .7)
+    for k in range(7):                                  # beide Zeilen lösen sich von links nach rechts
+        for w_, (row, n) in enumerate(((SIM, (74, 76, 78, 81, 83, 86, 0)), (CON, (62, 64, 66, 69, 71, 74, 78)))):
+            if k < len(row): a, b = row[k]; put(wood(n[k], 1, .16), c+a, .17, -.5+.16*k, .6); put(click(1.7+.05*k, .35, 500+10*k+w_), c+b, .15, -.55+.03*k, .5)
+    put(thud(73.42, .16), c+2.06, .42, -.4, .3); put(click(1.5, .6, 520), c+2.06, .20, -.4, .5); put(bell(86, 1.0), c+2.06, .10, -.4, .9); put(bell(93, .9), c+2.12, .07, -.3, .9)
 # Raum, Mischung
 t = tm(2.6); ir = np.stack([filt(R.standard_normal(len(t))*np.exp(-t/.42), 180, 6500) for _ in (0, 1)], 1); ir[:int(.012*SR)] = 0; ir /= np.sqrt((ir**2).sum(0)); mix = dry+.62*np.stack([fftconvolve(wet[:, c], ir[:, c])[:len(dry)] for c in (0, 1)], 1)
 mix = mix[:N]; mix = np.stack([filt(mix[:, c], 28) for c in (0, 1)], 1); mix *= .92/np.quantile(np.abs(mix), .9992); mix = np.tanh(mix*1.05)/np.tanh(1.05)*.92; mix *= .93/np.abs(mix).max()
 g = int(CUT*SR); f = int(.75*SR); h = int(.10*SR); duck = np.ones(N); duck[g-f:g] = 1-.9*(np.linspace(0, 1, f)**1.6); duck[g:g+h] = np.linspace(.1, 1, h)
-mix *= duck[:, None]; f = int(.55*SR); mix[-f:] *= (np.linspace(1, 0, f)**1.4)[:, None]; mix[:240] *= np.linspace(0, 1, 240)[:, None]
-w = wave.open(HERE+'/ton.wav', 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix*32767).astype('<i2').tobytes()); w.close()
+mix *= 1 if SOLO else duck[:, None]; f = int(.55*SR); mix[-f:] *= (np.linspace(1, 0, f)**1.4)[:, None]; mix[:240] *= np.linspace(0, 1, 240)[:, None]
+w = wave.open(HERE+('/ton_solo.wav' if SOLO else '/ton.wav'), 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix*32767).astype('<i2').tobytes()); w.close()
 rms = [round(20*np.log10(np.sqrt((mix[int(a*SR):int((a+.5)*SR)]**2).mean())+1e-6), 1) for a in np.arange(0, CUT+TAIL-.5, .5)]; print('Länge', round(N/SR, 2), 'Spitze', round(np.abs(mix).max(), 2), 'Pegel je 0,5 s', rms)

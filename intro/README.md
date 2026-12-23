@@ -49,7 +49,7 @@ Ausprobieren: Ordner `player/` über einen Webserver öffnen (`index.html` ist e
 3. `blender -b intro.blend -P render_pc.py -- Quer 1920 1080 160` (und `Hoch 1080 1920 160`) rendert auf der Grafikkarte.
 4. `blender/layers.py` rendert das letzte Bild in Schichten, `blender/plates.py` bearbeitet sie wie den Film,
    `blender/shotjs.py` trägt Kamera und Buchstabenlage in `player/intro.js` ein.
-5. `film/sound.py` berechnet den Ton aus `events.json`, `film/post.py` macht die Nachbearbeitung, `film/encode.sh` die Webfassungen.
+5. `film/sound.py` berechnet den Ton aus `events.json` (mit `solo` ohne den Übergang, für den Film allein), `film/post.py` macht die Nachbearbeitung, `film/encode.sh` die Webfassungen.
 
 `blender/act.py` enthält den ganzen Ablauf als Funktionen der Zeit, `blender/cam.py` die Kamerafahrten,
 `blender/words.py` die Buchstaben als Raster aus 80er- und 40er-Modulen.
