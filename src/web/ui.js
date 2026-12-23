@@ -15,9 +15,14 @@ export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">
 export function icons(root = document) { root.querySelectorAll('[data-i]').forEach(e => { if (!e.querySelector('svg')) { if (!e.textContent.trim() || e.classList.contains('tb')) e.ariaLabel ||= e.textContent.trim(); e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); } }); }
 let tt; export function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
 export function dialog(html, on = {}) {
-  const d = $('#dlg'), i = $('#dlgIn'); i.innerHTML = `<button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i);
+  const d = $('#dlg'), i = $('#dlgIn'); i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i);
   i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };
   d.onclick = e => { if (e.target === d) d.close(); }; if (!d.open) d.showModal();
+  // Handy: Blatt nach unten ziehen schließt
+  const g = i.querySelector('.grab'); let y0 = 0, dy = 0; i.style.transform = '';
+  g.onpointerdown = e => { g.setPointerCapture(e.pointerId); y0 = e.clientY; dy = 0; i.style.transition = 'none'; };
+  g.onpointermove = e => { if (!g.hasPointerCapture(e.pointerId)) return; dy = Math.max(0, e.clientY - y0); i.style.transform = `translateY(${dy}px)`; };
+  g.onpointerup = g.onpointercancel = () => { i.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)'; if (dy > 90) { i.style.transform = 'translateY(105%)'; setTimeout(() => { d.close(); i.style.transform = ''; }, 200); } else i.style.transform = ''; };
 }
 export const closeDialog = () => $('#dlg').close();
 export async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch { const f = $('#dlgIn input[readonly]'); if (f) { f.focus(); f.select(); } toast('Bitte markieren und kopieren'); } }

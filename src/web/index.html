@@ -11,7 +11,7 @@
 <body class="loading">
 <canvas id="gl" tabindex="0" aria-label="Dein Möbel in 3D. Ziehen dreht, tippen wählt ein Modul."></canvas>
 <svg id="dims" aria-hidden="true"></svg>
-<div id="stage"></div><div id="car"></div>
+<div id="stage"></div><div id="car"></div><div id="safe"></div>
 <div id="sockets"></div>
 
 <header id="top" class="card">
@@ -40,7 +40,8 @@
   <button class="tb" data-do="save" data-i="save">Speichern</button><button class="tb" data-view="room" data-i="room" aria-pressed="false">Im Raum</button>
 </nav>
 
-<div id="chip" class="card"><span id="dot"></span><b id="status" role="status"></b><button id="bullet" aria-pressed="true">Bullet Time</button></div>
+<div id="chip" class="card"><span id="dot"></span><b id="status" role="status"></b><button id="bullet" aria-pressed="true">Bullet Time</button><button id="tilt" aria-pressed="false" hidden>Neigen</button></div>
+<button id="flip" aria-label="Zwischen Farbe und Material wechseln"><span class="lab"></span><b></b></button>
 <button id="fmt" class="card" data-i="down"><span></span></button>
 <div id="nav"><button id="prev" class="rd" aria-label="Vorheriges Modul" data-i="left"></button>
   <button id="modName"><b></b><small></small></button><button id="pill" aria-label="Format wechseln"><i></i><i></i></button>

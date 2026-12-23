@@ -1,10 +1,11 @@
 import wasm from '../assets/engine.wasm'; import parts from '../assets/parts.glb'; import ao from '../assets/ao.webp';
-import { createEngine, gridRows } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js';
+import { createEngine, gridRows } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createTilt } from './tilt.js';
 import * as D from './design.js'; import * as audio from './audio.js'; import { $, $$, euro, esc, icon, icons, toast, dialog, closeDialog, copy, store } from './ui.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
-const S = { d: D.START(), x0: -.77, color: 3, mat: 0, w: 80, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, open: new Set(), past: [], next: [], parked: [], picked: false, bought: false };
-let engine, stage, car, L, rect, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
+const S = { d: D.START(), x0: -.77, color: 3, mat: 0, w: 80, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, open: new Set(), past: [], next: [], parked: [], picked: false, bought: false };
+const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
+let engine, stage, car, L, rect, wide, high, intro = !calm, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
 
 // ---------- Start ----------
 async function boot() {
@@ -12,11 +13,11 @@ async function boot() {
   D.COLORS.forEach((q, i) => { const n = parseInt(q.hex.slice(1), 16), l = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); engine.x.set_palette(i, ...l); });
   stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage);
   S.day = !!store.get('day'); S.parked = (store.get('cart') || []).filter(D.decode); const from = D.decode(location.hash) || D.decode(store.get('last') || '');
-  if (from) { S.d = from; S.x0 = -D.size(from).w / 160 * .77; }
+  if (from) { S.d = from; S.x0 = -(D.cornerAt(from) < 0 ? from.cols : from.cols.slice(0, D.cornerAt(from) + 1)).reduce((n, c) => n + wid(c), 0) / 2; if (D.cornerAt(from) >= 0) stage.view.tpitch = .4; }
   build(); fillCar(5); // Klappe, wie im Entwurf
   addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
-  apply(1); if (!calm && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 11; } if (calm) { engine.x.rebuild(3, 0, 0); }
-  stage.view.yaw = calm ? -.47 : -1.5; refresh(); shown = price - .01; requestAnimationFrame(loop); requestAnimationFrame(() => document.body.classList.remove('loading'));
+  apply(1); if (!calm && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
+  stage.view.yaw = calm ? -.47 : -1.7; kinoClass(); refresh(); if (!tilt.asks) tilt.start(); else if (self === top) $('#tilt').hidden = false; shown = price - .01; requestAnimationFrame(loop); requestAnimationFrame(() => document.body.classList.remove('loading'));
 }
 function fillCar(type) {
   const lists = [80, 40].map(w => D.carouselTypes(w, S.mat)); car.fill(lists, S.mat); car.row = S.w === 80 ? 0 : 1; const i = Math.max(0, lists[car.row].indexOf(type)); car.pos = car.target = i; car.color(S.color);
@@ -26,59 +27,92 @@ const type = () => car.list()[car.index()].type;
 // ---------- Maße der freien Flächen ----------
 let ratio = 0;
 function measure() {
-  const w = innerWidth, h = innerHeight, r = $('#stage').getBoundingClientRect(), q = $('#car').getBoundingClientRect(), ph = !desk.matches, short = q.height < 130;
+  const w = innerWidth, h = innerHeight, ph = !desk.matches, side = getComputedStyle($('#safe')), top = parseFloat(side.paddingTop) || 0, free = h - top - (parseFloat(side.paddingBottom) || 0), land = ph && w > h && h < 620;
+  // Handy hoch: so hoch wie im Entwurf, mit Browserleisten, sehr niedrig
+  const tier = !ph || land ? 0 : free >= 780 ? 1 : free >= 600 ? 2 : 3; [1, 2, 3].forEach(k => document.body.classList.toggle('p' + k, k === tier));
+  const r = $('#stage').getBoundingClientRect(), q = $('#car').getBoundingClientRect(), short = q.height < 130;
+  wide = ph && !land ? { x: 6, y: top + free * .10, w: w - 12, h: free * .70 } : ph ? { x: 24, y: 24, w: w - 48, h: h - 52 } : { x: w * .17, y: h * .16, w: w * .66, h: h * .60 };
+  high = ph && !land ? { x: 16, y: top + free * .07, w: w - 32, h: free * .52 } : null;
   if (!ratio) ratio = Math.min(devicePixelRatio || 1, ph ? 2 : 1.75); if (w * h * ratio * ratio > 4.2e6) ratio = Math.sqrt(4.2e6 / (w * h));
   stage.resize(w, h, ratio); rect = { x: r.x, y: r.y, w: Math.max(40, r.width), h: Math.max(40, r.height) };
-  const unit = ph ? Math.min(short ? 84 : 122, q.height * (short ? .92 : .72)) : Math.min(180, q.width / 4.3);
-  L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .5 : unit * .43) : q.y + q.height * .52, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, two: ph && !short, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right };
+  const unit = ph ? Math.min(short ? 96 : 126, q.height * (short ? .94 : .73)) : Math.min(180, q.width / 4.3);
+  L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .48 : unit * .43) : q.y + q.height * .52, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, two: ph && !short, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right };
 }
 
 // ---------- Entwurf ändern ----------
-const colX = c => S.d.cols.slice(0, c).reduce((x, q) => x + (q.w === 80 ? .77 : .40), S.x0), wOf = c => S.d.cols[c].w === 80 ? .77 : .40;
+const wid = q => q.k ? .37 : q.w === 80 ? .77 : .40, colX = c => S.d.cols.slice(0, c).reduce((x, q) => x + wid(q), S.x0), wOf = c => wid(S.d.cols[c]);
+const corner = () => D.cornerAt(S.d), wing = c => corner() >= 0 && c > corner();
+/** Punkt aus der geraden Reihe in den Raum: hinter der Ecke laufen die Spalten nach vorn */
+const at = (c, x, y, z = 0) => { if (!wing(c)) return [x, y, z]; const xs = colX(corner() + 1); return [xs - .185 - z, y, .185 + x - xs]; };
+const end = () => { const n = S.d.cols.length; return wing(n - 1) ? n - 1 : -1; };
+/** Letzte Spalte, die schon als Eckfeld taugt: 40er, nur offene Fächer aus Metall */
+const cornerReady = d => { const q = d.cols.at(-1); return d.cols.length > 1 && q.w === 40 && q.cells.every(m => m.t === 4 && !m.m); };
 const levelY = r => .045 + r * .40;
+/** Hülle eines Moduls im Raum, mit Rand: [min, max] */
+const cellBox = ({ r, c }, pad) => { const a = at(c, colX(c), levelY(r), -.185), b = at(c, colX(c) + wOf(c), levelY(r) + .40, .20); return [0, 1, 2].map(i => Math.min(a[i], b[i]) - pad).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + pad)); };
+/** Wer hinter dem Möbel steht, wird zum Verbinden nach vorn geholt */
+const front = () => { const v = stage.view; if (Math.abs(v.tyaw) > 1.2) v.tyaw = Math.sign(v.tyaw) * .47; vyaw = 0; };
 function remember() { S.past.push({ c: D.encode(S.d), x0: S.x0 }); if (S.past.length > 80) S.past.shift(); S.next = []; }
-function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; settled = false; const code = D.encode(S.d); store.set('last', code); store.set('cart', S.parked); }
+function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.L = corner() >= 0 ? S.b[5] - .215 : 0; settled = false; const code = D.encode(S.d); store.set('last', code); store.set('cart', S.parked); }
 function release() { if (S.hold) { S.hold = false; holdUntil = 0; } }
 function opens() { engine.x.clear_open(); for (const k of S.open) { const [r, c] = k.split(' '); const m = S.d.cols[c]?.cells[r]; if (m && D.hasFront(m.t)) engine.x.set_open(+r, +c, 1); else S.open.delete(k); } }
 const moveOpen = f => { S.open = new Set([...S.open].map(k => f(...k.split(' ').map(Number))).filter(Boolean)); opens(); };
 
 /** Punkt p = {kind:'left'|'right'|'top', c}. Das Modul landet genau dort. */
 function connect(p) {
-  if (!allowed(p)) return; release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
-  const m = { t: type(), c: S.color, m: S.mat }; let r = 0, c;
+  if (!allowed(p)) return; if (p.kind === 'corner') return connectCorner(); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
+  const m = p.kind === 'top' && S.d.cols[p.c].k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }; let r = 0, c;
   if (p.kind === 'top') { c = p.c; r = S.d.cols[c].cells.push(m) - 1; } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: S.w, cells: [m] }); S.x0 -= S.w === 80 ? .77 : .40; engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: S.w, cells: [m] }) - 1; }
+  fly(r, c, p.kind === 'left');
+}
+function fly(r, c, left) {
   car.origin(engine.io); apply(0, r, c); opens(); S.adding++; S.picked = true; S.bought = false; audio.whoosh(true, .18); navigator.vibrate?.(12);
-  if (S.bullet) { sweepT = p.kind === 'left' ? -.62 : .62; if (Math.abs(stage.view.tyaw + sweepT) > 1.15) sweepT *= -1; slow = .5; punch = 1; }
+  S.cell = { r, c }; S.focus = null; air = 0; skip = false; front(); if (S.bullet) { sweepT = left ? -.62 : .62; if (Math.abs(stage.view.tyaw + sweepT) > 1.15) sweepT *= -1; punch = 1; }
   refresh();
 }
+/** Um die Ecke: Eckfeld plus gewähltes Modul. Stoßen dort Griffe zusammen, wird das Modul ein offenes Fach (Originalregel). */
+function connectCorner() {
+  release(); if (S.explode) toggleView('explode'); audio.unlock(); const d = D.clone(S.d), h = d.cols.at(-1).cells.length;
+  if (cornerReady(d)) d.cols.at(-1).k = true; else d.cols.push({ w: 40, k: true, cells: Array.from({ length: h }, () => ({ t: 4, c: S.color, m: 0 })) });
+  const m = { t: type(), c: S.color, m: S.mat }; d.cols.push({ w: S.w, cells: [m] });
+  if (!D.valid(d)) { m.t = 4; if (!D.valid(d)) return toast('Hier passt keine Ecke'); toast('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen'); }
+  remember(); select(null); setHot(null); S.d = d; fly(0, d.cols.length - 1, false); stage.view.tpitch = Math.max(stage.view.tpitch, .40); stage.view.tyaw = Math.min(-.30, Math.max(-.62, stage.view.tyaw)); sweepT = -.30;
+}
+/** Darf das Möbel nach der Änderung f so stehen? Prüft gegen die Originalregeln. */
+const could = f => { if (corner() < 0) return true; const d = D.clone(S.d); f(d); return D.valid(d); };
 function allowed(p) {
   if (!p) return false; const rows = D.height(S.d) + S.d.ext;
-  return p.kind === 'top' ? S.d.cols[p.c].w === S.w && S.d.cols[p.c].cells.length < D.MAX_ROWS && (S.d.cols[p.c].cells.length < D.height(S.d) || rows < D.MAX_ROWS) : S.d.cols.length < D.MAX_COLS;
+  if (p.kind === 'corner') return corner() < 0 && !S.d.ext && S.d.cols.length < D.MAX_COLS - 1;
+  if (p.kind === 'top' && corner() >= 0 && !could(d => { const q = d.cols[p.c]; q.cells.push(q.k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }); })) return false;
+  return p.kind === 'top' ? (S.d.cols[p.c].k || S.d.cols[p.c].w === S.w) && S.d.cols[p.c].cells.length < D.MAX_ROWS && (S.d.cols[p.c].cells.length < D.height(S.d) || rows < D.MAX_ROWS) : S.d.cols.length < D.MAX_COLS;
 }
-function sockets() { return [{ kind: 'left' }, ...S.d.cols.map((_, c) => ({ kind: 'top', c })), { kind: 'right' }].filter(allowed); }
+function sockets() { return [{ kind: 'left' }, ...S.d.cols.map((_, c) => ({ kind: 'top', c })), { kind: 'right' }, { kind: 'corner' }].filter(allowed); }
 function socketBox(p) {
-  const w = S.w === 80 ? .77 : .40; if (p.kind === 'top') { const n = S.d.cols[p.c].cells.length, e = S.d.ext && n === D.height(S.d) ? .2 : 0; return { x: colX(p.c) + w / 2, y: levelY(n) + .2, e, w }; }
-  return { x: p.kind === 'left' ? S.x0 - w / 2 : colX(S.d.cols.length) + w / 2, y: levelY(0) + .2, e: 0, w };
+  let w = S.w === 80 ? .77 : .40; if (p.kind === 'corner') { const k = cornerReady(S.d), x = colX(S.d.cols.length) + (k ? 0 : .37); return { x: x - .185, y: levelY(0) + .2, z: .185 + w / 2, e: 0, w, turn: true }; } if (p.kind === 'top') { w = wOf(p.c); const n = S.d.cols[p.c].cells.length, e = S.d.ext && n === D.height(S.d) ? .2 : 0; const [x, y, z] = at(p.c, colX(p.c) + w / 2, levelY(n) + .2); return { x, y, z, e, w, turn: wing(p.c) }; }
+  if (p.kind === 'right' && end() >= 0) { const [x, y, z] = at(end(), colX(S.d.cols.length) + w / 2, levelY(0) + .2); return { x, y, z, e: 0, w, turn: true }; }
+  return { z: 0, x: p.kind === 'left' ? S.x0 - w / 2 : colX(S.d.cols.length) + w / 2, y: levelY(0) + .2, e: 0, w };
 }
 function remove(r, c) {
   const col = S.d.cols[c]; if (D.count(S.d) === 1) return toast('Ein Modul bleibt immer stehen');
   if (r < col.cells.length - 1) return toast('Nimm zuerst das Modul darüber weg');
+  const last = col.cells.length === 1, k = corner();
+  if (last && k >= 0 && (c === k || k === 1 && c === 0)) return toast('Die Ecke braucht auf beiden Seiten ein Modul'); if (!could(d => { d.cols[c].cells.pop(); if (last) { d.cols.splice(c, 1); if (k === d.cols.length - 1) delete d.cols[k].k; } })) return toast('Hier hält das Modul die Ecke');
   remember(); select(null); const w = wOf(c), xr = colX(c) + w; col.cells.pop(); S.open.delete(`${r} ${c}`); engine.x.set_open(r, c, 0);
-  if (!col.cells.length) { S.d.cols.splice(c, 1); if (c === 0) S.x0 += w; else engine.x.shift_right_of(xr - .002, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
+  if (!col.cells.length) { S.d.cols.splice(c, 1); if (k >= 0 && k === S.d.cols.length - 1) delete S.d.cols[k].k; if (c === 0) S.x0 += w; else if (k < 0 || c < k) engine.x.shift_right_of(xr - .002, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
   audio.whoosh(false); apply(2); opens(); refresh();
 }
-function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].w !== S.w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
+function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; })) return toast('An der Ecke würden sich die Griffe stoßen'); if (S.d.cols[c].w !== S.w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
 function toggleOpen(r, c) { release(); const k = `${r} ${c}`; S.open.has(k) ? S.open.delete(k) : S.open.add(k); engine.x.set_open(r, c, S.open.has(k) ? 1 : 0); audio.whoosh(S.open.has(k), .07); popover(); }
 function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = D.decode(h.c); S.x0 = h.x0; select(null); S.open.clear(); opens(); audio.whoosh(false); apply(2); refresh(); }
-function load(d) { release(); remember(); S.d = d; S.x0 = -d.cols.reduce((n, c) => n + (c.w === 80 ? .77 : .4), 0) / 2; S.open.clear(); opens(); select(null); apply(1); audio.whoosh(); refresh(); }
+function load(d) { release(); remember(); S.d = d; S.x0 = -(D.cornerAt(d) < 0 ? d.cols : d.cols.slice(0, D.cornerAt(d) + 1)).reduce((n, c) => n + wid(c), 0) / 2; if (D.cornerAt(d) >= 0) stage.view.tpitch = Math.max(stage.view.tpitch, .40); S.open.clear(); opens(); select(null); apply(1); audio.whoosh(); refresh(); }
 function setColor(i) {
   audio.unlock(); audio.tick(); S.color = i; car.color(i); const s = S.sel, cells = s ? [S.d.cols[s.c].cells[s.r]] : S.d.cols.flatMap(c => c.cells);
-  if (cells.some(m => m.c !== i && !m.m)) { remember(); cells.forEach(m => { m.c = i; }); apply(2); const x = s ? colX(s.c) + wOf(s.c) / 2 : S.x0, y = s ? levelY(s.r) + .2 : 0; engine.x.color_wave(x, y, 2.6); }
+  if (cells.some(m => m.c !== i && !m.m)) { remember(); cells.forEach(m => { m.c = i; }); apply(2); const x = s ? at(s.c, colX(s.c) + wOf(s.c) / 2, 0)[0] : S.x0, y = s ? levelY(s.r) + .2 : 0; engine.x.color_wave(x, y, 2.6); }
   refresh();
 }
 function setMat(i) {
   audio.unlock(); audio.tick(); const s = S.sel, m = s && S.d.cols[s.c].cells[s.r];
-  if (m && m.m !== i) { if (i && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); if (!i && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; remember(); m.m = i; apply(2); }
+  if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast('Das Eckfeld gibt es aus Metall'); if (i && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); if (!i && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; remember(); m.m = i; apply(2); }
   if (S.mat !== i) { const t = type(); S.mat = i; fillCar(t); } if (!s && i) toast(`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
 }
 function setFormat(w) { if (S.w === w) return; audio.tick(); const t = type(); S.w = w; car.row = w === 80 ? 0 : 1; const i = car.list().findIndex(q => q.type === t); car.go(Math.max(0, i)); refresh(); }
@@ -92,11 +126,12 @@ function build() {
   $('#colors').insertAdjacentHTML('beforeend', D.COLORS.map((c, i) => swatch(c, i)).join(''));
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.closest('dialog')) return; const q = b.dataset;
-    if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.do === 'save') saveDialog();
+    if (b.id !== 'tilt') wake(); if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.do === 'save') saveDialog();
     else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
     else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), del: () => remove(r, c) })[q.p](); }
-    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), pill: () => setFormat(S.w === 80 ? 40 : 80), fmt: () => setFormat(S.w === 80 ? 40 : 80),
-      ext: () => { release(); if (!S.d.ext && D.height(S.d) >= D.MAX_ROWS) return toast('Höher geht es nicht'); remember(); S.d.ext = !S.d.ext; audio.whoosh(S.d.ext); apply(2); refresh(); }, bullet: () => { S.bullet = !S.bullet; audio.tick(); refresh(); } })[b.id]?.();
+    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), pill: () => setFormat(S.w === 80 ? 40 : 80), fmt: () => setFormat(S.w === 80 ? 40 : 80), flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
+      tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
+      ext: () => { release(); if (!S.d.ext && corner() >= 0) return toast('Aufsatz und Ecke gehen nicht zusammen'); if (!S.d.ext && D.height(S.d) >= D.MAX_ROWS) return toast('Höher geht es nicht'); remember(); S.d.ext = !S.d.ext; audio.whoosh(S.d.ext); apply(2); refresh(); }, bullet: () => { S.bullet = !S.bullet; audio.tick(); refresh(); } })[b.id]?.();
   });
   const sb = $('#sockets'); const of = e => { const b = e.target.closest?.('button'); return b && S.pts[+b.dataset.k]; };
   sb.addEventListener('click', e => { const p = of(e); if (p) { e.stopPropagation(); connect(p); } }); sb.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') setHot(of(e) || null); }); sb.addEventListener('pointerout', () => setHot(null)); sb.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setHot(of(e)); }); sb.addEventListener('focusout', () => setHot(null));
@@ -109,13 +144,13 @@ function build() {
 }
 const swatch = (c, i) => `<button class="sw" data-c="${i}" style="background:${c.hex};--c:${c.hex}" aria-label="${c.name}" title="${c.name}"></button>`;
 const best = () => sockets().find(p => p.kind === 'right') || sockets()[0];
-function setHot(p) { hot = p; if (p) { const b = socketBox(p); stage.ghost.position.set(b.x, b.y + b.e / 2 - (p.kind === 'top' ? b.e / 2 : 0), .005); stage.ghost.scale.set(b.w, .40, .39); } stage.ghost.visible = !!p; }
+function setHot(p) { hot = p; if (p) { const b = socketBox(p); stage.ghost.position.set(b.x, b.y + b.e / 2 - (p.kind === 'top' ? b.e / 2 : 0), b.z); stage.ghost.rotation.y = b.turn ? -Math.PI / 2 : 0; stage.ghost.scale.set(b.w + .012, .412, .40); } stage.ghost.visible = !!p; }
 const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)));
 function refresh() {
-  const { w, h } = D.size(S.d), n = D.count(S.d), t = D.TYPES[type()], i = car.index(), len = car.list().length, two = v => String(v).padStart(2, '0'); price = D.bom(S.d).totalPrice;
+  const { w, h, side } = D.size(S.d), n = D.count(S.d), t = D.TYPES[type()], i = car.index(), len = car.list().length, two = v => String(v).padStart(2, '0'); price = D.bom(S.d).totalPrice;
   const all = n + S.parked.reduce((q, c) => q + D.count(D.decode(c)), 0), add = Math.min(S.adding, n);
   document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); $('#day').lastChild.textContent = S.day ? 'Night' : 'Day'; press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
-  $('#infoText').textContent = `${D.kind(S.d)} · ${w} × ${h}`; $('#colName').textContent = D.COLORS[S.color].name === 'Schwarzgrau' ? 'Grau' : D.COLORS[S.color].name;
+  $('#infoText').textContent = `${D.kind(S.d)} · ${w} × ${side ? side + ' × ' : ''}${h}`; $('#colName').textContent = D.COLORS[S.color].name === 'Schwarzgrau' ? 'Grau' : D.COLORS[S.color].name;
   press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === S.color); press($$('#format [data-w]'), e => +e.dataset.w === S.w); press($$('[data-view]'), e => S[e.dataset.view]); press([$('#ext')], () => S.d.ext); press([$('#bullet')], () => S.bullet);
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', desk.matches ? e.dataset.mode === S.mode : !anyView));
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
@@ -123,19 +158,21 @@ function refresh() {
   $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; $('#status').textContent = add ? `Connect · ${t.name}` : `Connect · ${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`;
   $('#modName b').textContent = t.name; $('#modName small').textContent = `${S.w}ER${desk.matches ? '-FORMAT' : ''} · ${two(i + 1)} / ${two(len)}`; $('#modName').ariaLabel = `${t.name} hinzufügen`;
   $('#fmt span').textContent = S.w === 80 ? '40er' : '80er'; $('#fmt').ariaLabel = `Zu den ${S.w === 80 ? 40 : 80}er-Modulen`; $('#fmt').classList.toggle('up', S.w === 40); $$('#pill i').forEach((e, k) => e.classList.toggle('on', (k === 0) === (S.w === 80)));
+  $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? 'Material' : 'Farbe';
+  { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); tintT.forEach((v, i) => { tintT[i] = v / k; }); }
   const step = S.bought ? 3 : S.past.length && S.picked ? 2 : 1; $$('#steps li').forEach((e, k) => { e.className = k < step ? 'done' : k === step ? 'now' : ''; });
-  S.pts = sockets(); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t.name} ${p.kind === 'top' ? `oben auf Spalte ${p.c + 1}` : p.kind === 'left' ? 'links' : 'rechts'} verbinden"></button>`).join(''); S.els = [...$('#sockets').children];
+  S.pts = sockets(); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t.name} ${p.kind === 'top' ? `oben auf Spalte ${p.c + 1}` : p.kind === 'left' ? 'links' : p.kind === 'corner' ? 'um die Ecke' : 'rechts'} verbinden"${p.kind === 'corner' ? ' class="cnr"' : ''}></button>`).join(''); S.els = [...$('#sockets').children];
 }
 function popover() {
   const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = S.d.cols[s.c].cells[s.r], w = wOf(s.c);
-  stage.select.position.set(colX(s.c) + w / 2, levelY(s.r) + .2, .003); stage.select.scale.set(w + .012, .412, .40);
+  stage.select.position.set(...at(s.c, colX(s.c) + w / 2, levelY(s.r) + .2, .003)); stage.select.rotation.y = wing(s.c) ? -Math.PI / 2 : 0; stage.select.scale.set(w + .012, .412, .40);
   const row = S.mode === 'color' && desk.matches ? D.COLORS.map(swatch).join('') : S.mode === 'mat' ? D.MATERIALS.map((q, i) => `<button class="tb" data-m="${i}" aria-pressed="${m.m === i}"><i class="chipm m${i}"></i>${q.name}</button>`).join('') : '';
   p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? 'Schließen' : 'Öffnen'}</button>` : ''}<button class="tb" data-p="swap" data-i="swap">Tauschen</button><button class="tb" data-p="del" data-i="trash">Entfernen</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
 }
 
 // ---------- Fenster ----------
 function snap() { const c = document.createElement('canvas'), k = rect.w / rect.h > 1.44 ? rect.w : rect.h * 1.44; c.width = 276; c.height = 192; draw(0); const s = stage.size.dpr; c.getContext('2d').drawImage($('#gl'), (rect.x + rect.w / 2 - k * .55) * s, (rect.y + rect.h / 2 - k * .55 / 1.44) * s, k * 1.1 * s, k * 1.1 / 1.44 * s, 0, 0, 276, 192); return c.toDataURL('image/jpeg', .8); }
-const title = d => { const q = D.size(d); return `${D.kind(d)} ${q.w} × ${q.h}`; };
+const title = d => { const q = D.size(d); return `${D.kind(d)} ${q.w} × ${q.side ? q.side + ' × ' : ''}${q.h}`; };
 function cartDialog() {
   S.bought = true; refresh(); const b = D.bom(S.d), img = snap(), line = (d, i, im) => `<div class="line">${im ? `<img src="${im}" alt="">` : ''}<div><b>${title(d)}</b><small>${D.count(d)} Module</small></div><span class="n">${euro(D.bom(d).totalPrice)}</span>${i >= 0 ? `<button class="rd" data-a="del" data-v="${i}" aria-label="Entfernen">${icon('trash')}</button>` : ''}</div>`;
   const ds = S.parked.map(D.decode), sum = ds.reduce((n, d) => n + D.bom(d).totalPrice, b.totalPrice);
@@ -158,57 +195,108 @@ function shareDialog() {
 }
 
 // ---------- Zeigen, ziehen, wischen ----------
+/** Handy: Die Bedienung gleitet weg, solange gedreht, gezogen oder verbunden wird */
+const kinoNow = () => intro || !desk.matches && (S.turning || S.lift || S.bullet && S.adding > 0 || clock < kinoUntil) && !$('#dlg').open;
+function kinoClass() { const on = kinoNow(); if (on === S.kinoIs) return; S.kinoIs = on; document.body.classList.toggle('kino', on); }
+/** Berührung beendet den Vorspann, sonst wartet niemand */
+function wake() { if (intro) { intro = false; skip = true; } }
+const clampPitch = v => Math.max(.02, Math.min(1.15, v));
+function wrap() { const v = stage.view; if (S.room) { v.tyaw = Math.max(-1.2, Math.min(1.2, v.tyaw)); return; } if (Math.abs(v.tyaw) > Math.PI) { const d = Math.sign(v.tyaw) * 2 * Math.PI; v.tyaw -= d; v.yaw -= d; } }
+/** Nächster Landeplatz für das Modul am Finger. Der aktuelle hält etwas fester. */
+function magnet(x, y) {
+  let b = null, best = 1e9; const m = stage.project(...S.mid), n = stage.project(S.mid[0] + (S.w === 80 ? .77 : .40), S.mid[1], S.mid[2]), reach = Math.max(74, Math.min(190, Math.hypot(n.x - m.x, n.y - m.y) * .85));
+  S.pts.forEach(p => { const q = socketBox(p), c = stage.project(q.x, q.y + (q.e || 0) * .5, q.z), d = Math.hypot(c.x - x, c.y - y) * (p === hot ? .72 : 1); if (d < reach && d < best) { best = d; b = p; } }); return b;
+}
 function pointer() {
-  const el = $('#gl'), P = new Map(); let mode = null, sx, sy, lx, ly, moved, start, pinch, v = 0;
+  const el = $('#gl'), P = new Map(); let mode = null, sx, sy, lx, ly, lt, moved, start, pinch, v = 0, hold = 0, tap = { t: 0, x: 0, y: 0 }, touch = false;
   const inCar = (x, y) => y > L.top && y < L.bottom && x > L.left && x < L.right;
-  el.addEventListener('pointerdown', e => { audio.unlock(); el.setPointerCapture(e.pointerId); P.set(e.pointerId, e); if (P.size === 2) { const [a, b] = [...P.values()]; pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); mode = 'pinch'; return; } sx = lx = e.clientX; sy = ly = e.clientY; moved = false; start = car.target; v = 0; mode = inCar(sx, sy) ? 'car' : 'orbit'; });
+  const raise = (x, y) => { mode = 'lift'; S.lift = true; S.picked = true; moved = true; select(null); if (S.explode) toggleView('explode'); S.focus = null; front(); stage.zones(S.pts.map(p => { const b = socketBox(p); return { ...b, y: b.y + (b.e || 0) * .5 }; })); audio.whoosh(true, .10); navigator.vibrate?.(10); drag(x, y); };
+  const drag = (x, y) => {
+    const T = { x, y: y - (touch ? 54 : 0) }, b = magnet(T.x, T.y); car.drag = T;
+    if (b !== hot) { setHot(b); if (b) { const q = socketBox(b); car.dock = { ...q, y: q.y + (q.e || 0) * .5 }; audio.snap(); navigator.vibrate?.(16); if (!calm) engine.x.nudge(q.x, q.y, q.z, .045); } else car.dock = null; }
+  };
+  el.addEventListener('pointerdown', e => {
+    audio.unlock(); wake(); touch = e.pointerType !== 'mouse'; el.setPointerCapture(e.pointerId); P.set(e.pointerId, e); vyaw = 0; if (S.adding && S.bullet && !desk.matches) skip = true;
+    if (P.size === 2) { clearTimeout(hold); if (mode === 'lift') return; const [a, b] = [...P.values()]; pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); mode = 'pinch'; return; }
+    sx = lx = e.clientX; sy = ly = e.clientY; lt = e.timeStamp; moved = false; start = car.target; v = 0; mode = !kinoNow() && inCar(sx, sy) ? 'car' : 'orbit';
+    if (mode === 'car' && Math.abs(sx - L.cx) < L.unit * .55) { car.peek(); hold = setTimeout(() => { if (!moved && mode === 'car') raise(lx, ly); }, 300); }
+  });
   el.addEventListener('pointermove', e => {
     if (!P.has(e.pointerId)) { el.style.cursor = L && inCar(e.clientX, e.clientY) ? 'pointer' : 'grab'; return; } P.set(e.pointerId, e); const x = e.clientX, y = e.clientY;
-    if (mode === 'pinch' && P.size > 1) { const [a, b] = [...P.values()], q = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); stage.view.tzoom = Math.min(2.6, Math.max(.6, stage.view.tzoom * q / pinch)); pinch = q; return; }
-    if (!moved && Math.hypot(x - sx, y - sy) > 7) { moved = true; if (mode === 'car' && sy - y > Math.abs(x - sx) * 1.1) { mode = 'lift'; } if (mode === 'orbit') release(); }
-    if (!moved) return;
-    if (mode === 'orbit') { stage.view.tyaw = Math.max(-2.9, Math.min(2.9, stage.view.tyaw - (x - lx) * .0065)); stage.view.tpitch = Math.max(.02, Math.min(1.15, stage.view.tpitch + (y - ly) * .0045)); el.style.cursor = 'grabbing'; }
+    if (mode === 'pinch' && P.size > 1) { const [a, b] = [...P.values()], q = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); stage.view.tzoom = Math.min(2.8, Math.max(.6, stage.view.tzoom * q / pinch)); pinch = q; S.turning = true; return; }
+    if (!moved && Math.hypot(x - sx, y - sy) > 7) { clearTimeout(hold); moved = true; if (mode === 'car' && sy - y > Math.abs(x - sx) * .8) raise(x, y); if (mode === 'orbit') { release(); S.turning = true; } }
+    if (!moved) return; const dt = Math.max(.004, (e.timeStamp - lt) / 1000); lt = e.timeStamp;
+    if (mode === 'orbit') { const k = 2.5 / Math.min(innerWidth, 900), d = -(x - lx) * Math.max(.0052, k); stage.view.tyaw += d; vyaw = vyaw * .6 + d / dt * .4; stage.view.tpitch = clampPitch(stage.view.tpitch + (y - ly) * .0045); wrap(); el.style.cursor = 'grabbing'; }
     if (mode === 'car') { v = .7 * v + .3 * (x - lx); const i = car.index(); car.target = start - (x - sx) / L.gap; if (car.index() !== i) { audio.tick(); S.picked = true; refresh(); } }
-    if (mode === 'lift') { drag = { x, y }; car.lift = Math.max(0, sy - y); let b = null, d = 190; S.pts.forEach(p => { const q = Math.hypot(p.x - x, p.y - y); if (q < d) { d = q; b = p; } }); if (b !== hot) { setHot(b); if (b) audio.tick(); } }
+    if (mode === 'lift') drag(x, y);
     lx = x; ly = y;
   });
   const up = e => {
-    if (!P.delete(e.pointerId)) return; const x = e.clientX, y = e.clientY;
+    if (!P.delete(e.pointerId)) return; clearTimeout(hold); const x = e.clientX, y = e.clientY;
     if (mode === 'car') { if (moved) { car.target = Math.round(car.target - v / L.gap * 2.2); refresh(); } else { const d = x - L.cx, a = Math.abs(d); if (L.two && y > L.y + L.unit * .42) setFormat(S.w === 80 ? 40 : 80); else if (a < L.unit * .55) connect(best()); else go(Math.sign(d) * (a > L.gap + L.step * .5 ? 2 : 1)); } }
-    if (mode === 'lift') { const p = hot; drag = null; setHot(null); if (p && e.type === 'pointerup') connect(p); else car.lift = 0; }
-    if (mode === 'orbit' && !moved) { const k = engine.x.pick(...stage.ray(x, y)); release(); if (k < 0) select(null); else { const r = k >> 5, c = k & 31, m = S.d.cols[c]?.cells[r]; if (!m || (S.sel && S.sel.r === r && S.sel.c === c)) select(null); else { select({ r, c }); engine.x.pulse_cell(r, c, .6); audio.tick(); } } }
-    if (!P.size) mode = null; else { mode = 'none'; } el.style.cursor = 'grab';
+    if (mode === 'lift') { const p = hot; S.lift = false; stage.zones([]); setHot(null); if (p && e.type === 'pointerup') connect(p); else { car.drag = null; kinoUntil = 0; } }
+    if (mode === 'orbit' && !moved) {
+      const k = engine.x.pick(...stage.ray(x, y)), r = k >> 5, c = k & 31, m = k < 0 ? null : S.d.cols[c]?.cells[r], twice = e.timeStamp - tap.t < 330 && Math.hypot(x - tap.x, y - tap.y) < 34; release(); tap = { t: twice ? 0 : e.timeStamp, x, y };
+      if (twice) { select(null); S.focus = S.focus || !m || stage.view.tzoom !== 1 ? null : { r, c }; stage.view.tzoom = 1; if (!S.focus) { stage.view.tyaw = Math.abs(stage.view.tyaw) > 1.2 ? -.47 : stage.view.tyaw; } audio.whoosh(!!S.focus, .07); }
+      else if (!m || S.sel && S.sel.r === r && S.sel.c === c) select(null); else { select({ r, c }); engine.x.pulse_cell(r, c, .6); audio.tick(); navigator.vibrate?.(6); }
+    }
+    if (mode === 'orbit' && moved && (e.timeStamp - lt > 70 || calm)) vyaw = 0;
+    if (S.turning && !P.size) { S.turning = false; kinoUntil = clock + .55; } if (!P.size) mode = null; else if (mode !== 'lift') mode = 'none'; el.style.cursor = 'grab';
   }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  let acc = 0, wt = 0; el.addEventListener('wheel', e => { e.preventDefault(); if (inCar(e.clientX, e.clientY)) { acc += e.deltaY + e.deltaX; if (Math.abs(acc) > 40 && performance.now() - wt > 130) { go(Math.sign(acc)); acc = 0; wt = performance.now(); } } else stage.view.tzoom = Math.min(2.6, Math.max(.6, stage.view.tzoom * Math.exp(-e.deltaY * .0012))); }, { passive: false });
-  el.addEventListener('dblclick', e => { if (!inCar(e.clientX, e.clientY)) { stage.view.tzoom = 1; stage.view.tyaw = -.47; stage.view.tpitch = .20; } });
+  let acc = 0, wt = 0; el.addEventListener('wheel', e => { e.preventDefault(); wake(); if (inCar(e.clientX, e.clientY)) { acc += e.deltaY + e.deltaX; if (Math.abs(acc) > 40 && performance.now() - wt > 130) { go(Math.sign(acc)); acc = 0; wt = performance.now(); } } else stage.view.tzoom = Math.min(2.8, Math.max(.6, stage.view.tzoom * Math.exp(-e.deltaY * .0012))); }, { passive: false });
 }
 
 // ---------- Bild für Bild ----------
 let prev = 0, avg = 16, frames = 0;
 function step(real) {
-  clock += real; if (S.hold && clock > holdUntil) { release(); }
-  const target = S.bullet && S.adding ? .48 : 1; slow = damp(slow, target, 6, real); const dt = real * slow;
+  clock += real; if (S.hold && clock > holdUntil) release();
+  // Tempo beim Verbinden: schnell heran, in der Luft fast stehen, dann zügig einrasten
+  const film = S.bullet && S.adding > 0; if (S.adding) air += real * slow;
+  slow = damp(slow, skip ? 2.1 : intro ? .92 : film ? (air < .46 ? 1.05 : air < .98 ? .30 : .80) : 1, 10, real); const dt = real * slow;
   engine.x.set_targets(S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
   for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); audio.click(k, f); if (!calm && !S.room) stage.spark(x + (Math.random() - .5) * .3, y, z + (k > 5 ? .02 : 0), k > 5 ? 16 : 3, k > 5 ? .8 : .45); if (k > 5) punch = Math.max(punch, .5); }
-  if (!S.flying && !settled) { settled = true; if (S.adding) { S.adding = 0; refresh(); $('#status').textContent = 'Verbunden'; setTimeout(refresh, 1300); } }
-  sweep = damp(sweep, S.bullet && S.adding ? sweepT : 0, S.adding ? 1.5 : 2.4, real); punch = damp(punch, 0, 3, real); lift = damp(lift, S.explode ? 1 : 0, 3, real); stage.view.sweep = sweep + (calm ? 0 : Math.sin(clock * .33) * .025); stage.stepSparks(dt);
+  if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; kinoUntil = clock + .45; refresh(); $('#status').textContent = 'Verbunden'; setTimeout(refresh, 1300); } }
+  if (intro && (settled || clock > 5)) intro = false; kinoClass();
+  sweep = damp(sweep, film ? sweepT : 0, S.adding ? 1.5 : 2.4, real); punch = damp(punch, 0, 3, real); lift = damp(lift, S.explode ? 1 : 0, 3, real); stage.view.sweep = sweep + (calm ? 0 : Math.sin(clock * .33) * .025); stage.stepSparks(dt);
+  // Schwung nach dem Loslassen, Neigung des Handys
+  if (Math.abs(vyaw) > .01) { stage.view.tyaw += Math.max(-9, Math.min(9, vyaw)) * real; vyaw = damp(vyaw, 0, 2.7, real); wrap(); }
+  tilt.step(real); stage.view.gx = tilt.x; stage.view.gy = tilt.y; tintT.forEach((v, i) => { tint[i] = damp(tint[i], v, 3, real); });
+  // Lichtstreifen fährt einmal über den Lack; beim Neigen wandert er mit
+  sheenT += real / 1.25; const x0 = S.b[0] - .5, x1 = S.b[3] + S.L + 1.1, run = sheenT < 1 ? Math.sin(Math.PI * sheenT) * sheenK : 0, lean = Math.min(1, Math.abs(tilt.x) * 4) * .5; stage.sheen.x = run > lean ? x0 + (x1 - x0) * sheenT : (x0 + x1) / 2 + tilt.x * 2.6; stage.sheen.y = .15; stage.sheen.z = Math.max(run, lean) * (S.day ? .5 : .85);
 }
+function shine(k) { sheenT = 0; sheenK = k; }
 function cam(real) {
-  const b = [...S.b], e = lift, w = b[3] - b[0], h = b[4]; const out = (w * .19 + .10) * e; b[0] -= out; b[3] += out; b[4] += (h * .30 + .22) * e; b[5] += .30 * e;
-  hov = damp(hov, S.hold ? 1 : 0, 2, real); b[1] -= .10 * hov; b[5] += .30 * hov; b[3] += .06 * hov;
+  const b = [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0], e = lift, w = b[3] - b[0], h = b[4], ph = !desk.matches, out = (w * .19 + .10) * e; b[0] -= out; b[3] += out; b[4] += (h * .30 + .22) * e; b[5] += (.30 + S.L * .2) * e;
+  hov = damp(hov, S.hold ? 1 : 0, 2, real); b[1] -= .10 * hov; b[5] += .30 * hov; b[3] += .06 * hov; const hull = [...b];
   if (S.room) { b[0] -= .35; b[3] += .35; b[4] += .35; } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
-  stage.frame(b, rect, real);
+  if (S.lift) { b[0] -= .30; b[3] += .30; b[4] += .26; }
+  // näher an das Modul, das gerade andockt oder doppelt angetippt wurde
+  const go = S.focus || S.cell, film = S.bullet && S.adding > 0 && !S.focus; near = damp(near, S.focus ? 1 : film ? ph ? .34 : .16 : 0, S.focus ? 5 : 2.6, real);
+  if (near > .002 && go && S.d.cols[go.c]?.cells[go.r]) { const q = cellBox(go, S.focus ? .07 : .30); for (let i = 0; i < 6; i++) b[i] += (q[i] - b[i]) * near; b[7] += ((q[2] + q[5]) / 2 - b[7]) * near; }
+  S.mid = [(S.b[0] + S.b[3]) / 2, S.b[4] / 2, 0]; const kino = kinoNow(); stage.view.swing = kino ? 3.2 : 4.6; car.tfade = kino && (ph || intro) ? 1 : 0;
+  stage.frame(b, S.lift && high || (kino ? wide : rect), real, hull);
 }
-function draw(real) { stage.sync(); car.update(real, L, clock); stage.render({ day: S.day, room: S.room, lift, dt: real, time: clock, zoom: punch, car }); }
+function draw(real) {
+  stage.sync(); car.update(real, L, clock); const moving = !calm && engine.x.max_speed() > .12;
+  stage.render({ day: S.day, room: S.room, lift, dt: real, time: clock, zoom: punch, car, shutter: moving ? Math.max(.25, slow) / 34 : 0, tint });
+}
 function overlay() {
-  const off = S.explode || S.hold && clock < 2.2, box = $('#sockets'); box.classList.toggle('off', off); box.classList.toggle('busy', S.adding > 0);
-  S.pts.forEach((p, i) => { const b = socketBox(p), q = p.kind === 'top' ? stage.project(b.x, b.y - .09 + b.e, 0) : stage.project(b.x + (p.kind === 'left' ? 1 : -1) * (b.w / 2 - .15) + (p.kind === 'right' ? .34 * hov : 0), .13, .06); q.x = Math.max(24, Math.min(innerWidth - 24, q.x)); p.x = q.x; p.y = q.y; const el = S.els[i]; el.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; el.classList.toggle('hot', p === hot); });
-  if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(colX(s.c) + wOf(s.c) / 2, levelY(s.r) + .40, .19), w = p.offsetWidth, h = p.offsetHeight; p.style.transform = `translate(${Math.max(10, Math.min(innerWidth - w - 10, q.x - w / 2)) | 0}px,${Math.max(desk.matches ? 104 : 140, q.y - h - 12) | 0}px)`; }
+  const kino = kinoNow(), off = S.explode || S.hold && clock < 2.2 || kino && !S.lift || !!S.focus, box = $('#sockets'); box.classList.toggle('off', off); box.classList.toggle('busy', S.adding > 0);
+  const pts = S.pts.map(p => {
+    const b = socketBox(p), out = b.w / 2 - .15; let q;
+    if (p.kind === 'top') q = stage.project(b.x, b.y - .09 + b.e, b.z); else if (p.kind === 'corner') q = stage.project(b.x - .10, .10, .185 + .30); else if (b.turn) q = stage.project(b.x, .13, b.z - out); else q = stage.project(b.x + (p.kind === 'left' ? 1 : -1) * out + (p.kind === 'right' ? .34 * hov : 0), .13, .06);
+    q.x = Math.max(24, Math.min(innerWidth - 24, q.x)); return q;
+  });
+  for (let n = 0; n < 3; n++) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, m = 46 - l; if (m > 0) { b.x += dx / l * m / 2; b.y += (dy / l || 1) * m / 2; a.x -= dx / l * m / 2; a.y -= dy / l * m / 2; } }
+  S.pts.forEach((p, i) => { const q = pts[i]; p.x = q.x; p.y = q.y; const el = S.els[i]; el.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; el.classList.toggle('hot', p === hot); });
+  if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(...at(s.c, colX(s.c) + wOf(s.c) / 2, levelY(s.r) + .40, .19)), w = p.offsetWidth, h = p.offsetHeight; p.style.transform = `translate(${Math.max(10, Math.min(innerWidth - w - 10, q.x - w / 2)) | 0}px,${Math.max(desk.matches ? 104 : rect.y - 8, q.y - h - 12) | 0}px)`; }
   const D3 = $('#dims'); if (!S.dims) { if (D3.firstChild) D3.innerHTML = ''; return; }
-  const { w, h } = D.size(S.d), [x0, , , x1, y1] = S.b, right = stage.view.yaw < 0, X = right ? x1 : x0, sg = right ? 1 : -1, yT = y1 - .012; let o = '';
-  const line = (a, b, t, off) => { const p = stage.project(...a), q = stage.project(...b), dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * 7, ny = dx / l * 7, mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, tw = t.length * 8 + 14; if (l < 24) return;
-    o += `<path d="M${p.x} ${p.y}L${q.x} ${q.y}" stroke="var(--fg)" stroke-width="1.5"/><path d="M${p.x - nx} ${p.y - ny}l${nx * 2} ${ny * 2}M${q.x - nx} ${q.y - ny}l${nx * 2} ${ny * 2}" stroke="var(--y)" stroke-width="3" stroke-linecap="round"/><rect class="tagb" x="${mx - tw / 2}" y="${my - 13}" width="${tw}" height="26" rx="9"/><text class="tag" x="${mx}" y="${my}">${t}</text>`; };
-  line([x0, .0, .30], [x1, .0, .30], `${w} cm`); line([X + sg * .09, .02, .19], [X + sg * .09, yT, .19], `${h} cm`); const Z = right ? x0 : x1; line([Z, yT + .07, -.185], [Z, yT + .07, .185], '40 cm'); D3.innerHTML = o;
+  const { w, h, side } = D.size(S.d), [x0, , , x1, y1] = S.b, right = stage.view.yaw < 0; let o = '';
+  const line = (a, b, t, up) => { const p = stage.project(...a), q = stage.project(...b), dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * 6, ny = dx / l * 6, mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2; if (l < 24) return;
+    o += `<path d="M${p.x} ${p.y}L${q.x} ${q.y}" class="dl"/><path d="M${p.x - nx} ${p.y - ny}l${nx * 2} ${ny * 2}M${q.x - nx} ${q.y - ny}l${nx * 2} ${ny * 2}" class="dt"/><text class="tag" x="${mx + (up ? 0 : 12)}" y="${my - (up ? 15 : 0)}" ${up ? '' : 'style="text-anchor:start"'}>${t}<tspan class="cm"> cm</tspan></text>`; };
+  const yT = y1 + .10, Z = right ? .19 : -.19; line([x0, yT, Z * -1], [x1, yT, Z * -1], w, true);
+  if (side) { line([x0 - .10, .02, .19], [x0 - .10, y1 - .012, .19], h); line([x1, yT, -.185], [x1, yT, .185 + S.L], side, true); }
+  else { const X = right ? x1 + .10 : x0 - .10; line([X, .02, .19], [X, y1 - .012, .19], h); const E = right ? x0 : x1; line([E, yT, -.185], [E, yT, .185], 40, true); } D3.innerHTML = o;
 }
 function loop(t) {
   requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden) { prev = t; return; }
@@ -218,5 +306,5 @@ function loop(t) {
   // Schärfe an das Gerät anpassen
   if (raw < 200 && !$('#dlg').open) { avg = avg * .95 + raw * .05; if (++frames > 70) { if (avg > 24 && ratio > .8) { ratio = Math.max(.8, ratio * .84); measure(); } frames = 0; } }
 }
-window.simpli = { S, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
+window.simpli = { S, tilt, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
 boot().catch(e => { console.error(e); $('#load').innerHTML = '<b>SIMPLI</b><span>3D startet in diesem Browser nicht. Bitte einmal neu laden.</span>'; });

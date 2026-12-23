@@ -11,15 +11,16 @@ export async function createEngine(bytes) {
   const view = (ptr, n) => new Float32Array(buf, ptr, n);
   const e = {
     x, N, io: view(x.mem_io(), 64), count: new Int32Array(buf, x.mem_cnt(), MESHES.length), events: view(x.mem_events(), 256 * 5),
-    meshes: MESHES.map((name, k) => ({ name, k, matrix: view(x.mem_mtx(k), N * 16), color: view(x.mem_col(k), N * 3), ext: view(x.mem_ext(k), N * 4) })),
+    meshes: MESHES.map((name, k) => ({ name, k, matrix: view(x.mem_mtx(k), N * 16), color: view(x.mem_col(k), N * 3), ext: view(x.mem_ext(k), N * 4), vel: view(x.mem_vel(k), N * 3) })),
     /** Raster aus dem Entwurf in den Kern schreiben */
     setGrid(d, x0) {
       const rows = gridRows(d);
       x.grid_begin(d.cols.length, rows.length, x0);
       d.cols.forEach((c, i) => x.grid_col(i, c.w === 80 ? 1 : 0));
+      const k = d.cols.findIndex(c => c.k); if (k >= 0) x.grid_corner(k);
       rows.forEach((low, r) => x.grid_row(r, low ? 1 : 0));
       d.cols.forEach((c, i) => {
-        c.cells.forEach((m, r) => x.grid_cell(r, i, m.t, m.c, m.m));
+        c.cells.forEach((m, r) => x.grid_cell(r, i, c.k ? 1 : m.t, m.c, m.m));
         if (d.ext && c.cells.length === rows.length - 1) { const m = c.cells.at(-1); x.grid_cell(rows.length - 1, i, 1, m.c, m.m); }
       });
     },

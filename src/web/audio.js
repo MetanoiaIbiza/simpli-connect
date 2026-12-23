@@ -21,5 +21,7 @@ export function click(order, force) { // Metall rastet ein: dünne Rohre hell, F
   burst(t, f * 2.4, 1.2, .018, .55 * force); tone(t, f, order < 2 ? .16 : .07, .10 * force); tone(t, f * 2.76, .06, .05 * force);
   if (order > 5) { tone(t, 118, .09, .34 * force); navigator.vibrate?.(9); } else if (order > 1) tone(t, 190, .05, .12 * force);
 }
+/** Magnet greift: kurzer satter Doppelklick */
+export function snap() { if (!ready()) return; const t = ctx.currentTime; tone(t, 150, .10, .30); burst(t, 1900, 1.4, .02, .34); burst(t + .035, 3300, 1.8, .014, .22); }
 export function whoosh(up = true, vol = .12) { if (ready()) burst(ctx.currentTime, up ? 300 : 1500, .7, .5, vol, 'bandpass', up ? 1700 : 260); }
 export function tick() { if (ready()) { burst(ctx.currentTime, 4200, 2, .012, .16); navigator.vibrate?.(4); } }
