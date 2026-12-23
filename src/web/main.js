@@ -244,7 +244,7 @@ function showPiece(t, code) {
 }
 /** Und zurück an seinen Platz im Regal */
 async function backToShop() {
-  if (S.hero || shop.on) return; const p = S.prod, v = stage.view; audio.unlock(); audio.whoosh(false, .12); if (calm || S.room) { openShop(); shop.find(p); return; } select(null); setHot(null); vyaw = 0; S.dims = S.explode = false; S.focus = null; shop.open(null, true); const t = shop.find(p); kinoClass(); swapTop();
+  if (S.hero || shop.on || !S.prod) return; const p = S.prod, v = stage.view; audio.unlock(); audio.whoosh(false, .12); if (calm || S.room) { openShop(); shop.find(p); return; } select(null); setHot(null); vyaw = 0; S.dims = S.explode = false; S.focus = null; shop.open(null, true); const t = shop.find(p); kinoClass(); swapTop();
   S.hero = { t: 0, dur: .85, back: true, box: shop.box(t), yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, done: () => shop.cover() }; refresh();
 }
 /** Kamera zwischen Kachel und Bühne. Brennweite, Bildausschnitt und Blickwinkel stimmen am Anfang genau mit dem Bild der Kachel überein. */

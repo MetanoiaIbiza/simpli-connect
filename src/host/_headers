@@ -6,4 +6,4 @@
 /intro/*
   Cache-Control: public, max-age=86400
 /zimmer/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=3600

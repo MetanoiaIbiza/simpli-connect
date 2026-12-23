@@ -288,7 +288,9 @@ export function createRooms(ctx) {
     G.area.value = U.wU.value.length() * U.wV.value.length(); win.quaternion.setFromRotationMatrix(MB.makeBasis(X, Y, Z)); win.position.copy(U.wO.value); win.scale.x = W.top ? B : 1; const wf = W.top ? 4 : flip ? 3 : 2; if (win.userData.f !== wf) { win.userData.f = wf; win.traverse(o => { if (o.material?.userData.own) o.material.userData.own.face.value = wf; }); }
     // Sonne steht so tief, dass ihr Licht neben und auf das Möbel fällt
     const q = flip ? -1 : 1, aim = X.set(W.top ? cx + q * .12 : cx + q * (w * .22 + .30), W.top ? .42 : .50, W.top ? .19 : -.05), at = Y.set(0, 0, 0).copy(U.wO.value).addScaledVector(U.wU.value, .5).addScaledVector(U.wV.value, .52); if (W.top) at.x = cx - q * .85; U.sunP.value.copy(at.sub(aim).normalize()).multiplyScalar(far).add(aim);
-    S.lamps.forEach((l, i) => { const p = G.lpP.value[i]; const x = l.out ? (flip ? b[3] + l.out : b[0] - l.out) : l.from === 'c' ? cx + q * l.x : l.from === 'far' ? (flip ? x1 - l.x : x0 + l.x) : flip ? x0 + l.x : x1 - l.x; const lift = l.from === 'c' && !l.out ? H - 2.72 : 0; p.set(x, l.y + lift, l.z + (l.from === 'c' && !l.out ? Math.max(0, wing - .4) : 0), l.r); G.lpL.value[i].set(...(l.l || [0, 0, 0])); });
+    // Vor einem hohen Regal hängt keine Leuchte: dann rückt sie zur Seite, über die Leseecke
+    { const h = T.hang || 0; T.hang = damp(h, b[4] > 1.66 ? 1 : 0, f, dt); if (Math.abs(T.hang - h) > .0015) stir(6); } const aside = l => (flip ? b[3] : b[0]) - q * (1.05 + (l.l?.[0] || 0));
+    S.lamps.forEach((l, i) => { const p = G.lpP.value[i]; const x = l.out ? (flip ? b[3] + l.out : b[0] - l.out) : l.from === 'c' ? (cx + q * l.x) * (1 - T.hang) + aside(l) * T.hang : l.from === 'far' ? (flip ? x1 - l.x : x0 + l.x) : flip ? x0 + l.x : x1 - l.x; const lift = l.from === 'c' && !l.out ? H - 2.72 : 0; p.set(x, l.y + lift, l.z + (l.from === 'c' && !l.out ? Math.max(0, wing - .4) : 0), l.r); G.lpL.value[i].set(...(l.l || [0, 0, 0])); });
     U.mid.value.set(cx, 0, .42); furnishAt(b, port, dt, f); first = false; return { cx, w, q, wing };
   }
   /** Einrichtung rückt weich mit, wenn das Möbel wächst */
