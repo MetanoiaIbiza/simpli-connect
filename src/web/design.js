@@ -35,8 +35,11 @@ const sum = l => l.reduce((n, c) => n + c.w, 0);
 /** Außenmaße in cm: Breite, Höhe, längere Seite über Eck, beide Seiten [links, rechts] */
 export function size(d) { const [l, r] = corners(d), sides = [l < 0 ? 0 : sum(d.cols.slice(0, l + 1)), r < 0 ? 0 : sum(d.cols.slice(r))]; return { w: sum(d.cols.slice(Math.max(0, l), r < 0 ? undefined : r + 1)), side: Math.max(...sides), sides, h: height(d) * 40 + (d.ext ? 20 : 0), d: 40 }; }
 export const clone = d => JSON.parse(JSON.stringify(d));
+/** Leere Bühne: Das Hologramm zeigt den Platz für das erste Modul */
+export const EMPTY = () => ({ cols: [], ext: false });
+export const empty = d => !d.cols.length;
 export const START = () => ({ cols: [0, 1].map(() => ({ w: 80, cells: [0, 1].map(() => ({ t: 5, c: 3, m: 0 })) })), ext: false });
-export function kind(d) { const k = corners(d).filter(i => i >= 0).length; if (k) return (k > 1 ? 'U-' : 'Eck') + (height(d) > 2 ? k > 1 ? 'Regal' : 'regal' : k > 1 ? 'Sideboard' : '-Sideboard'); const { w, h } = size(d), n = count(d); return n === 1 ? 'Würfel' : h <= 40 ? 'Lowboard' : h > w ? 'Regal' : h <= 100 ? 'Sideboard' : 'Highboard'; }
+export function kind(d) { const k = corners(d).filter(i => i >= 0).length; if (k) return (k > 1 ? 'U-' : 'Eck') + (height(d) > 2 ? k > 1 ? 'Regal' : 'regal' : k > 1 ? 'Sideboard' : '-Sideboard'); const { w, h } = size(d), n = count(d); return !n ? 'Noch leer' : n === 1 ? 'Würfel' : h <= 40 ? 'Lowboard' : h > w ? 'Regal' : h <= 100 ? 'Sideboard' : 'Highboard'; }
 export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.map(m => TYPES[m.t].many))); return s.size === 1 ? [...s][0] : 'Module'; }
 
 export function toConfig(d) {
@@ -55,7 +58,7 @@ function toCorner(d) {
     runs: [...(l < 0 ? [] : [q.slice(0, l)]), q.slice(l + 1, r < 0 ? undefined : r), ...(r < 0 ? [] : [q.slice(r + 1)])].map(c => ({ columns: arm(c) })),
     joints: [...(l < 0 ? [] : [joint(l, 'left')]), ...(r < 0 ? [] : [joint(r, 'right')])] };
 }
-export const bom = d => { if (!bent(d)) return calculateReferenceBom(toConfig(d)); if (d.ext) throw new TypeError('Aufsatz und Ecke gehen nicht zusammen'); return calculateCornerBom(toCorner(d)); };
+export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (!bent(d)) return calculateReferenceBom(toConfig(d)); if (d.ext) throw new TypeError('Aufsatz und Ecke gehen nicht zusammen'); return calculateCornerBom(toCorner(d)); };
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
 /** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link */

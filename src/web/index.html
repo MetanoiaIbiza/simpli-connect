@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>SIMPLI Connect</title>
-<meta name="claude:search" content="3D-Konfigurator für modulare Metallmöbel. Modul im Karussell wählen, leuchtenden Punkt antippen, und das Modul fliegt ein und verbindet sich Teil für Teil. Mit Farben, Glas, Maßen, Zerlegen, Raumansicht, Stückliste und Preis, für Desktop und Smartphone. Mit einem Foto vom eigenen Zimmer steht das Möbel mit passender Perspektive, Licht und Schatten darin.">
+<meta name="claude:search" content="3D-Konfigurator für modulare Metallmöbel. Am Anfang zeigt ein Hologramm den Platz für das erste Modul. Modul im Karussell wählen, leuchtenden Punkt antippen, und es fliegt ein und verbindet sich Teil für Teil. Mit Farben, Glas, Maßen, Zerlegen, Raumansicht, Stückliste und Preis, für Desktop und Smartphone. Mit einem Foto vom eigenen Zimmer steht das Möbel mit passender Perspektive, Licht und Schatten darin.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0b0f">
 <style>/*CSS*/</style>
 </head>
-<body class="loading">
+<body class="loading fly none">
 <canvas id="gl" tabindex="0" aria-label="Dein Möbel in 3D. Ziehen dreht, tippen wählt ein Modul."></canvas>
 <svg id="dims" aria-hidden="true"></svg><svg id="trace" aria-hidden="true"></svg>
 <div id="stage"></div><div id="car"></div><div id="safe"></div>
@@ -39,6 +39,7 @@
 </nav>
 
 <div id="chip" class="card"><span id="dot"></span><b id="status" role="status"></b><button id="bullet" aria-pressed="true">Bullet Time</button><button id="tilt" aria-pressed="false" hidden>Neigen</button></div>
+<button id="last" class="card"><span><b></b><small></small></span></button>
 <button id="photo" class="cta" data-i="cam" hidden>Dein Zimmer</button>
 <div id="ptools" class="card" role="group" aria-label="Dein Zimmer" hidden><button id="again" class="tb" data-i="cam">Neues Foto</button><button id="tune" class="tb" data-i="tune" aria-pressed="false">Anpassen</button><button id="keep" class="tb" data-i="save">Bild sichern</button><button id="noPhoto" class="tb" data-i="x">Schließen</button></div>
 <div id="tuneBox" class="card" hidden><label><span>Blickwinkel</span><output id="tPitchV"></output><input id="tPitch" type="range" min="-12" max="62" step=".25"></label><label><span>Kamerahöhe</span><output id="tHighV"></output><input id="tHigh" type="range" min=".7" max="2.6" step=".01"></label><button id="walls" role="switch" aria-checked="true">An Wänden einrasten<i></i></button></div>

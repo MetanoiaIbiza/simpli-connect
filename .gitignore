@@ -2,3 +2,4 @@ node_modules/
 *.o
 __pycache__/
 src/blender/*.blend
+site/intro/*.mp4

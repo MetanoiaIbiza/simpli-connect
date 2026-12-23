@@ -1,12 +1,14 @@
 # simpli-connect
 simpli connect konfigurator
 
-3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick.
+3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick. Liegt daneben `site/intro/` mit den Logo-Filmen, beginnt der erste Besuch mit dem Film.
 
 ## Bedienung
+- Einstieg: Der Logo-Film geht ohne Schnitt in die Szene über, die Kamera fährt mit Dolly-Zoom aus einer Stadt aus Drahtregalen zurück, Bedienung und Module fliegen ein. Ohne Film beginnt die Seite gleich mit der Kamerafahrt. Geteilte Links öffnen direkt das Möbel, bei „Bewegung reduzieren“ entfällt die Fahrt.
+- Leere Bühne: Ein Hologramm zeigt den Platz für das erste Modul. Antippen, Punkt antippen oder Modul hinziehen setzt es genau dorthin. „Weiterbauen“ holt den letzten Entwurf zurück.
 - Modul im Karussell wählen, leuchtenden Punkt antippen: Das Modul fliegt genau dorthin und verbindet sich Teil für Teil.
 - Tippen auf das mittlere Modul baut rechts an. Mit dem Finger ans Möbel ziehen: Es rastet magnetisch am nächsten Punkt ein.
-- Der Eckpunkt rechts baut über Eck weiter, auch dort landet jedes Modul genau am gewählten Punkt.
+- „80“, „40“ und „Ecke“ stehen direkt unter dem Karussell. Eckstücke gehen links, rechts, beidseitig (U-Form) und gestapelt.
 - Tippen auf das Möbel: Öffnen, Tauschen, Entfernen. Ziehen dreht, zwei Finger zoomen, Doppeltippen holt nah heran.
 - „Im Raum“ und „Dein Zimmer“: Ein Foto vom eigenen Zimmer öffnen oder aufnehmen. Perspektive, Brennweite und Licht werden aus dem Bild gelesen, das Möbel steht maßstäblich darin. Ist die Wand im Foto zu erkennen, gleitet das Möbel davor, wirft Schatten darauf und lässt sich daran entlang schieben; an einer Seitenwand dreht es sich mit dem Rücken zur Wand. Ein Finger schiebt, zwei Finger drehen und skalieren, Tippen neben das Möbel zeigt nur das Bild. Das Foto bleibt auf dem Gerät. Die Größe beruht auf der Kamerahöhe (1,45 m), sie lässt sich unter „Anpassen“ ändern.
 - Tastatur: Pfeile blättern, Enter baut an, Strg+Z zurück, M schaltet den Ton.
@@ -16,14 +18,15 @@ simpli connect konfigurator
 |---|---|
 | `src/engine` | C++-Kern: Teileliste, geteilte Leitern, Ecken, Montageablauf, Federn. `room.cpp` liest Kanten, Fluchtpunkte, Neigung und Wände aus einem Zimmerfoto. Beides wird zu WebAssembly. |
 | `src/blender` | Blender-Skript, das die Original-Bauteile (GLB) aufbereitet, und die Schatten einbackt |
-| `src/web` | Oberfläche, Licht, Karussell, Neigen, Klang, Fotobühne (three.js) |
+| `src/web` | Oberfläche, Licht, Karussell, Hologramm, Neigen, Klang, Fotobühne (three.js) |
+| `intro` | Logo-Film: Abspieler mit Übergang in die Seite, Blender-Quellen, Ton (siehe `intro/README.md`) |
 | `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026) |
 
 ## Bauen
 ```sh
 npm install
 npm run engine   # nur nach Änderungen am C++-Kern (clang, wasm-ld)
-npm run build    # schreibt site/index.html
+npm run build    # schreibt site/index.html; Filme vorher nach site/intro/ legen (intro-quer.mp4, intro-hoch.mp4)
 npm test
 ```
 Bauteile neu aufbereiten (Paket `bpy`; die Originaldateien und die aufbereitete `.blend` liegen absichtlich nicht im öffentlichen Repository):
