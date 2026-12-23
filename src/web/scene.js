@@ -1,12 +1,13 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MESHES } from './engine.js';
+import { readParts, mirrored } from './parts.js';
 
 const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
-const STEEL = new Set(['wall','body','bhalf']);
-const mat = n => PAINT.has(n) ? 'paint' : STEEL.has(n) ? 'steel' : n === 'foot' ? 'foot' : n[0] === 'g' ? 'glass' : 'chrome';
+const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
+/** Kleinteile werfen keinen eigenen Schatten und fehlen im Spiegelbild: spart dem Handy Arbeit, sichtbar ist es nicht */
+const SMALL = new Set(['wallh','plug','conn','cin','cout','head','thread','strip','lock','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
+const mat = n => n === 'strip' ? 'inlay' : PAINT.has(n) ? 'paint' : STEEL.has(n) ? 'steel' : n === 'foot' || n === 'wallh' ? 'foot' : n[0] === 'g' ? 'glass' : 'chrome';
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const FSQ = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
@@ -17,7 +18,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const scene = new THREE.Scene(), carScene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, .1, 60), carCam = new THREE.PerspectiveCamera(32, 1, .1, 60);
 
   // ---------- Umgebung: Fotostudio aus Lichtflächen, zweimal (Nacht, Tag) ----------
-  const pm = new THREE.PMREMGenerator(R);
+  let pm = new THREE.PMREMGenerator(R);
   const studio = day => {
     const s = new THREE.Scene(), g = new THREE.PlaneGeometry(1, 1);
     s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(day ? .62 : .035), side: THREE.BackSide })));
@@ -27,11 +28,12 @@ export async function createStage(canvas, engine, assets, tier) {
     const t = pm.fromScene(s, .012, .1, 60).texture; return t;
   };
   const env = { night: studio(false), day: studio(true) };
+  /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(false); env.day = studio(true); });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
-  const gltf = await new Promise((ok, no) => new GLTFLoader().parse(assets.parts.buffer.slice(assets.parts.byteOffset, assets.parts.byteOffset + assets.parts.byteLength), '', ok, no));
-  const geo = {}; gltf.scene.traverse(o => { if (o.isMesh) { o.updateWorldMatrix(true, false); geo[o.name] = o.geometry; } });
+  const geo = readParts(assets.parts); geo.plater = mirrored(geo.plate);
   const ao = await new THREE.TextureLoader().loadAsync(assets.ao); ao.flipY = false; ao.colorSpace = THREE.NoColorSpace; ao.anisotropy = 4;
   /** Lichtstreifen, der über das Möbel fährt: Lage entlang der Diagonale, Breite, Stärke */
   const sheen = { value: new THREE.Vector3(9, .16, 0) }, noSheen = { value: new THREE.Vector3(9, 1, 0) };
@@ -46,7 +48,7 @@ export async function createStage(canvas, engine, assets, tier) {
  wq=modelMatrix*wq; vDg=dot(wq.xyz,vec3(1.,.42,.55)); }`);
     s.fragmentShader = 'uniform sampler2D aoT; uniform vec3 sheen; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.fragmentShader
       .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA);
-        vec3 aoc=pow(vec3(max(aoV,.02)),1.15-.55*diffuseColor.rgb); { float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 hue=diffuseColor.rgb/max(mx,.05); aoc*=mix(vec3(1.),hue*hue*.55+.62,clamp((1.-aoV)*1.3,0.,1.)*.7); } reflectedLight.indirectDiffuse*=aoc; reflectedLight.indirectSpecular*=aoV*aoV; reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6); reflectedLight.directSpecular*=aoV;`)
+        vec3 aoc=pow(vec3(max(aoV,.02)),1.15-.55*diffuseColor.rgb); { float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 hue=diffuseColor.rgb/max(mx,.05); aoc*=mix(vec3(1.),hue*hue*.55+.62,clamp((1.-aoV)*1.3,0.,1.)*.7); } reflectedLight.indirectDiffuse*=aoc; reflectedLight.indirectSpecular*=aoV*aoV; reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6)*smoothstep(0.,.04,aoV); reflectedLight.directSpecular*=aoV;`)
       .replace('#include <opaque_fragment>', `float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
         { float sd=(vDg-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-pow((sd-2.6)/.5,2.)); outgoingLight+=sb*sheen.z*(.35+.65*fr)*(diffuseColor.rgb*.75+.25)*aoV; }
         ${glass ? 'diffuseColor.a=clamp(vExt.w+fr*.25+dot(reflectedLight.directSpecular+reflectedLight.indirectSpecular,vec3(.3)),0.,1.);' : ''}\n#include <opaque_fragment>`);
@@ -55,6 +57,8 @@ export async function createStage(canvas, engine, assets, tier) {
     paint: patch(new THREE.MeshStandardMaterial({ roughness: .40, metalness: 0, envMapIntensity: .92 })),
     chrome: patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1, envMapIntensity: 1.15 })),
     steel: patch(new THREE.MeshStandardMaterial({ color: '#b2b6bd', roughness: .46, metalness: .30, envMapIntensity: .95, side: THREE.DoubleSide })),
+    // Profil direkt hinter der Front: hochkant gesehen rundet die Tiefe ungenau, darum je steiler, desto weiter nach hinten
+    inlay: patch(new THREE.MeshStandardMaterial({ color: '#b2b6bd', roughness: .46, metalness: .30, envMapIntensity: .95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 })),
     foot: patch(new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: .6 })),
     glass: patch(new THREE.MeshStandardMaterial({ roughness: .07, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 1.3, side: THREE.DoubleSide }), true),
   };
@@ -69,7 +73,7 @@ export async function createStage(canvas, engine, assets, tier) {
     const e = new THREE.InstancedBufferAttribute(ext, 4); e.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aExt', e);
     const m = new THREE.InstancedMesh(g, M[mat(name)], 0); m.instanceMatrix = new THREE.InstancedBufferAttribute(matrix, 16); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (mat(name) === 'paint' || mat(name) === 'glass') { m.instanceColor = new THREE.InstancedBufferAttribute(color, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
-    m.frustumCulled = false; m.castShadow = mat(name) !== 'glass'; m.receiveShadow = true; if (mat(name) === 'glass') m.renderOrder = 5;
+    m.frustumCulled = false; m.castShadow = mat(name) !== 'glass' && !SMALL.has(name); m.userData.small = SMALL.has(name); m.receiveShadow = true; if (mat(name) === 'glass') m.renderOrder = 5;
     m.count = 0; furniture.add(m);
     const v = new THREE.InstancedBufferAttribute(vel, 3); v.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aVel', v);
     const s2 = new THREE.InstancedMesh(g, velM, 0); s2.instanceMatrix = m.instanceMatrix; s2.frustumCulled = false; s2.count = 0; velScene.add(s2); m.userData.v = s2; return m;
@@ -102,12 +106,12 @@ export async function createStage(canvas, engine, assets, tier) {
   const key = new THREE.SpotLight('#fffaf2', 60, 0, .62, .8, 1.6); key.castShadow = true; key.shadow.mapSize.setScalar(tier ? 2048 : 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 5;
   key.shadow.camera.near = 1; key.shadow.camera.far = 14; scene.add(key, key.target);
   const rim = new THREE.DirectionalLight('#bcd0ff', 1.1); scene.add(rim, rim.target);
-  const lampL = new THREE.PointLight('#ffb766', 0, 6, 1.8); scene.add(lampL);
+  const lampL = new THREE.SpotLight('#ffb766', 0, 7, 1.18, .55, 1.6); scene.add(lampL, lampL.target); // Kegel unter dem Schirm, ohne Schatten
   const ck = new THREE.DirectionalLight('#fff6e6', 2.1); ck.position.set(-2, 4, 5); carScene.add(ck);
 
   // ---------- Spiegelboden mit weichem Kontaktschatten ----------
   const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, ...o });
-  const mirror = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const mirror = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
   const box = { value: new THREE.Vector4(0, 0, .8, .2) }, box2 = { value: new THREE.Vector4(0, 0, .8, .2) }, mode = { value: 0 }, room = { value: 0 }, bgA = { value: new THREE.Color() }, bgB = { value: new THREE.Color() }, bgT = { value: new THREE.Color() }, res = { value: new THREE.Vector2(1, 1) };
   const floorU = { tM: { value: mirror.texture }, box, box2, mode, room, res, lift: { value: 0 }, glowC: { value: new THREE.Color() } };
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -135,15 +139,27 @@ export async function createStage(canvas, engine, assets, tier) {
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
   const wallM = new THREE.MeshStandardMaterial({ color: '#cfc9be', roughness: .95, envMapIntensity: .55 }), floorM = new THREE.MeshStandardMaterial({ map: oak, roughness: .55, envMapIntensity: .5 });
   const add = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; roomG.add(o); return o; };
-  const fl = add(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), floorM, false); fl.position.y = -.002; const wl = add(new THREE.PlaneGeometry(12, 5), wallM, false); wl.position.set(0, 2.5, -.30);
-  const skirt = add(new THREE.BoxGeometry(12, .09, .018), new THREE.MeshStandardMaterial({ color: '#e9e5dd', roughness: .6 }), false); skirt.position.set(0, .045, -.29);
+  const fl = add(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), floorM, false); fl.position.y = -.002; const wl = add(new THREE.PlaneGeometry(24, 7), wallM, false); wl.position.set(0, 3.5, -.30);
+  const skirtM = new THREE.MeshStandardMaterial({ color: '#e9e5dd', roughness: .6 }), skirt = add(new THREE.BoxGeometry(24, .09, .018), skirtM, false); skirt.position.set(0, .045, -.29);
+  // Zweite Wand nur bei Eckmöbeln; von hinten ist sie unsichtbar
+  const side = new THREE.Group(); { const w = new THREE.Mesh(new THREE.PlaneGeometry(24, 7).rotateY(-Math.PI / 2), wallM), k = new THREE.Mesh(new THREE.PlaneGeometry(24, .09).rotateY(-Math.PI / 2), skirtM); w.position.set(0, 3.5, 11.7); k.position.set(-.018, .045, 11.7); w.receiveShadow = k.receiveShadow = true; side.add(w, k); roomG.add(side); }
   const plant = new THREE.Group(); plant.add(new THREE.Mesh(geo.plant, new THREE.MeshStandardMaterial({ color: '#2f5a35', roughness: .5, side: THREE.DoubleSide })), new THREE.Mesh(geo.pot, new THREE.MeshStandardMaterial({ color: '#efece6', roughness: .7, side: THREE.DoubleSide })));
-  const lampG = new THREE.Group(), shadeM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .5, side: THREE.DoubleSide }); const shade = new THREE.Mesh(geo.lampshade, shadeM); shade.position.set(.84, 1.14, 0);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(.045, 20, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd9a0').multiplyScalar(6) })); bulb.position.set(.84, 1.20, 0); lampG.add(new THREE.Mesh(geo.lampstem, M.foot.clone()), shade, bulb); lampG.children[0].material = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .4, metalness: .6 });
-  for (const g of [plant, lampG]) { g.traverse(o => { if (o.isMesh && o !== bulb && o !== shade) o.castShadow = o.receiveShadow = true; }); roomG.add(g); }
+  // Leuchten: Bogenlampe neben dem Möbel, auf dem hochkant gehaltenen Handy eine Pendelleuchte darüber
+  const darkM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .42, metalness: .4 }), shadeM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .38, metalness: .25, transparent: true });
+  const innerM = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, depthWrite: false }), bulbM = new THREE.MeshBasicMaterial({ transparent: true });
+  const lathe = p => new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 64), outer = lathe([[.210, 0], [.2085, .012], [.200, .050], [.184, .088], [.160, .124], [.128, .154], [.092, .176], [.056, .190], [.026, .197], [.022, .230], [.0, .232]]), innerG = lathe([[.2075, .001], [.198, .046], [.181, .084], [.157, .119], [.125, .149], [.090, .170], [.0, .184]]);
+  { const p = innerG.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const t = p.getY(i) / .184; c.set([1, .74 + .10 * t, .44 + .20 * t].map(v => v * (.42 + 1.05 * t * t)), i * 3); } innerG.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  const head = () => { const g = new THREE.Group(), o = new THREE.Mesh(outer, shadeM), b = new THREE.Mesh(new THREE.SphereGeometry(.052, 32, 20), bulbM), n = new THREE.Mesh(innerG, innerM); b.position.y = .062; n.renderOrder = 1; b.renderOrder = 2; o.renderOrder = 3; g.add(o, n, b); return g; }; // erst innen, dann außen: der Schirm deckt das helle Innere immer zu
+  const lampG = new THREE.Group(), arcHead = head(); arcHead.position.set(.84, 1.12, 0); lampG.add(new THREE.Mesh(geo.lampstem, darkM), arcHead); lampG.children[0].castShadow = lampG.children[0].receiveShadow = true;
+  const pend = head(), cordU = { top: { value: 1 }, o: { value: 1 }, c: { value: new THREE.Color() } }; // Kabel läuft oben weich aus, statt unter der Kopfzeile abzureißen
+  { const k = new THREE.Mesh(new THREE.CylinderGeometry(.0032, .0032, 6, 8), new THREE.ShaderMaterial({ transparent: true, uniforms: { ...cordU, res }, vertexShader: 'void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec2 res; uniform float top,o; uniform vec3 c; void main(){ gl_FragColor=vec4(c,o*smoothstep(top,top-.07,gl_FragCoord.y/res.y)); }' })); k.position.y = 3.23; k.frustumCulled = false; k.renderOrder = 4; pend.add(k); }
+  plant.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); roomG.add(plant, lampG, pend);
+  const lampAt = { x: 0, y: 1, z: 0, o: 0, port: false };
   const art = new THREE.Group(); { const fr = new THREE.Mesh(new THREE.BoxGeometry(.72, .92, .025), new THREE.MeshStandardMaterial({ color: '#1a1a1c', roughness: .5 })), c = document.createElement('canvas'); c.width = 360; c.height = 460; const x = c.getContext('2d');
     x.fillStyle = '#f3efe6'; x.fillRect(0, 0, 360, 460); const P = ['#eac443', '#2b4bd0', '#c93f34', '#2b2c2f']; [[60,70,130,130,0],[190,70,110,60,3],[190,130,110,70,1],[60,200,60,190,2],[120,200,180,95,3],[120,295,90,95,1],[210,295,90,95,0]].forEach(([a,b,w,h,i]) => { x.fillStyle = P[i]; x.fillRect(a + 3, b + 3, w - 6, h - 6); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const pic = new THREE.Mesh(new THREE.PlaneGeometry(.68, .88), new THREE.MeshStandardMaterial({ map: t, roughness: .8 })); pic.position.z = .0135; art.add(fr, pic); fr.castShadow = true; roomG.add(art); }
+  // Tageslicht: Fensterkreuz als Lichtmaske vor dem Hauptlicht
+  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), gobo = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#6d6a66'; x.fillRect(0, 0, 512, 512); x.filter = 'blur(5px)'; x.fillStyle = '#fff'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) x.fillRect(70 + i * 128, 60 + j * 136, 112, 122); return new THREE.CanvasTexture(c); })(); white.needsUpdate = true;
 
   // ---------- Hilfslinien: Vorschau und Auswahl ----------
   const accent = new THREE.Color('#ffcf3f');
@@ -152,7 +168,7 @@ export async function createStage(canvas, engine, assets, tier) {
 
   /** Alle freien Landeplätze zeigen, solange ein Modul am Finger hängt */
   const pads = Array.from({ length: 14 }, () => cage(.34)); pads.forEach(p => { p.children[1].material.opacity = .035; });
-  const zones = l => pads.forEach((p, i) => { const b = l[i]; p.visible = !!b; if (b) { p.position.set(b.x, b.y, b.z); p.rotation.y = b.turn ? -Math.PI / 2 : 0; p.scale.set(b.w - .02, .38, .37); } });
+  const zones = l => pads.forEach((p, i) => { const b = l[i]; p.visible = !!b; if (b) { p.position.set(b.x, b.y, b.z); p.rotation.y = b.turn ? -Math.PI / 2 : 0; p.scale.set(b.w - .02, .36, .36); } });
 
   // ---------- Funken ----------
   const SN = 420, sp = new Float32Array(SN * 3), sv = new Float32Array(SN * 3), sl = new Float32Array(SN), sg = new THREE.BufferGeometry(); let si = 0;
@@ -174,11 +190,11 @@ export async function createStage(canvas, engine, assets, tier) {
   const smearP = pass({ t: { value: main.texture }, v: { value: velT.texture }, res }, `uniform sampler2D t,v; uniform vec2 res; void main(){ vec2 d=texture2D(v,vUv).xy; vec3 c=texture2D(t,vUv).rgb; if(length(d*res)>1.2){
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); c=vec3(0.); for(int i=0;i<14;i++) c+=min(texture2D(t,vUv+d*((float(i)+j)/14.-.5)).rgb,vec3(8.)); c/=14.; } gl_FragColor=vec4(c,1.); }`);
   const brightP = pass({ t: { value: main.texture } }, 'uniform sampler2D t; void main(){ vec3 c=min(texture2D(t,vUv).rgb,vec3(6.)); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.95,2.2,l),1.); }');
-  const outP = pass({ t: { value: main.texture }, b: { value: bloom.texture }, day: mode, time: { value: 0 }, amt: { value: .5 }, zoom: { value: 0 } }, `uniform sampler2D t,b; uniform float day,time,amt,zoom;
+  const outP = pass({ t: { value: main.texture }, b: { value: bloom.texture }, day: mode, time: { value: 0 }, amt: { value: .5 }, zoom: { value: 0 }, dip: { value: 1 } }, `uniform sampler2D t,b; uniform float day,time,amt,zoom,dip;
     vec3 neutral(vec3 c){ float s=.8-.04,d=.15; float x=min(c.r,min(c.g,c.b)); float o=x*.35; c-=min(o,.02); float p=max(c.r,max(c.g,c.b)); if(p<s) return c; float q=1.-s; float n=1.-q*q/(p+q-s); c*=n/p; float g=1.-1./(d*(p-n)+1.); return mix(c,vec3(n),g); }
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
     void main(){ vec2 d=vUv-.5; vec3 c; if(zoom>.003){ vec2 o=d*zoom*.012; c=vec3(texture2D(t,vUv+o).r,texture2D(t,vUv).g,texture2D(t,vUv-o).b); } else c=texture2D(t,vUv).rgb;
-      vec3 g=vec3(0.); for(int i=1;i<6;i++) g+=textureLod(b,vUv,float(i)).rgb*(.34-.04*float(i)); c+=g*amt;
+      vec3 g=vec3(0.); for(int i=1;i<6;i++) g+=textureLod(b,vUv,float(i)).rgb*(.34-.04*float(i)); c+=g*amt; c*=dip;
       c*=1.-dot(d,d)*mix(.55,.12,day); c=neutral(max(c,0.)); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)*.012,1.); }`);
 
   // ---------- Größe, Kamera ----------
@@ -210,7 +226,13 @@ export async function createStage(canvas, engine, assets, tier) {
     sky.material.uniforms.hz.value = (1 + view.cy + Math.tan(view.pitch) * P1 * .42) / 2;
     const span = Math.max(b[4], wx * 2, (b[6] || 0) * 1.3); key.position.set(hx - 1.6 - span * .5, 3.2 + b[4] * .8, 3.6 + span * .6); key.target.position.set(hx, b[4] * .42, 0); key.target.updateMatrixWorld(); rim.position.set(hx + 4, 3, -3); rim.target.position.set(hx, .4, 0); rim.target.updateMatrixWorld();
     const kd = key.position.distanceTo(key.target.position); key.angle = Math.min(1.1, Math.atan((span * .75 + .9) / kd)); key.userData.d = kd;
-    plant.position.set(b[3] + .52, 0, .02); lampG.position.set(b[0] - .50, 0, -.05); art.position.set(hx + (b[3] - b[0]) * .16, Math.max(1.62, b[4] + .62), -.285); art.visible = b[4] < 1.3; plant.visible = lampG.visible = true;
+    // Einrichtung rückt weich mit, wenn das Möbel wächst. Der Schirm hängt nie im Möbel.
+    const port = H > W * 1.05, wd = b[3] - b[0], L = b[6] || 0, glide = (o, x, y, z, q = 5) => o.position.set(damp(o.position.x, x, q * k, dt), damp(o.position.y, y, q * k, dt), damp(o.position.z, z, q * k, dt)), jump = port !== lampAt.port; lampAt.port = port;
+    side.visible = L > 0; side.position.x = b[3] + .11; if (L) port ? glide(plant, b[0] - .40, 0, .02) : glide(plant, b[3] - .20, 0, b[5] + .46); else glide(plant, b[3] + (port ? .40 : .52), 0, .02); plant.scale.setScalar(port ? .82 : 1);
+    lampG.visible = !port; const high = b[4] > 1.02; glide(lampG, b[0] - (high ? 1.16 : .50), 0, high ? .05 : -.02);
+    const hang = port && b[4] < 1.70 ? 1 : 0; glide(pend, hx + wd * .24, Math.max(1.02, b[4] + .40), .06, jump ? 1e3 : 4); lampAt.o = damp(lampAt.o, hang, 7 * k, dt); pend.visible = port && lampAt.o > .02; cordU.top.value = 1 - Math.max(0, rect.y - 6) / H;
+    glide(art, hx + (port ? -wd * .23 : wd * .16), Math.max(port ? 1.46 : 1.62, b[4] + (port ? .72 : .62)), -.285); art.visible = b[4] < 1.3 && !(port && wd < 1.1) && !L;
+    if (port) lampL.position.copy(pend.position); else lampL.position.copy(lampG.position).add(arcHead.position); lampL.position.y += .03; lampL.target.position.copy(lampL.position).y -= 1; lampL.target.updateMatrixWorld();
   }
   const NIGHT = { a: new THREE.Color('#25303f'), b: new THREE.Color('#080a10'), g: new THREE.Color('#0a0c10') }, DAY = { a: new THREE.Color('#f6f5f1'), b: new THREE.Color('#d3d2cc'), g: new THREE.Color('#000') };
   const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
@@ -218,20 +240,22 @@ export async function createStage(canvas, engine, assets, tier) {
   const tintN = new THREE.Color();
   /** @param s {day, room, lift, dt, time, zoom, car, shutter, tint} */
   function render(s) {
+    if (R.getContext().isContextLost()) return;
     dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); roomV = damp(roomV, s.room ? 1 : 0, 6, s.dt); mode.value = dayV; room.value = roomV; roomG.visible = roomV > .5; floorU.lift.value = s.lift;
     bgA.value.lerpColors(NIGHT.a, DAY.a, dayV); bgB.value.lerpColors(NIGHT.b, DAY.b, dayV); tintN.setRGB(...s.tint); { const l = Math.max(tintN.r, tintN.g, tintN.b, .02); tintN.multiplyScalar(1 / l).lerp(WHITE, .52); }
     bgA.value.lerp(tintA.copy(tintN).multiplyScalar(.035), .30 * (1 - dayV)); bgT.value.copy(tintN).multiplyScalar(.020); floorU.glowC.value.copy(tintN).multiplyScalar(.0125 * (1 - dayV)); dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room;
     scene.environment = carScene.environment = dayV > .5 ? env.day : env.night; const rm = roomG.visible;
     key.intensity = (dayV > .5 ? 19 : rm ? 13 : 24) * Math.pow(key.userData.d / 3.5, 1.6); scene.environmentIntensity = rm ? (dayV > .5 ? .72 : .34) : 1; rim.intensity = rm ? .15 : 1.1;
-    lampL.intensity = rm ? (dayV > .5 ? .4 : 5) : 0; lampL.position.copy(lampG.position).add(v.set(.84, 1.10, .1)); bulb.material.color.set('#ffd9a0').multiplyScalar(dayV > .5 ? 1.5 : 6);
+    { const o = lampAt.port ? lampAt.o : 1, on = dayV > .5 ? .55 : 1; lampL.intensity = rm ? 5.5 * on * on * o : 0; bulbM.color.set('#ffdfb4').multiplyScalar(.6 + 1.5 * on); innerM.color.setScalar(.35 + .75 * on); shadeM.opacity = innerM.opacity = bulbM.opacity = cordU.o.value = o; cordU.c.value.setScalar(dayV > .5 ? .012 : .004); }
+    key.map = rm && dayV > .5 ? gobo : white;
     carScene.environmentIntensity = 1; R.info.reset();
     if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } // Schatten einmal vorab
     // Spiegelung: Kamera unter den Boden klappen
     floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); const rv = roomG.visible; roomG.visible = false; const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
     mirrorCam.projectionMatrix.copy(cam.projectionMatrix); mirrorCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); mirrorCam.matrixAutoUpdate = false;
-    furniture.scale.y = -1; furniture.updateMatrixWorld(true); mirrorCam.matrixWorld.copy(cam.matrixWorld); mirrorCam.matrixWorldInverse.copy(cam.matrixWorldInverse); mirrorCam.matrixWorldAutoUpdate = false;
+    inst.forEach(m => { if (m.userData.small) m.visible = false; }); furniture.scale.y = -1; furniture.updateMatrixWorld(true); mirrorCam.matrixWorld.copy(cam.matrixWorld); mirrorCam.matrixWorldInverse.copy(cam.matrixWorldInverse); mirrorCam.matrixWorldAutoUpdate = false;
     R.shadowMap.autoUpdate = false; R.setRenderTarget(mirror); R.setClearColor(0, 1); R.clear(); R.render(scene, mirrorCam);
-    furniture.scale.y = 1; furniture.updateMatrixWorld(true); floor.visible = true; roomG.visible = rv; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
+    inst.forEach(m => { m.visible = m.count > 0; }); furniture.scale.y = 1; furniture.updateMatrixWorld(true); floor.visible = true; roomG.visible = rv; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
     R.shadowMap.autoUpdate = true;
     R.setRenderTarget(main); R.clear(); if (!rm) R.render(skyScene, quadCam); R.render(scene, cam);
     if (s.car) { // Karussell: hinten weich, vorne scharf
@@ -240,7 +264,7 @@ export async function createStage(canvas, engine, assets, tier) {
     }
     let src = main; if (s.shutter > 0) { // schnelle Teile verwischen entlang ihrer Bewegung
       velM.uniforms.shut.value = s.shutter; R.setClearColor(0, 0); R.setRenderTarget(velT); R.clear(); R.render(velScene, cam); R.setClearColor(0, 1); R.setRenderTarget(smear); R.render(smearP, quadCam); src = smear; }
-    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.zoom.value = s.zoom; outP.u.amt.value = dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
+    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.zoom.value = s.zoom; outP.u.dip.value = 1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * .94; outP.u.amt.value = dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };

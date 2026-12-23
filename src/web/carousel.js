@@ -42,7 +42,7 @@ export function createCarousel(stage) {
       if (mine && a < .12 && !c.drag && taken < .1) it.wait -= dt; else if (a > .4 || c.drag) { it.wait = .45; it.was = 0; }
       if (it.wait < 0 && !it.was) it.was = 1; if (it.was) it.was += dt; const show = it.was && it.was < 2.1 ? .72 : 0; it.open = damp(it.open, show, show ? 4.5 : 6, dt); if (it.fronts.length) swing(it, it.open < .002 ? 0 : it.open);
       if (!it.holder.visible) return;
-      const nx = X / W * 2 - 1, ny = 1 - Y / H * 2; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .77 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D));
+      const nx = X / W * 2 - 1, ny = 1 - Y / H * 2; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D));
       e.set(.32, -.56 + near * Math.sin(time * .5) * .10 + d * .05, 0, 'XYZ'); it.node.quaternion.setFromEuler(e); it.mirror = !L.phone && ar < .3 && a > .5 && !c.drag;
       if (held > .001) { // am Finger: echte Größe in der Entfernung des Möbels, neigt sich mit der Bewegung
         const T = c.drag || c.last || { x: X, y: Y }, z = stage.view.dist; c.last = T; F.set((T.x / W * 2 - 1 - cx) * z / P0, (1 - T.y / H * 2 - cy) * z / P1, -z); let k = 1; q2.copy(camQ);
@@ -52,7 +52,8 @@ export function createCarousel(stage) {
       }
       // Spiegelbild unterhalb der Standfläche
       it.refl.position.set(0, -.60, 0); e.set(-.32, -.56 + d * .05, 0, 'XYZ'); it.refl.quaternion.setFromEuler(e);
-      for (const m of it.mats) { const f = m.r ? dim * .05 : dim; if (m.k === 'paint') m.mt.color.copy(cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(f); m.mt.envMapIntensity = m.env * (m.r ? dim * .25 : dim); }
+      for (const m of it.mats) { const f = m.r ? dim * .05 : dim * (1 + .35 * held); // am Finger so hell wie das Möbel
+        if (m.k === 'paint') m.mt.color.copy(cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(f); m.mt.envMapIntensity = m.env * (m.r ? dim * .25 : dim * (1 + .35 * held)); }
     }); });
     if (!c.drag && c.held < .01) { c.last = null; c.dock = null; }
   };

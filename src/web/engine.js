@@ -1,9 +1,12 @@
 // Brücke zum C++-Kern
-export const MESHES = ['shelf80','back80','shelf40','back40','side','front','fhalf','door',
+export const MESHES = ['shelf80','back80','shelf40','back40','side','front','fhalf','door','body','wall','wallh',
   'gshelf80','gback80','gshelf40','gback40','gside',
-  'tube80','tube40','seg40','seg20','base','cap','clips80','clips40','hfront','hhalf','hdoor','hinge','damper',
-  'wall','body','bhalf','foot'];
-export const PARTS = ['base','seg40','seg20','cap','tube80','tube40','shelf80','shelf40','back80','back40','side','wall','wallh','flap','flapup','drawh','drawf','door'];
+  'tube80','tube40','seg40','seg20','base','cap','plug','conn','cin','cout','head','thread',
+  'clipS80','clipB80','clipS40','clipB40','clipG','hfront','hhalf','hdoor','strip','lock',
+  'plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI','foot'];
+export const PARTS = ['base','seg40','seg20','cap','tube80','tube40','shelf80','shelf40','back80','back40','side','wall','flap','flapup','drawh','drawf','door'];
+/** Raster der echten Bauteile in Metern: Spaltenbreiten, Ebene, halbe Tiefe, Achse der untersten Rohre */
+export const W80 = .75, W40 = .38, H = .38, Z = .19, Y0 = .0473;
 
 export async function createEngine(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});

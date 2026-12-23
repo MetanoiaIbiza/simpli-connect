@@ -1,9 +1,9 @@
-import wasm from '../assets/engine.wasm'; import parts from '../assets/parts.glb'; import ao from '../assets/ao.webp';
-import { createEngine, gridRows } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createTilt } from './tilt.js';
+import wasm from '../assets/engine.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
+import { createEngine, W80, W40, H, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createTilt } from './tilt.js';
 import * as D from './design.js'; import * as audio from './audio.js'; import { $, $$, euro, esc, icon, icons, toast, dialog, closeDialog, copy, store } from './ui.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
-const S = { d: D.START(), x0: -.77, color: 3, mat: 0, w: 80, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, open: new Set(), past: [], next: [], parked: [], picked: false, bought: false };
+const S = { d: D.START(), x0: -W80, color: 3, mat: 0, w: 80, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, open: new Set(), past: [], next: [], parked: [], picked: false, bought: false };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
 let engine, stage, car, L, rect, wide, high, intro = !calm, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
 
@@ -11,13 +11,13 @@ let engine, stage, car, L, rect, wide, high, intro = !calm, air = 0, skip = fals
 async function boot() {
   engine = await createEngine(wasm); const c = document.createElement('canvas'), small = !desk.matches;
   D.COLORS.forEach((q, i) => { const n = parseInt(q.hex.slice(1), 16), l = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); engine.x.set_palette(i, ...l); });
-  stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage);
+  stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage); if (intro) car.fade = 1;
   S.day = !!store.get('day'); S.parked = (store.get('cart') || []).filter(D.decode); const from = D.decode(location.hash) || D.decode(store.get('last') || '');
   if (from) { S.d = from; S.x0 = -(D.cornerAt(from) < 0 ? from.cols : from.cols.slice(0, D.cornerAt(from) + 1)).reduce((n, c) => n + wid(c), 0) / 2; if (D.cornerAt(from) >= 0) stage.view.tpitch = .4; }
   build(); fillCar(5); // Klappe, wie im Entwurf
   addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
   apply(1); if (!calm && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
-  stage.view.yaw = calm ? -.47 : -1.7; kinoClass(); refresh(); if (!tilt.asks) tilt.start(); else if (self === top) $('#tilt').hidden = false; shown = price - .01; requestAnimationFrame(loop); requestAnimationFrame(() => document.body.classList.remove('loading'));
+  stage.view.yaw = calm ? -.47 : -1.7; kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01; requestAnimationFrame(loop); requestAnimationFrame(() => document.body.classList.remove('loading'));
 }
 function fillCar(type) {
   const lists = [80, 40].map(w => D.carouselTypes(w, S.mat)); car.fill(lists, S.mat); car.row = S.w === 80 ? 0 : 1; const i = Math.max(0, lists[car.row].indexOf(type)); car.pos = car.target = i; car.color(S.color);
@@ -36,24 +36,24 @@ function measure() {
   if (!ratio) ratio = Math.min(devicePixelRatio || 1, ph ? 2 : 1.75); if (w * h * ratio * ratio > 4.2e6) ratio = Math.sqrt(4.2e6 / (w * h));
   stage.resize(w, h, ratio); rect = { x: r.x, y: r.y, w: Math.max(40, r.width), h: Math.max(40, r.height) };
   const unit = ph ? Math.min(short ? 96 : 126, q.height * (short ? .94 : .73)) : Math.min(180, q.width / 4.3);
-  L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .48 : unit * .43) : q.y + q.height * .52, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, two: ph && !short, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right };
+  L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .48 : unit * .43) : q.y + q.height * .52, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, two: ph && !short, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right, roof: ph && !land ? $('#chip').offsetTop + $('#chip').offsetHeight + 20 : 24 };
 }
 
 // ---------- Entwurf ändern ----------
-const wid = q => q.k ? .37 : q.w === 80 ? .77 : .40, colX = c => S.d.cols.slice(0, c).reduce((x, q) => x + wid(q), S.x0), wOf = c => wid(S.d.cols[c]);
+const wid = q => q.w === 80 ? W80 : W40, colX = c => S.d.cols.slice(0, c).reduce((x, q) => x + wid(q), S.x0), wOf = c => wid(S.d.cols[c]);
 const corner = () => D.cornerAt(S.d), wing = c => corner() >= 0 && c > corner();
 /** Punkt aus der geraden Reihe in den Raum: hinter der Ecke laufen die Spalten nach vorn */
-const at = (c, x, y, z = 0) => { if (!wing(c)) return [x, y, z]; const xs = colX(corner() + 1); return [xs - .185 - z, y, .185 + x - xs]; };
+const at = (c, x, y, z = 0) => { if (!wing(c)) return [x, y, z]; const xs = colX(corner() + 1); return [xs - Z - z, y, Z + x - xs]; };
 const end = () => { const n = S.d.cols.length; return wing(n - 1) ? n - 1 : -1; };
 /** Letzte Spalte, die schon als Eckfeld taugt: 40er, nur offene Fächer aus Metall */
 const cornerReady = d => { const q = d.cols.at(-1); return d.cols.length > 1 && q.w === 40 && q.cells.every(m => m.t === 4 && !m.m); };
-const levelY = r => .045 + r * .40;
+const levelY = r => Y0 + r * H;
 /** Hülle eines Moduls im Raum, mit Rand: [min, max] */
-const cellBox = ({ r, c }, pad) => { const a = at(c, colX(c), levelY(r), -.185), b = at(c, colX(c) + wOf(c), levelY(r) + .40, .20); return [0, 1, 2].map(i => Math.min(a[i], b[i]) - pad).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + pad)); };
+const cellBox = ({ r, c }, pad) => { const a = at(c, colX(c), levelY(r), -Z), b = at(c, colX(c) + wOf(c), levelY(r) + H, Z + .015); return [0, 1, 2].map(i => Math.min(a[i], b[i]) - pad).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + pad)); };
 /** Wer hinter dem Möbel steht, wird zum Verbinden nach vorn geholt */
 const front = () => { const v = stage.view; if (Math.abs(v.tyaw) > 1.2) v.tyaw = Math.sign(v.tyaw) * .47; vyaw = 0; };
 function remember() { S.past.push({ c: D.encode(S.d), x0: S.x0 }); if (S.past.length > 80) S.past.shift(); S.next = []; }
-function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.L = corner() >= 0 ? S.b[5] - .215 : 0; settled = false; const code = D.encode(S.d); store.set('last', code); store.set('cart', S.parked); }
+function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.L = corner() >= 0 ? S.b[5] - Z - .03 : 0; settled = false; const code = D.encode(S.d); store.set('last', code); store.set('cart', S.parked); }
 function release() { if (S.hold) { S.hold = false; holdUntil = 0; } }
 function opens() { engine.x.clear_open(); for (const k of S.open) { const [r, c] = k.split(' '); const m = S.d.cols[c]?.cells[r]; if (m && D.hasFront(m.t)) engine.x.set_open(+r, +c, 1); else S.open.delete(k); } }
 const moveOpen = f => { S.open = new Set([...S.open].map(k => f(...k.split(' ').map(Number))).filter(Boolean)); opens(); };
@@ -62,7 +62,7 @@ const moveOpen = f => { S.open = new Set([...S.open].map(k => f(...k.split(' ').
 function connect(p) {
   if (!allowed(p)) return; if (p.kind === 'corner') return connectCorner(); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
   const m = p.kind === 'top' && S.d.cols[p.c].k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }; let r = 0, c;
-  if (p.kind === 'top') { c = p.c; r = S.d.cols[c].cells.push(m) - 1; } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: S.w, cells: [m] }); S.x0 -= S.w === 80 ? .77 : .40; engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: S.w, cells: [m] }) - 1; }
+  if (p.kind === 'top') { c = p.c; r = S.d.cols[c].cells.push(m) - 1; } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: S.w, cells: [m] }); S.x0 -= S.w === 80 ? W80 : W40; engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: S.w, cells: [m] }) - 1; }
   fly(r, c, p.kind === 'left');
 }
 function fly(r, c, left) {
@@ -88,9 +88,9 @@ function allowed(p) {
 }
 function sockets() { return [{ kind: 'left' }, ...S.d.cols.map((_, c) => ({ kind: 'top', c })), { kind: 'right' }, { kind: 'corner' }].filter(allowed); }
 function socketBox(p) {
-  let w = S.w === 80 ? .77 : .40; if (p.kind === 'corner') { const k = cornerReady(S.d), x = colX(S.d.cols.length) + (k ? 0 : .37); return { x: x - .185, y: levelY(0) + .2, z: .185 + w / 2, e: 0, w, turn: true }; } if (p.kind === 'top') { w = wOf(p.c); const n = S.d.cols[p.c].cells.length, e = S.d.ext && n === D.height(S.d) ? .2 : 0; const [x, y, z] = at(p.c, colX(p.c) + w / 2, levelY(n) + .2); return { x, y, z, e, w, turn: wing(p.c) }; }
-  if (p.kind === 'right' && end() >= 0) { const [x, y, z] = at(end(), colX(S.d.cols.length) + w / 2, levelY(0) + .2); return { x, y, z, e: 0, w, turn: true }; }
-  return { z: 0, x: p.kind === 'left' ? S.x0 - w / 2 : colX(S.d.cols.length) + w / 2, y: levelY(0) + .2, e: 0, w };
+  let w = S.w === 80 ? W80 : W40; if (p.kind === 'corner') { const k = cornerReady(S.d), x = colX(S.d.cols.length) + (k ? 0 : W40); return { x: x - Z, y: levelY(0) + H / 2, z: Z + w / 2, e: 0, w, turn: true }; } if (p.kind === 'top') { w = wOf(p.c); const n = S.d.cols[p.c].cells.length, e = S.d.ext && n === D.height(S.d) ? .2 : 0; const [x, y, z] = at(p.c, colX(p.c) + w / 2, levelY(n) + H / 2); return { x, y, z, e, w, turn: wing(p.c) }; }
+  if (p.kind === 'right' && end() >= 0) { const [x, y, z] = at(end(), colX(S.d.cols.length) + w / 2, levelY(0) + H / 2); return { x, y, z, e: 0, w, turn: true }; }
+  return { z: 0, x: p.kind === 'left' ? S.x0 - w / 2 : colX(S.d.cols.length) + w / 2, y: levelY(0) + H / 2, e: 0, w };
 }
 function remove(r, c) {
   const col = S.d.cols[c]; if (D.count(S.d) === 1) return toast('Ein Modul bleibt immer stehen');
@@ -107,12 +107,12 @@ function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode
 function load(d) { release(); remember(); S.d = d; S.x0 = -(D.cornerAt(d) < 0 ? d.cols : d.cols.slice(0, D.cornerAt(d) + 1)).reduce((n, c) => n + wid(c), 0) / 2; if (D.cornerAt(d) >= 0) stage.view.tpitch = Math.max(stage.view.tpitch, .40); S.open.clear(); opens(); select(null); apply(1); audio.whoosh(); refresh(); }
 function setColor(i) {
   audio.unlock(); audio.tick(); S.color = i; car.color(i); const s = S.sel, cells = s ? [S.d.cols[s.c].cells[s.r]] : S.d.cols.flatMap(c => c.cells);
-  if (cells.some(m => m.c !== i && !m.m)) { remember(); cells.forEach(m => { m.c = i; }); apply(2); const x = s ? at(s.c, colX(s.c) + wOf(s.c) / 2, 0)[0] : S.x0, y = s ? levelY(s.r) + .2 : 0; engine.x.color_wave(x, y, 2.6); }
+  if (cells.some(m => m.c !== i && !m.m)) { remember(); cells.forEach(m => { m.c = i; }); apply(2); const x = s ? at(s.c, colX(s.c) + wOf(s.c) / 2, 0)[0] : S.x0, y = s ? levelY(s.r) + H / 2 : 0; engine.x.color_wave(x, y, 2.6); }
   refresh();
 }
 function setMat(i) {
   audio.unlock(); audio.tick(); const s = S.sel, m = s && S.d.cols[s.c].cells[s.r];
-  if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast('Das Eckfeld gibt es aus Metall'); if (i && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); if (!i && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; remember(); m.m = i; apply(2); }
+  if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast('Das Eckfeld gibt es aus Metall'); if (i && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); remember(); if (!i && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; m.m = i; apply(2); }
   if (S.mat !== i) { const t = type(); S.mat = i; fillCar(t); } if (!s && i) toast(`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
 }
 function setFormat(w) { if (S.w === w) return; audio.tick(); const t = type(); S.w = w; car.row = w === 80 ? 0 : 1; const i = car.list().findIndex(q => q.type === t); car.go(Math.max(0, i)); refresh(); }
@@ -144,7 +144,7 @@ function build() {
 }
 const swatch = (c, i) => `<button class="sw" data-c="${i}" style="background:${c.hex};--c:${c.hex}" aria-label="${c.name}" title="${c.name}"></button>`;
 const best = () => sockets().find(p => p.kind === 'right') || sockets()[0];
-function setHot(p) { hot = p; if (p) { const b = socketBox(p); stage.ghost.position.set(b.x, b.y + b.e / 2 - (p.kind === 'top' ? b.e / 2 : 0), b.z); stage.ghost.rotation.y = b.turn ? -Math.PI / 2 : 0; stage.ghost.scale.set(b.w + .012, .412, .40); } stage.ghost.visible = !!p; }
+function setHot(p) { hot = p; if (p) { const b = socketBox(p); stage.ghost.position.set(b.x, b.y + b.e / 2 - (p.kind === 'top' ? b.e / 2 : 0), b.z); stage.ghost.rotation.y = b.turn ? -Math.PI / 2 : 0; stage.ghost.scale.set(b.w + .012, H + .012, 2 * Z + .02); } stage.ghost.visible = !!p; }
 const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)));
 function refresh() {
   const { w, h, side } = D.size(S.d), n = D.count(S.d), t = D.TYPES[type()], i = car.index(), len = car.list().length, two = v => String(v).padStart(2, '0'); price = D.bom(S.d).totalPrice;
@@ -161,11 +161,11 @@ function refresh() {
   $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? 'Material' : 'Farbe';
   { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); tintT.forEach((v, i) => { tintT[i] = v / k; }); }
   const step = S.bought ? 3 : S.past.length && S.picked ? 2 : 1; $$('#steps li').forEach((e, k) => { e.className = k < step ? 'done' : k === step ? 'now' : ''; });
-  S.pts = sockets(); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t.name} ${p.kind === 'top' ? `oben auf Spalte ${p.c + 1}` : p.kind === 'left' ? 'links' : p.kind === 'corner' ? 'um die Ecke' : 'rechts'} verbinden"${p.kind === 'corner' ? ' class="cnr"' : ''}></button>`).join(''); S.els = [...$('#sockets').children];
+  S.pts = sockets(); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t.name} ${p.kind === 'top' ? `oben auf Spalte ${p.c + 1}` : p.kind === 'left' ? 'links' : p.kind === 'corner' ? 'um die Ecke' : 'rechts'} verbinden"${p.kind === 'corner' ? ' class="cnr"' : ''} style="transform:translate(-99px,0)"></button>`).join(''); S.els = [...$('#sockets').children];
 }
 function popover() {
   const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = S.d.cols[s.c].cells[s.r], w = wOf(s.c);
-  stage.select.position.set(...at(s.c, colX(s.c) + w / 2, levelY(s.r) + .2, .003)); stage.select.rotation.y = wing(s.c) ? -Math.PI / 2 : 0; stage.select.scale.set(w + .012, .412, .40);
+  stage.select.position.set(...at(s.c, colX(s.c) + w / 2, levelY(s.r) + H / 2, .003)); stage.select.rotation.y = wing(s.c) ? -Math.PI / 2 : 0; stage.select.scale.set(w + .012, H + .012, 2 * Z + .02);
   const row = S.mode === 'color' && desk.matches ? D.COLORS.map(swatch).join('') : S.mode === 'mat' ? D.MATERIALS.map((q, i) => `<button class="tb" data-m="${i}" aria-pressed="${m.m === i}"><i class="chipm m${i}"></i>${q.name}</button>`).join('') : '';
   p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? 'Schließen' : 'Öffnen'}</button>` : ''}<button class="tb" data-p="swap" data-i="swap">Tauschen</button><button class="tb" data-p="del" data-i="trash">Entfernen</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
 }
@@ -204,7 +204,7 @@ const clampPitch = v => Math.max(.02, Math.min(1.15, v));
 function wrap() { const v = stage.view; if (S.room) { v.tyaw = Math.max(-1.2, Math.min(1.2, v.tyaw)); return; } if (Math.abs(v.tyaw) > Math.PI) { const d = Math.sign(v.tyaw) * 2 * Math.PI; v.tyaw -= d; v.yaw -= d; } }
 /** Nächster Landeplatz für das Modul am Finger. Der aktuelle hält etwas fester. */
 function magnet(x, y) {
-  let b = null, best = 1e9; const m = stage.project(...S.mid), n = stage.project(S.mid[0] + (S.w === 80 ? .77 : .40), S.mid[1], S.mid[2]), reach = Math.max(74, Math.min(190, Math.hypot(n.x - m.x, n.y - m.y) * .85));
+  let b = null, best = 1e9; const m = stage.project(...S.mid), n = stage.project(S.mid[0] + (S.w === 80 ? W80 : W40), S.mid[1], S.mid[2]), reach = Math.max(74, Math.min(190, Math.hypot(n.x - m.x, n.y - m.y) * .85));
   S.pts.forEach(p => { const q = socketBox(p), c = stage.project(q.x, q.y + (q.e || 0) * .5, q.z), d = Math.hypot(c.x - x, c.y - y) * (p === hot ? .72 : 1); if (d < reach && d < best) { best = d; b = p; } }); return b;
 }
 function pointer() {
@@ -254,7 +254,7 @@ function step(real) {
   const film = S.bullet && S.adding > 0; if (S.adding) air += real * slow;
   slow = damp(slow, skip ? 2.1 : intro ? .92 : film ? (air < .46 ? 1.05 : air < .98 ? .30 : .80) : 1, 10, real); const dt = real * slow;
   engine.x.set_targets(S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
-  for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); audio.click(k, f); if (!calm && !S.room) stage.spark(x + (Math.random() - .5) * .3, y, z + (k > 5 ? .02 : 0), k > 5 ? 16 : 3, k > 5 ? .8 : .45); if (k > 5) punch = Math.max(punch, .5); }
+  for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); audio.click(k, f); if (!calm && !S.room) stage.spark(x + (k === 7 ? 0 : (Math.random() - .5) * .3), y, z + (k === 6 ? .02 : 0), k === 6 ? 16 : k === 7 ? 2 : 3, k === 6 ? .8 : .45); if (k === 6) punch = Math.max(punch, .5); }
   if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; kinoUntil = clock + .45; refresh(); $('#status').textContent = 'Verbunden'; setTimeout(refresh, 1300); } }
   if (intro && (settled || clock > 5)) intro = false; kinoClass();
   sweep = damp(sweep, film ? sweepT : 0, S.adding ? 1.5 : 2.4, real); punch = damp(punch, 0, 3, real); lift = damp(lift, S.explode ? 1 : 0, 3, real); stage.view.sweep = sweep + (calm ? 0 : Math.sin(clock * .33) * .025); stage.stepSparks(dt);
@@ -268,11 +268,11 @@ function shine(k) { sheenT = 0; sheenK = k; }
 function cam(real) {
   const b = [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0], e = lift, w = b[3] - b[0], h = b[4], ph = !desk.matches, out = (w * .19 + .10) * e; b[0] -= out; b[3] += out; b[4] += (h * .30 + .22) * e; b[5] += (.30 + S.L * .2) * e;
   hov = damp(hov, S.hold ? 1 : 0, 2, real); b[1] -= .10 * hov; b[5] += .30 * hov; b[3] += .06 * hov; const hull = [...b];
-  if (S.room) { b[0] -= .35; b[3] += .35; b[4] += .35; } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
+  if (S.room) { if (innerHeight > innerWidth * 1.05) { const t = S.b[4]; b[0] -= S.L ? .58 : .10; b[3] += S.L ? .08 : .60; b[4] = t < 1.7 ? Math.max(1.02, t + .40) + .27 : t + .12; } else { b[0] -= .35; b[3] += .35; b[4] += .35; } } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
   if (S.lift) { b[0] -= .30; b[3] += .30; b[4] += .26; }
   // näher an das Modul, das gerade andockt oder doppelt angetippt wurde
-  const go = S.focus || S.cell, film = S.bullet && S.adding > 0 && !S.focus; near = damp(near, S.focus ? 1 : film ? ph ? .34 : .16 : 0, S.focus ? 5 : 2.6, real);
-  if (near > .002 && go && S.d.cols[go.c]?.cells[go.r]) { const q = cellBox(go, S.focus ? .07 : .30); for (let i = 0; i < 6; i++) b[i] += (q[i] - b[i]) * near; b[7] += ((q[2] + q[5]) / 2 - b[7]) * near; }
+  const go = S.focus || S.cell, film = S.bullet && S.adding > 0 && !S.focus; near = damp(near, S.focus ? 1 : film ? ph ? .50 : .16 : 0, S.focus ? 5 : 2.6, real);
+  if (near > .002 && go && S.d.cols[go.c]?.cells[go.r]) { const q = cellBox(go, S.focus ? .07 : ph ? .42 : .30); for (let i = 0; i < 6; i++) b[i] += (q[i] - b[i]) * near; b[7] += ((q[2] + q[5]) / 2 - b[7]) * near; }
   S.mid = [(S.b[0] + S.b[3]) / 2, S.b[4] / 2, 0]; const kino = kinoNow(); stage.view.swing = kino ? 3.2 : 4.6; car.tfade = kino && (ph || intro) ? 1 : 0;
   stage.frame(b, S.lift && high || (kino ? wide : rect), real, hull);
 }
@@ -284,19 +284,19 @@ function overlay() {
   const kino = kinoNow(), off = S.explode || S.hold && clock < 2.2 || kino && !S.lift || !!S.focus, box = $('#sockets'); box.classList.toggle('off', off); box.classList.toggle('busy', S.adding > 0);
   const pts = S.pts.map(p => {
     const b = socketBox(p), out = b.w / 2 - .15; let q;
-    if (p.kind === 'top') q = stage.project(b.x, b.y - .09 + b.e, b.z); else if (p.kind === 'corner') q = stage.project(b.x - .10, .10, .185 + .30); else if (b.turn) q = stage.project(b.x, .13, b.z - out); else q = stage.project(b.x + (p.kind === 'left' ? 1 : -1) * out + (p.kind === 'right' ? .34 * hov : 0), .13, .06);
-    q.x = Math.max(24, Math.min(innerWidth - 24, q.x)); return q;
+    if (p.kind === 'top') q = stage.project(b.x, b.y - .09 + b.e, b.z); else if (p.kind === 'corner') q = stage.project(b.x - .10, .10, Z + .30); else if (b.turn) q = stage.project(b.x, .13, b.z - out); else q = stage.project(b.x + (p.kind === 'left' ? 1 : -1) * out + (p.kind === 'right' ? .34 * hov : 0), .13, .06);
+    q.x = Math.max(24, Math.min(innerWidth - 24, q.x)); q.y = Math.max(L.roof, q.y); return q;
   });
   for (let n = 0; n < 3; n++) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, m = 46 - l; if (m > 0) { b.x += dx / l * m / 2; b.y += (dy / l || 1) * m / 2; a.x -= dx / l * m / 2; a.y -= dy / l * m / 2; } }
   S.pts.forEach((p, i) => { const q = pts[i]; p.x = q.x; p.y = q.y; const el = S.els[i]; el.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; el.classList.toggle('hot', p === hot); });
-  if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(...at(s.c, colX(s.c) + wOf(s.c) / 2, levelY(s.r) + .40, .19)), w = p.offsetWidth, h = p.offsetHeight; p.style.transform = `translate(${Math.max(10, Math.min(innerWidth - w - 10, q.x - w / 2)) | 0}px,${Math.max(desk.matches ? 104 : rect.y - 8, q.y - h - 12) | 0}px)`; }
+  if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(...at(s.c, colX(s.c) + wOf(s.c) / 2, levelY(s.r) + H, Z)), w = p.offsetWidth, h = p.offsetHeight; p.style.transform = `translate(${Math.max(10, Math.min(innerWidth - w - 10, q.x - w / 2)) | 0}px,${Math.max(desk.matches ? 104 : rect.y - 8, q.y - h - 12) | 0}px)`; }
   const D3 = $('#dims'); if (!S.dims) { if (D3.firstChild) D3.innerHTML = ''; return; }
   const { w, h, side } = D.size(S.d), [x0, , , x1, y1] = S.b, right = stage.view.yaw < 0; let o = '';
   const line = (a, b, t, up) => { const p = stage.project(...a), q = stage.project(...b), dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * 6, ny = dx / l * 6, mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2; if (l < 24) return;
     o += `<path d="M${p.x} ${p.y}L${q.x} ${q.y}" class="dl"/><path d="M${p.x - nx} ${p.y - ny}l${nx * 2} ${ny * 2}M${q.x - nx} ${q.y - ny}l${nx * 2} ${ny * 2}" class="dt"/><text class="tag" x="${mx + (up ? 0 : 12)}" y="${my - (up ? 15 : 0)}" ${up ? '' : 'style="text-anchor:start"'}>${t}<tspan class="cm"> cm</tspan></text>`; };
-  const yT = y1 + .10, Z = right ? .19 : -.19; line([x0, yT, Z * -1], [x1, yT, Z * -1], w, true);
-  if (side) { line([x0 - .10, .02, .19], [x0 - .10, y1 - .012, .19], h); line([x1, yT, -.185], [x1, yT, .185 + S.L], side, true); }
-  else { const X = right ? x1 + .10 : x0 - .10; line([X, .02, .19], [X, y1 - .012, .19], h); const E = right ? x0 : x1; line([E, yT, -.185], [E, yT, .185], 40, true); } D3.innerHTML = o;
+  const yT = y1 + .10, back = right ? -Z : Z; line([x0, yT, back], [x1, yT, back], w, true);
+  if (side) { line([x0 - .10, .02, .19], [x0 - .10, y1 - .012, .19], h); line([x1, yT, -Z], [x1, yT, Z + S.L], side, true); }
+  else { const X = right ? x1 + .10 : x0 - .10; line([X, .02, .19], [X, y1 - .012, .19], h); const E = right ? x0 : x1; line([E, yT, -Z], [E, yT, Z], 40, true); } D3.innerHTML = o;
 }
 function loop(t) {
   requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden) { prev = t; return; }

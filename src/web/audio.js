@@ -14,9 +14,11 @@ function burst(t, f, q, dur, vol, type = 'bandpass', f2) {
 function tone(t, f, dur, vol) {
   const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur);
 }
-let last = 0;
+let last = 0, turned = 0;
+/** Schraube dreht sich ein: kurzes Schnurren, am Ende sitzt sie */
+function screw() { const t = ctx.currentTime; if (t - turned < .09) return; turned = t; for (let i = 0; i < 6; i++) burst(t + i * .052, 3400 + i * 160, 3, .012, .10); burst(t + .36, 1500, 1.6, .03, .22); tone(t + .36, 420, .06, .07); }
 export function click(order, force) { // Metall rastet ein: dünne Rohre hell, Fronten satt
-  if (!ready()) return; const t = ctx.currentTime; if (t - last < .022) return; last = t;
+  if (!ready()) return; if (order === 7) return screw(); const t = ctx.currentTime; if (t - last < .022) return; last = t;
   const f = [2900, 2100, 900, 760, 820, 1300, 620][order] * (.94 + Math.random() * .12);
   burst(t, f * 2.4, 1.2, .018, .55 * force); tone(t, f, order < 2 ? .16 : .07, .10 * force); tone(t, f * 2.76, .06, .05 * force);
   if (order > 5) { tone(t, 118, .09, .34 * force); navigator.vibrate?.(9); } else if (order > 1) tone(t, 190, .05, .12 * force);

@@ -13,6 +13,8 @@ export function createTilt() {
   /** iOS fragt um Erlaubnis, Android liefert sofort */
   t.asks = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
   t.start = async () => { if (typeof DeviceOrientationEvent === 'undefined') return false; if (t.asks) { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return false; } catch { return false; } } addEventListener('deviceorientation', hear); return true; };
+  /** Ohne Nachfrage starten, wo der Browser die Sensoren schon freigibt */
+  t.auto = async () => { if (!t.asks) return t.start(); try { if ((await navigator.permissions.query({ name: 'gyroscope' })).state !== 'granted') return false; } catch { return false; } addEventListener('deviceorientation', hear); return true; };
   t.stop = () => { removeEventListener('deviceorientation', hear); t.on = false; X0 = null; };
   t.step = dt => {
     const live = t.on && performance.now() - last < 1500; if (live) { X0 = damp(X0, X, .35, dt); Y0 = damp(Y0, Y, .35, dt); }

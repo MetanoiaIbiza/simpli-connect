@@ -14,9 +14,10 @@ export const TYPES = [null,
   { key: 'offenes-fach', name: 'Rahmen', many: 'Rahmen' }, { key: 'ohne-seitenwaende', name: 'Ohne Seiten', many: 'Fächer' }, { key: 'ohne-rueckwand', name: 'Ohne Rückwand', many: 'Fächer' },
   { key: 'mit-rueckwand', name: 'Offenes Fach', many: 'Fächer' }, { key: 'mit-klapptuer', name: 'Klappe', many: 'Klappen' }, { key: 'mit-klapptuer-oben', name: 'Klappe oben', many: 'Klappen' },
   { key: 'mit-doppelschublade', name: 'Doppelschublade', many: 'Schubladen' }, { key: 'mit-einzelschublade', name: 'Schublade', many: 'Schubladen' },
-  { key: 'mit-tueren', name: 'Türen', many: 'Türen' }, { key: 'mit-tuere-links', name: 'Tür links', many: 'Türen' }, { key: 'mit-tuere-rechts', name: 'Tür rechts', many: 'Türen' }];
+  { key: 'mit-tueren', name: 'Türen', many: 'Türen' }, { key: 'mit-tuere-links', name: 'Tür links', many: 'Türen' }, { key: 'mit-tuere-rechts', name: 'Tür rechts', many: 'Türen' },
+  { key: 'abschliessbare-tueren', name: 'Abschließbar', many: 'Türen' }, { key: 'abschliessbar-rechts', name: 'Abschließbar', many: 'Türen' }];
 export const hasFront = t => t >= 5;
-const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8], 40: [4, 10, 11] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
+const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12], 40: [4, 10, 11, 13] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
 export const carouselTypes = (w, m) => LIST[m ? 'glass' : 'metal'][w];
 export const MAX_COLS = 12, MAX_ROWS = 10;
 export const count = d => d.cols.reduce((n, c) => n + c.cells.length, 0) ;
@@ -52,8 +53,8 @@ export function decode(s) {
   try {
     s = String(s).trim().replace(/^.*#/, '').replace(/^m-/, '');
     const ext = s.endsWith('X'), cols = [];
-    if (!/^([ABC]([1-9ab][0-6][0-3])+)+X?$/.test(s)) return null;
-    for (const [, w, body] of s.matchAll(/([ABC])([0-9a-b]+)/g)) cols.push({ w: w === 'A' ? 80 : 40, ...(w === 'C' ? { k: true } : {}), cells: body.match(/.{3}/g).map(q => ({ t: parseInt(q[0], 16), c: +q[1], m: +q[2] })) });
+    if (!/^([ABC]([1-9a-d][0-6][0-3])+)+X?$/.test(s)) return null;
+    for (const [, w, body] of s.matchAll(/([ABC])([0-9a-d]+)/g)) cols.push({ w: w === 'A' ? 80 : 40, ...(w === 'C' ? { k: true } : {}), cells: body.match(/.{3}/g).map(q => ({ t: parseInt(q[0], 16), c: +q[1], m: +q[2] })) });
     const d = { cols, ext };
     if (cols.length > MAX_COLS || height(d) + ext > MAX_ROWS) return null;
     if (cols.filter(c => c.k).length > 1 || cols.some(c => c.k && c.cells.some(m => m.t !== 4 || m.m))) return null;
