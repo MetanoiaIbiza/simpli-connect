@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>SIMPLI Connect</title>
-<meta name="claude:search" content="3D-Konfigurator für modulare Metallmöbel. Am Anfang zeigt ein Hologramm den Platz für das erste Modul. Modul im Karussell wählen, leuchtenden Punkt antippen, und es fliegt ein und verbindet sich Teil für Teil. Mit Farben, Glas, Maßen, Zerlegen, Raumansicht, Stückliste und Preis, für Desktop und Smartphone. Sechs Räume in den Stilen Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, bei Tag und bei Nacht. Mit einem Foto vom eigenen Zimmer steht das Möbel mit passender Perspektive, Licht und Schatten darin.">
+<meta name="claude:search" content="3D-Konfigurator für modulare Metallmöbel. Am Anfang zeigt ein Hologramm den Platz für das erste Modul. Modul im Karussell wählen, leuchtenden Punkt antippen, und es fliegt ein und verbindet sich Teil für Teil. Mit Farben, Glas, Maßen, Zerlegen, Raumansicht, Stückliste und Preis, für Desktop und Smartphone. Im Shop stehen 41 Möbel, 16 Module und 21 Einzelteile als 3D-Bilder, jedes Möbel fliegt auf die Bühne und lässt sich dort umbauen. Sechs Räume in den Stilen Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, bei Tag und bei Nacht. Mit einem Foto vom eigenen Zimmer steht das Möbel mit passender Perspektive, Licht und Schatten darin.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0b0f">
 <style>/*CSS*/</style>
@@ -16,21 +16,25 @@
 
 <header id="top" class="card">
   <div id="logo"><b>SIMPLI</b><i>CONNECT</i></div>
+  <button id="shopTop" class="tb" data-do="shop" data-i="shop" aria-pressed="false">Shop</button>
+  <div id="tabs" role="group" aria-label="Sortiment"></div>
   <div id="info"><span class="lab">Dein Entwurf</span><b id="infoText"></b></div>
   <div id="mats" role="group" aria-label="Material"><span class="lab">Material</span></div>
   <button id="ext" class="tb" aria-pressed="false" data-i="ext">Aufsatz</button>
   <div id="acts">
     <button id="fresh" class="tb" data-i="fresh">Neu</button><button id="undo" class="tb" data-i="undo">Zurück</button><button id="redo" class="tb" data-i="redo">Vor</button>
     <button id="day" class="tb" data-i="sun" aria-pressed="false">Day</button><button id="share" class="tb" data-i="share">Teilen</button>
-    <button id="save" class="tb" data-i="save">Speichern</button>
+    <button id="save" class="tb" data-i="save">Speichern</button><button id="bag" class="tb" data-i="cart" aria-label="Warenkorb"><i></i></button>
   </div>
   <button id="cartTop" class="cta" data-i="cart"><span><b class="cartN"></b><small id="cartSub"></small></span></button>
 </header>
+<section id="shop" aria-label="Shop" inert><div id="shopScroll"><div id="cats" role="group" aria-label="Auswahl eingrenzen"></div><div id="grid"></div><p id="note">Alle Preise inkl. 19 % MwSt. Jedes Möbel kannst du auf der Bühne umbauen, bevor du es in den Warenkorb legst.</p></div></section>
 
 <section id="colors" class="card" role="group" aria-label="Farbe"><div class="cap"><span class="lab">Farbe</span><b id="colName"></b></div></section>
 <ol id="steps" class="card"><li>Modul wählen</li><li>Leuchtenden Punkt antippen</li><li>In den Warenkorb</li></ol>
 
 <nav id="rail" class="card" aria-label="Bauen und Ansehen">
+  <button class="tb" data-do="shop" data-i="shop" aria-pressed="false">Shop</button>
   <span class="lab">Bauen</span>
   <button class="tb" data-mode="module" data-i="module">Module</button><button class="tb" data-mode="color" data-i="color">Farbe</button><button class="tb" data-mode="mat" data-i="layers">Material</button>
   <hr><span class="lab">Ansehen</span>
@@ -39,6 +43,7 @@
 </nav>
 
 <div id="chip" class="card"><span id="dot"></span><b id="status" role="status"></b><button id="bullet" aria-pressed="true">Bullet Time</button><button id="tilt" aria-pressed="false" hidden>Neigen</button></div>
+<div id="prod" class="card"><button id="back" data-i="left">Shop</button><b></b><button id="about" data-i="info" aria-label="Mehr zu diesem Möbel"></button></div>
 <button id="last" class="card"><span><b></b><small></small></span></button>
 <div id="rooms" class="card" role="group" aria-label="Raumstil" hidden><div class="row"></div><button id="photo" class="cta" data-i="cam">Dein Zimmer</button></div>
 <div id="ptools" class="card" role="group" aria-label="Dein Zimmer" hidden><button id="again" class="tb" data-i="cam">Neues Foto</button><button id="tune" class="tb" data-i="tune" aria-pressed="false">Anpassen</button><button id="keep" class="tb" data-i="save">Bild sichern</button><button id="noPhoto" class="tb" data-i="x">Schließen</button></div>

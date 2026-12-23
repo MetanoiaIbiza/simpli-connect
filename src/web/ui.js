@@ -11,12 +11,15 @@ const I = {
   color: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.200"/>', layers: '<path d="m12 4 9 4.500-9 4.500-9-4.500zM3 13l9 4.500 9-4.500"/>', ruler: '<path d="M3.500 16 16 3.500 20.500 8 8 20.500zM8 11.500l2 2M11 8.500l2 2M14 5.500l2 2"/>',
   explode: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>', room: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="m12 7.500 4 2.300v4.500l-4 2.300-4-2.300V9.800z"/>',
   cam: '<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.400"/>', tune: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>', turn: '<path d="M19.500 12a7.500 4 0 1 1-4.200-3.600"/><path d="m12.800 5.800 3 2.600-2.600 3"/>',
-  left: '<path d="m14.500 6-6 6 6 6"/>', right: '<path d="m9.500 6 6 6-6 6"/>', down: '<path d="m6 9.500 6 6 6-6"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', open: '<path d="M4 5h16v7H4zM4 12l3 7h10l3-7"/>', swap: '<path d="M5 9h13l-3.500-3.500M19 15H6l3.500 3.500"/>', trash: '<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>', copy: '<path d="M8 8h12v12H8zM4 16V4h12"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  left: '<path d="m14.500 6-6 6 6 6"/>', right: '<path d="m9.500 6 6 6-6 6"/>', down: '<path d="m6 9.500 6 6 6-6"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', open: '<path d="M4 5h16v7H4zM4 12l3 7h10l3-7"/>', swap: '<path d="M5 9h13l-3.500-3.500M19 15H6l3.500 3.500"/>', trash: '<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>', copy: '<path d="M8 8h12v12H8zM4 16V4h12"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', info: '<circle cx="12" cy="12" r="8"/><path d="M12 11.200v4.800M12 8v.1"/>',
+  shop: '<path d="M5.500 4.500h13L20.500 9.500h-17zM3.500 9.500a2.830 2.830 0 0 0 5.660 0 2.830 2.830 0 0 0 5.680 0 2.830 2.830 0 0 0 5.660 0M5.500 13v6.500h13V13M10 19.500V15.500h4v4"/>',
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 export function icons(root = document) { root.querySelectorAll('[data-i]').forEach(e => { if (!e.querySelector('svg')) { if (!e.textContent.trim() || e.classList.contains('tb')) e.ariaLabel ||= e.textContent.trim(); e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); } }); }
 /** Über einem offenen Fenster braucht die Meldung die oberste Ebene */
-let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
+let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(hush, 2600); }
+/** Hinweis sofort ausblenden */
+export const hush = () => { clearTimeout(tt); $('#toast').classList.remove('on'); };
 export function dialog(html, on = {}) {
   const d = $('#dlg'), i = $('#dlgIn'); i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i);
   i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };

@@ -17,7 +17,7 @@ export const TYPES = [null,
   { key: 'mit-tueren', name: 'Türen', many: 'Türen' }, { key: 'mit-tuere-links', name: 'Tür links', many: 'Türen' }, { key: 'mit-tuere-rechts', name: 'Tür rechts', many: 'Türen' },
   { key: 'abschliessbare-tueren', name: 'Abschließbar', many: 'Türen' }, { key: 'abschliessbar-rechts', name: 'Abschließbar', many: 'Türen' }];
 export const hasFront = t => t >= 5;
-const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12], 40: [4, 10, 11, 13] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
+const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
 export const carouselTypes = (w, m) => LIST[m ? 'glass' : 'metal'][w];
 /** Eckstücke: Eckfeld plus Flügel. Der Name sagt, was der Flügel kann. */
 const NOOKS = { metal: [[4, 80, 'Offene Ecke'], [9, 80, 'Ecke mit Türen'], [5, 80, 'Ecke mit Klappe'], [7, 80, 'Ecke, Doppelschublade'], [8, 80, 'Ecke mit Schublade'], [6, 80, 'Ecke, Klappe oben'], [12, 80, 'Ecke, abschließbar'], [4, 40, 'Kleine Ecke'], [11, 40, 'Kleine Ecke mit Tür']], // Türanschlag vorn, damit sie nicht vor der anderen Front aufgeht
