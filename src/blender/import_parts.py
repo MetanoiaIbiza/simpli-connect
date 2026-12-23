@@ -96,7 +96,7 @@ def slim(q, target, flat=4, weld=3e-5, guard=None):
     ob.modifiers.new('t', 'TRIANGULATE'); n = len(from_me(evaluated(ob))[1])
     if n > target: m = ob.modifiers.new('c', 'DECIMATE'); m.ratio = target/n
     out = from_me(evaluated(ob)); bpy.data.objects.remove(ob); return out
-OBJ = {}; COUNT = {}
+OBJ = {}; COUNT = {}; SIZE = 1536  # Kantenlänge der Schattenkarte
 def finish(name, q, angle=38, before=None):
     bm = to_bm(q); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
     for e in bm.edges: e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0) < math.radians(angle)
@@ -104,6 +104,18 @@ def finish(name, q, angle=38, before=None):
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new(name, me); scene.collection.objects.link(ob)
     m = ob.modifiers.new('wn', 'WEIGHTED_NORMAL'); m.keep_sharp = True; m.weight = 60; new = evaluated(ob); ob.modifiers.clear(); ob.data = new; new.name = name
     OBJ[name] = ob; COUNT[name] = (before or 0, len(q[1])); return ob
+def pack(objs, path):
+    """Schreibt die Teile kompakt weg, gelesen werden sie von src/web/parts.js"""
+    head, blob, total = [], [], 0
+    for n, ob in objs.items():
+        me = ob.data; me.calc_loop_triangles(); L = len(me.loops); c = np.empty(len(me.vertices)*3); me.vertices.foreach_get('co', c); c = c.reshape(-1, 3); vi = np.empty(L, np.int64); me.loops.foreach_get('vertex_index', vi)
+        nr = np.empty(L*3); me.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3); uv = np.empty(L*2); me.uv_layers['ao'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
+        ps = c[vi][:, [0, 2, 1]]*[1, 1, -1]; nr = nr[:, [0, 2, 1]]*[1, 1, -1]; lo, hi = ps.min(0), ps.max(0)
+        q = np.concatenate([np.round((ps-lo)/np.maximum(hi-lo, 1e-9)*65535), np.round(np.clip(uv, 0, 1)*65535), np.round(nr*127)+127], 1).astype(np.int64); u, inv = np.unique(q, axis=0, return_inverse=True)
+        t = np.empty(len(me.loop_triangles)*3, np.int64); me.loop_triangles.foreach_get('loops', t); idx = inv.reshape(-1)[t]; assert len(u) < 65536; total += len(t)//3
+        head.append({'n': n, 'v': len(u), 'i': len(idx), 'lo': [round(float(x), 6) for x in lo], 'hi': [round(float(x), 6) for x in hi]}); blob += [u[:, :5].astype('<u2').tobytes(), idx.astype('<u2').tobytes(), np.concatenate([u[:, 5:], np.zeros((len(u), 1), np.int64)], 1).astype(np.uint8).tobytes(), b'\0'*(-(len(u)*14+len(idx)*2) % 4)]
+    j = json.dumps(head, separators=(',', ':')).encode(); j += b' '*(-len(j) % 4); open(path, 'wb').write(struct.pack('<I', len(j))+j+b''.join(blob))
+    return total
 
 # ---------- Einfache Körper für alles, was im CAD fehlt ----------
 def box(c, s):
@@ -280,7 +292,7 @@ for n in PAINT: OBJ[n].data.uv_layers.new(name='ao'); OBJ[n].select_set(True)
 bpy.context.view_layer.objects.active = OBJ[PAINT[0]]
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.003, area_weight=0, correct_aspect=True, scale_to_bounds=False)
-bpy.ops.object.mode_set(mode='OBJECT'); SIZE = 1536
+bpy.ops.object.mode_set(mode='OBJECT')
 for n, ob in OBJ.items():
     if n in PAINT: continue
     x = (2/SIZE, 2/SIZE) if n not in DARK else (7/SIZE, 2/SIZE); uv = ob.data.uv_layers.new(name='ao')                       # weißer Fleck, schwarzer Fleck
@@ -319,15 +331,7 @@ img.filepath_raw = OUT+'/ao.png'; img.file_format = 'PNG'; img.save()
 # ---------- Ausgabe: parts.bin (kompakt, siehe src/web/parts.js) und die Blender-Datei ----------
 for a, b in HOLES.items():
     bpy.ops.object.select_all(action='DESELECT'); OBJ[a].select_set(True); OBJ[b].select_set(True); bpy.context.view_layer.objects.active = OBJ[b]; bpy.ops.object.join(); del OBJ[a]
-head, blob, total = [], [], 0
-for n, ob in OBJ.items():
-    me = ob.data; me.calc_loop_triangles(); L = len(me.loops); c = np.empty(len(me.vertices)*3); me.vertices.foreach_get('co', c); c = c.reshape(-1, 3); vi = np.empty(L, np.int64); me.loops.foreach_get('vertex_index', vi)
-    nr = np.empty(L*3); me.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3); uv = np.empty(L*2); me.uv_layers['ao'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
-    ps = c[vi][:, [0, 2, 1]]*[1, 1, -1]; nr = nr[:, [0, 2, 1]]*[1, 1, -1]; lo, hi = ps.min(0), ps.max(0)
-    q = np.concatenate([np.round((ps-lo)/np.maximum(hi-lo, 1e-9)*65535), np.round(np.clip(uv, 0, 1)*65535), np.round(nr*127)+127], 1).astype(np.int64); u, inv = np.unique(q, axis=0, return_inverse=True)
-    t = np.empty(len(me.loop_triangles)*3, np.int64); me.loop_triangles.foreach_get('loops', t); idx = inv.reshape(-1)[t]; assert len(u) < 65536; total += len(t)//3
-    head.append({'n': n, 'v': len(u), 'i': len(idx), 'lo': [round(float(x), 6) for x in lo], 'hi': [round(float(x), 6) for x in hi]}); blob += [u[:, :5].astype('<u2').tobytes(), idx.astype('<u2').tobytes(), np.concatenate([u[:, 5:], np.zeros((len(u), 1), np.int64)], 1).astype(np.uint8).tobytes(), b'\0'*(-(len(u)*14+len(idx)*2) % 4)]
-j = json.dumps(head, separators=(',', ':')).encode(); j += b' '*(-len(j) % 4); open(OUT+'/parts.bin', 'wb').write(struct.pack('<I', len(j))+j+b''.join(blob))
+total = pack(OBJ, OUT+'/parts.bin')
 for o in OBJ.values(): o.hide_render = False; o.data.materials.clear()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'simpli-parts.blend'), compress=True)
 print('Teile', len(OBJ), 'Dreiecke', total, 'Bytes', os.path.getsize(OUT+'/parts.bin'), 'Schatten min/mittel', ao.min(), ao.mean())
