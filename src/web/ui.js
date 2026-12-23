@@ -17,7 +17,9 @@ const I = {
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 export function icons(root = document) { root.querySelectorAll('[data-i]').forEach(e => { if (!e.querySelector('svg')) { if (!e.textContent.trim() || e.classList.contains('tb')) e.ariaLabel ||= e.textContent.trim(); e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); } }); }
 /** Über einem offenen Fenster braucht die Meldung die oberste Ebene */
-let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
+let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(hush, 2600); }
+/** Hinweis sofort ausblenden */
+export const hush = () => { clearTimeout(tt); $('#toast').classList.remove('on'); };
 export function dialog(html, on = {}) {
   const d = $('#dlg'), i = $('#dlgIn'); i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i);
   i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };

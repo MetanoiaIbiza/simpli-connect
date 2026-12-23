@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 C = {n: (v, f) for n, v, f in load(f'{SRC}/corner/components.glb')}
 finish('eckin_k', slim(C['inner'], 1000, flat=2), 34); finish('eckout_k', slim(C['outer'], 1000, flat=2), 34)
 finish('winkel_c', center(slim(join(*[(v, f) for _, v, f in load(f'{SRC}/corner/glass-corner.glb')]), 900, flat=2)), 34)
-finish('stopfen_c', slim(move(C['cap'], y=-Y0-P), 420, flat=2), 34); finish('hals_c', slim(move(C['post-top'], y=-Y0-P), 651, flat=1), 34)
+finish('stopfen_c', slim(move(C['cap'], y=-Y0-P), 420, flat=2), 34)
 lk = center(pick(pieces(f'{SRC}/corner/insert-wide-locked.glb'), 200, (-.0367, .3986, .2011))); a, b, c = (lk[0][lk[1][:, i]] for i in range(3))
 finish('zylinder_s', lk if np.cross(b-a, c-a)[:, 2].sum() > 0 else (lk[0], lk[1][:, ::-1]), 34)
 
