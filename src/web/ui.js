@@ -1,0 +1,24 @@
+// Kleine Helfer für die Oberfläche: Symbole, Fenster, Hinweise
+export const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+export const euro = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const I = {
+  ext: '<path d="M4 11h16v8H4zM8 11V7h8v4M12 7V4"/>', undo: '<path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 11h-2"/>', redo: '<path d="m16 5 4 4-4 4M20 9h-9a6 6 0 0 0 0 11h2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100"/>',
+  share: '<circle cx="6" cy="12" r="2.600"/><circle cx="17.500" cy="5.500" r="2.600"/><circle cx="17.500" cy="18.500" r="2.600"/><path d="m8.300 10.700 7-4M8.300 13.300l7 4"/>', save: '<path d="M12 4v10M8 10.500l4 4 4-4M4 16v3.500h16V16"/>',
+  cart: '<path d="M3 4h2.500l2.200 11h10.300L20 7.500H6.300"/><circle cx="9" cy="19" r="1.300"/><circle cx="16.500" cy="19" r="1.300"/>', module: '<path d="M4 4h16v16H4zM12 4v16M4 12h16"/>',
+  color: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.200"/>', layers: '<path d="m12 4 9 4.500-9 4.500-9-4.500zM3 13l9 4.500 9-4.500"/>', ruler: '<path d="M3.500 16 16 3.500 20.500 8 8 20.500zM8 11.500l2 2M11 8.500l2 2M14 5.500l2 2"/>',
+  explode: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>', room: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="m12 7.500 4 2.300v4.500l-4 2.300-4-2.300V9.800z"/>',
+  left: '<path d="m14.500 6-6 6 6 6"/>', right: '<path d="m9.500 6 6 6-6 6"/>', down: '<path d="m6 9.500 6 6 6-6"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', open: '<path d="M4 5h16v7H4zM4 12l3 7h10l3-7"/>', swap: '<path d="M5 9h13l-3.500-3.500M19 15H6l3.500 3.500"/>', trash: '<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>', copy: '<path d="M8 8h12v12H8zM4 16V4h12"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+};
+export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+export function icons(root = document) { root.querySelectorAll('[data-i]').forEach(e => { if (!e.querySelector('svg')) { if (!e.textContent.trim() || e.classList.contains('tb')) e.ariaLabel ||= e.textContent.trim(); e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); } }); }
+let tt; export function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
+export function dialog(html, on = {}) {
+  const d = $('#dlg'), i = $('#dlgIn'); i.innerHTML = `<button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i);
+  i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };
+  d.onclick = e => { if (e.target === d) d.close(); }; if (!d.open) d.showModal();
+}
+export const closeDialog = () => $('#dlg').close();
+export async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch { const f = $('#dlgIn input[readonly]'); if (f) { f.focus(); f.select(); } toast('Bitte markieren und kopieren'); } }
+const mem = {}; export const store = { get(k) { try { return JSON.parse(localStorage.getItem('simpli.' + k)); } catch { return mem[k] ?? null; } }, set(k, v) { mem[k] = v; try { localStorage.setItem('simpli.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
