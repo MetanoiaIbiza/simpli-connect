@@ -193,7 +193,7 @@ export async function createStage(canvas, engine, assets, tier) {
     solids = list; const out = [], near = (a, b) => Math.abs(a - b) < .02;
     for (const y of [...new Set(list.map(q => q[4]))]) { let r = null, last = null; for (const q of list) { if (q[4] < y - .001) { r = last = null; continue; } if (r && near(q[2], r[2]) && near(q[3], r[3]) && near(q[0], r[1])) r[1] = q[1]; else if (r && near(q[0], last[0]) && near(q[1], last[1]) && near(q[2], last[3])) { if (near(r[0], q[0])) r[3] = q[3]; else out.push(r = [q[0], q[1], last[2], q[3], y]); } else out.push(r = [...q.slice(0, 4), y]); last = q; } }
     cast.bx.value.forEach((v, i) => { const b = out[i]; if (b) v.set(b[0], b[1], b[2], b[3]); cast.by.value[i] = b ? b[4] : 0; });
-    const tone = b => { const c = [0, 0, 0]; let n = 0; for (const q of list) if (q[5] && q[0] > b[0] - .02 && q[1] < b[1] + .02 && q[2] > b[2] - .02 && q[3] < b[3] + .02) { q[5].forEach((v, i) => { c[i] += v; }); n++; } return c.map(v => v / Math.max(1, n)); }; rooms.solids(out.slice(0, CASTS).map(b => [...b, tone(b)]));
+    const tone = b => { const c = [0, 0, 0]; let n = 0; for (const q of list) if (q[5] && q[0] > b[0] - .02 && q[1] < b[1] + .02 && q[2] > b[2] - .02 && q[3] < b[3] + .02) { q[5].forEach((v, i) => { c[i] += v; }); n++; } return c.map(v => v / Math.max(1, n)); }; rooms.solids(out.slice(0, CASTS).map(b => [...b, tone(b)]), list);
   }
   let solids = []; // Umrisse der Spalten: [x0, x1, z0, z1, Höhe]
   /** Wände des Fotos im Maß des Möbels: Boden dort enden lassen, Schatten auf die Wand legen */
@@ -241,7 +241,7 @@ export async function createStage(canvas, engine, assets, tier) {
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); c=vec4(0.); for(int i=0;i<14;i++) c+=min(texture2D(t,vUv+d*((float(i)+j)/14.-.5)),vec4(8.)); c/=14.; } gl_FragColor=c; }`);
   const uk = { value: new THREE.Vector2(1, 1) }; // Anteil der Leinwand, der benutzt wird: im Shop ein Bild in Kachelgröße
   const brightP = pass({ t: { value: main.texture }, uk }, 'uniform sampler2D t; uniform vec2 uk; void main(){ vec3 c=min(texture2D(t,vUv*uk).rgb,vec3(6.)); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.95,2.2,l),1.); }');
-  const outP = pass({ t: { value: main.texture }, b: { value: bloom.texture }, day: mode, time: { value: 0 }, amt: { value: .5 }, zoom: { value: 0 }, dip: { value: 1 }, tP: { value: null }, pr: { value: new THREE.Vector4(0, 0, 1, 1) }, shot: { value: 0 }, scan: { value: 2 }, soft: { value: 1 }, px: { value: 1 }, uk }, `uniform sampler2D t,b,tP; uniform vec2 uk; uniform float day,time,amt,zoom,dip,shot,scan,soft; uniform vec4 pr; uniform float px;
+  const outP = pass({ t: { value: main.texture }, b: { value: bloom.texture }, lm: rooms.U.lm, room, ev: { value: 1 }, day: mode, time: { value: 0 }, amt: { value: .5 }, zoom: { value: 0 }, dip: { value: 1 }, tP: { value: null }, pr: { value: new THREE.Vector4(0, 0, 1, 1) }, shot: { value: 0 }, scan: { value: 2 }, soft: { value: 1 }, px: { value: 1 }, uk }, `uniform sampler2D t,b,tP; uniform vec2 uk; uniform sampler2D lm; uniform float day,time,amt,zoom,dip,shot,scan,soft,room,ev; uniform vec4 pr; uniform float px;
     vec3 toLin(vec3 c){ return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c)); }
     vec3 toS(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
     vec3 neutral(vec3 c){ float s=.8-.04,d=.15; float x=min(c.r,min(c.g,c.b)); float o=x*.35; c-=min(o,.02); float p=max(c.r,max(c.g,c.b)); if(p<s) return c; float q=1.-s; float n=1.-q*q/(p+q-s); c*=n/p; float g=1.-1./(d*(p-n)+1.); return mix(c,vec3(n),g); }
@@ -253,7 +253,9 @@ export async function createStage(canvas, engine, assets, tier) {
         float bar=(1.-q.y-scan)/.045, below=smoothstep(0.,.05,min(1.-q.y,1.)-scan); vec3 B=toLin(P); B=mix(B,vec3(dot(B,vec3(.3,.59,.11)))*.30,below*.85); B+=vec3(1.,.74,.22)*exp(-bar*bar)*.55*in_*step(scan,1.3); c=(B*(1.-F.a)+neutral(max(F.rgb+g*amt,0.)))*dip; gl_FragColor=vec4(toS(c)+(h(gl_FragCoord.xy)-.5)*.006,1.); return; }
       vec2 at=vUv*uk; if(zoom>.003){ vec2 o=d*zoom*.012; c=vec3(texture2D(t,at+o).r,texture2D(t,at).g,texture2D(t,at-o).b); } else c=texture2D(t,at).rgb;
       vec3 g=vec3(0.); for(int i=1;i<6;i++) g+=textureLod(b,at,float(i)).rgb*(.34-.04*float(i)); c+=g*amt; c*=dip;
-      c*=1.-dot(d,d)*mix(.55,.12,day); c=neutral(max(c,0.)); c=toS(max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+.10*day),0.)); /* bei Tag bleicht das helle Licht den Lack aus */ gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)*.012,1.); }`);
+      if(room>.5){ // Weißabgleich wie in einer Kamera: Er richtet sich nach dem Licht auf Wand und Boden. Sonne bleibt warm, Schatten werden neutral
+        vec3 m=vec3(1e-4); for(int i=0;i<4;i++){ float f=.375*(float(i)+.5)/4.; m+=textureLod(lm,vec2(.375+f,.22),0.).rgb+.5*textureLod(lm,vec2(f,.22),0.).rgb; } c*=mix(vec3(1.),dot(m,vec3(.2126,.7152,.0722))/m,mix(.42,.80,day))*ev; }
+      c*=1.-dot(d,d)*mix(.55,.12,day); c=neutral(max(c,0.)); c=toS(max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+(room>.5?.02:.10)*day),0.)); if(room>.5) c=mix(c,c*c*(3.-2.*c),.24); /* bei Tag bleicht das helle Licht den Lack aus */ gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)*.012,1.); }`);
 
   /** Verlauf hinter dem Karussell, damit die Module auch vor einem hellen Foto gut stehen */
   const scrimP = pass({ y: { value: new THREE.Vector3(0, .1, 0) }, c: { value: new THREE.Color() } }, 'uniform vec3 y,c; void main(){ float a=smoothstep(y.y,y.x,vUv.y)*y.z; gl_FragColor=vec4(c*a,a); }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
@@ -328,11 +330,11 @@ export async function createStage(canvas, engine, assets, tier) {
   const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(), hazeC = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
   const mirrorCam = new THREE.PerspectiveCamera();
   const tintN = new THREE.Color();
-  let want = 'nordic', swapT = 1, prep = 0;
+  let want = 'nordic', swapT = 1, prep = 0, waits = false;
   /** Raumstil wechseln: kurz abblenden, im Dunkeln umziehen, wieder aufblenden */
-  function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible) swapT = swapT < .5 ? swapT : 1 - swapT; else if (prep === 2) prep = 0; }
-  /** Im Leerlauf Stück für Stück vorbereiten */
-  function warm() { if (!prep && rooms.style !== want) { prep = 1; rooms.wear(want); } }
+  function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible || prep) prep = 0, warm(); }
+  /** Im Leerlauf laden (1), Stück für Stück vorbereiten (2), fertig (3). Steht man schon im Zimmer, bleibt das alte, bis das neue geladen ist. */
+  function warm() { if (prep) return; prep = 1; const id = want; rooms.load(id).then(() => { if (prep !== 1 || id !== want) return; if (rooms.g.visible || rooms.style === want) prep = 3; else { prep = 2; rooms.wear(want); } }); }
   /** Farbstimmung von Hintergrund und Boden. t: 0 Nacht bis 1 Tag, tint: Farbe des Möbels */
   function mood(t, tint) {
     bgA.value.lerpColors(NIGHT.a, DAY.a, t); bgB.value.lerpColors(NIGHT.b, DAY.b, t); tintN.setRGB(...tint); { const l = Math.max(tintN.r, tintN.g, tintN.b, .02); tintN.multiplyScalar(1 / l).lerp(WHITE, .52); }
@@ -358,10 +360,10 @@ export async function createStage(canvas, engine, assets, tier) {
   /** @param s {day, room, lift, dt, time, zoom, car, shutter, tint} */
   function render(s) {
     if (R.getContext().isContextLost()) return; shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
-    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); roomV = damp(roomV, s.room ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = roomV > .5 && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm; swapT = Math.min(1, swapT + s.dt / .66); if (rm && swapT >= .5 && rooms.style !== want) { prep = 2; rooms.dress(want); } else if (prep === 1 && !rooms.work()) { prep = 2; rooms.compile(cam, main); } floorU.lift.value = s.lift;
+    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo && !prep) warm(); const rdy = rooms.ready(want); waits = !!s.room && !s.photo && (!rdy || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || rdy || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = roomV > .5 && !ph; room.value = rm ? 1 : 0; const swap = () => rm && rdy && (rooms.style !== want || rooms.fuller()); if (rm && !rooms.g.visible) rooms.first(); else if (swap() && rooms.style) swapT = swapT >= 1 ? 0 : swapT > .5 ? 1 - swapT : swapT; rooms.g.visible = rm; swapT = Math.min(1, swapT + s.dt / .66); if (swapT >= .5 && swap()) { prep = 3; rooms.dress(want); } else if (prep === 2 && !rooms.work()) { prep = 3; rooms.compile(cam, main); } rooms.rest(s.rest && s.lift < .02 && !s.hollow); floorU.lift.value = s.lift;
     mood(dayV, s.tint); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
     const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
-    if (rm) { if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(rooms.count ? rooms.count < 40 ? tier ? 4 : 3 : 2 : 14); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; carScene.environment = scene.environment; } scene.environmentIntensity = 1; }
+    if (rm) { rooms.air(s.lift > .5); if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(rooms.count ? rooms.count < 40 ? tier ? 4 : 3 : 2 : 14); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; carScene.environment = scene.environment; } scene.environmentIntensity = 1; }
     else strong(dayV > .5);
     if (ph) { const l = shot.light; scene.environmentIntensity = 1.12 * l.wall / l.fill; key.intensity = .78 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = (s.solid ?? 1) * (1 - (s.hollow || 0)); cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else { furniture.visible = true; floorU.solid.value = 1 - (s.hollow || 0); }
     if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
@@ -382,9 +384,9 @@ export async function createStage(canvas, engine, assets, tier) {
     }
     let src = main; if (s.shutter > 0) { // schnelle Teile verwischen entlang ihrer Bewegung
       velM.uniforms.shut.value = s.shutter; R.setClearColor(0, 0); R.setRenderTarget(velT); R.clear(); R.render(velScene, cam); R.setClearColor(0, 1); R.setRenderTarget(smear); R.render(smearP, quadCam); src = smear; }
-    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
+    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.ev.value = rm ? rooms.ev : 1; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, rooms, setStyle, warm, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
+  return { geo, kit, shoot, rooms, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
 }

@@ -570,6 +570,7 @@ function cam(real) {
 }
 function draw(real, still) {
   const q = S.scan && Math.max(0, S.scan.t) / 1.15, ease = q === null ? 2 : q < 1 ? -.06 + 1.12 * (q * q * (3 - 2 * q)) : 1.2, y = k => 1 - k / innerHeight; const moving = !calm && engine.x.max_speed() > .12; if (!still) car.update(real, L, clock, S.day, S.room); stage.sync(); // erst das Karussell, dann das Möbel: Beide teilen sich die Puffer des Kerns
+  document.body.classList.toggle('fetch', stage.waits);
   stage.render({ day: S.day, room: S.room, hollow: S.gone, lift, dt: real, time: clock, rest: settled, zoom: punch, car: still ? null : car, shutter: moving ? Math.max(.25, slow) / 34 : 0, tint,
     photo: S.room && !!S.photo, hide: S.hide, solid: S.solid, guide: still ? { grid: 0, ring: 0, r: 1, wave: -9 } : S.guide, scan: ease, scrim: still ? null : [y(L.bottom), y(L.top - (L.phone ? 34 : 70)), .80 * (1 - car.fade) * Math.min(1, car.enter * 2)] });
 }

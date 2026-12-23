@@ -5,3 +5,5 @@
   Referrer-Policy: strict-origin-when-cross-origin
 /intro/*
   Cache-Control: public, max-age=86400
+/zimmer/*
+  Cache-Control: public, max-age=86400

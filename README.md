@@ -1,7 +1,7 @@
 # simpli-connect
 simpli connect konfigurator
 
-3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick. Liegt daneben `site/intro/` mit den Logo-Filmen, beginnt der erste Besuch mit dem Film.
+3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick. Liegt daneben `site/intro/` mit den Logo-Filmen, beginnt der erste Besuch mit dem Film. In `site/zimmer/` liegen Oberflächen, Möbel und Ausblicke der sechs Zimmer; jedes Zimmer lädt seine 1,5 bis 2,8 MB erst, wenn es gebraucht wird. Ohne diesen Ordner und beim Öffnen per Doppelklick zeichnet die Seite einfachere Zimmer.
 
 ## Bedienung
 - Einstieg: Der Logo-Film geht ohne Schnitt in die Szene über, die Kamera fährt mit Dolly-Zoom aus einer Stadt aus Drahtregalen zurück, Bedienung und Module fliegen ein. Ohne Film beginnt die Seite gleich mit der Kamerafahrt. Geteilte Links öffnen direkt das Möbel, bei „Bewegung reduzieren“ entfällt die Fahrt.
@@ -11,7 +11,7 @@ simpli connect konfigurator
 - „80“, „40“ und „Ecke“ stehen direkt unter dem Karussell. Eckstücke gehen links, rechts, beidseitig (U-Form) und gestapelt.
 - Tippen auf das Möbel: Öffnen, Tauschen, Entfernen. Ziehen dreht, zwei Finger zoomen, Doppeltippen holt nah heran.
 - „Shop“ zeigt 41 fertige Möbel, 16 Module und 21 Einzelteile als 3D-Kacheln mit Preis. Eine Farbe färbt die ganze Wand. Ein Möbel fliegt aus seiner Kachel auf die Bühne und lässt sich dort umbauen, „Shop“ bringt es zurück. Plus legt es in den Warenkorb, zusammen mit dem eigenen Entwurf. Die Adresse `#shop` öffnet den Shop direkt.
-- „Im Raum“ stellt das Möbel in echter Größe in eines von sechs Zimmern: Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, je bei Tag und bei Nacht. Raum, Fenster und Einrichtung richten sich nach dem Möbel, auch bei Ecke, U-Form und hohen Regalen. Die Wahl bleibt gemerkt.
+- „Im Raum“ stellt das Möbel in echter Größe in eines von sechs Zimmern: Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, je bei Tag und bei Nacht. Böden, Wände, Teppiche, Sessel, Pflanzen und der Blick aus dem Fenster beruhen auf freien Fotoscans, das Licht darin wird live berechnet. Raum, Fenster und Einrichtung richten sich nach dem Möbel, auch bei Ecke, U-Form und hohen Regalen. Die Wahl bleibt gemerkt.
 - „Dein Zimmer“: Ein Foto vom eigenen Zimmer öffnen oder aufnehmen. Perspektive, Brennweite und Licht werden aus dem Bild gelesen, das Möbel steht maßstäblich darin. Ist die Wand im Foto zu erkennen, gleitet das Möbel davor, wirft Schatten darauf und lässt sich daran entlang schieben; an einer Seitenwand dreht es sich mit dem Rücken zur Wand. Ein Finger schiebt, zwei Finger drehen und skalieren, Tippen neben das Möbel zeigt nur das Bild. Das Foto bleibt auf dem Gerät. Die Größe beruht auf der Kamerahöhe (1,45 m), sie lässt sich unter „Anpassen“ ändern.
 - Tastatur: Pfeile blättern, Enter baut an, Strg+Z zurück, M schaltet den Ton.
 
@@ -20,7 +20,8 @@ simpli connect konfigurator
 |---|---|
 | `src/engine` | C++-Kern: Teileliste, geteilte Leitern, Ecken, Montageablauf, Federn. `room.cpp` liest Kanten, Fluchtpunkte, Neigung und Wände aus einem Zimmerfoto. Beides wird zu WebAssembly. |
 | `src/blender` | Blender-Skript, das die Original-Bauteile (GLB) aufbereitet, und die Schatten einbackt |
-| `src/web` | Oberfläche, Licht, Karussell, Hologramm, Neigen, Klang, Fotobühne (three.js). Räume: `rooms.js` baut und beleuchtet das Zimmer, `styles.js` beschreibt die sechs Stile, `textures.js` rechnet Holz, Beton, Putz, Terrazzo und Teppich, `plants.js` lässt die Pflanzen wachsen. Shop: `shop.js` zeichnet die Kacheln nacheinander auf dieselbe Leinwand, `shop-data.js` enthält das Sortiment, `shop-parts.js` baut die Einzelteile. `sharp.js` passt die Schärfe an langsame Geräte an |
+| `src/web` | Oberfläche, Licht, Karussell, Hologramm, Neigen, Klang, Fotobühne (three.js). Räume: `rooms.js` baut und beleuchtet das Zimmer, `styles.js` beschreibt die sechs Stile, `stock.js` lädt die Fotoscans. `textures.js` und `plants.js` rechnen feine Struktur, Terrazzo und die einfacheren Zimmer ohne Fotoscans. Shop: `shop.js` zeichnet die Kacheln nacheinander auf dieselbe Leinwand, `shop-data.js` enthält das Sortiment, `shop-parts.js` baut die Einzelteile. `sharp.js` passt die Schärfe an langsame Geräte an |
+| `src/zimmer` | Skripte, die aus freien Fotoscans (CC0) die Dateien in `src/assets/zimmer` machen. Quellen und Urheber: `src/zimmer/QUELLEN.md` |
 | `intro` | Logo-Film: Abspieler mit Übergang in die Seite, Blender-Quellen, Ton (siehe `intro/README.md`) |
 | `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026) |
 
@@ -28,7 +29,7 @@ simpli connect konfigurator
 ```sh
 npm install
 npm run engine   # nur nach Änderungen am C++-Kern (clang, wasm-ld)
-npm run build    # schreibt site/index.html; die Logo-Filme liegen in site/intro/
+npm run build    # schreibt site/index.html und site/zimmer/; die Logo-Filme liegen in site/intro/
 node tools/build.mjs simpli.html    # eine einzelne Datei ohne Film, zum Weitergeben
 npm test
 ```
