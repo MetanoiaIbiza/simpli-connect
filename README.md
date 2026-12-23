@@ -37,4 +37,10 @@ python -I src/blender/import_parts.py <Ordner mit den GLB-Dateien> <Korpus.blend
 ```
 Danach `parts.bin` nach `src/assets` kopieren und `ao.png` dort als `ao.webp` speichern. Raster der Originalteile: 75 oder 38 cm breit, 38 cm hoch und tief. Funktionswand-Lochung, Klappenmechanik und Scharniere sind nach den Aufbauvideos ergänzt, weil sie in den GLB-Dateien fehlen.
 
+## Veröffentlichen (Cloudflare Workers)
+```sh
+npx wrangler deploy    # lädt site/ hoch, Adresse: simpli-connect.<Konto>.workers.dev
+```
+`src/host/worker.js` schickt die Logo-Filme abschnittsweise, sonst spielt Safari sie nicht ab. `src/host/_headers` sperrt die Testadresse für Suchmaschinen (`noindex`); vor dem Umzug auf die eigene Domain in beiden Dateien entfernen.
+
 Die Kasse ist noch nicht mit einem Shop verbunden.

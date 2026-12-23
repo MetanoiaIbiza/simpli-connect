@@ -7,4 +7,5 @@ mkdirSync('site', { recursive: true }); cpSync('intro/player/intro', 'site/intro
 const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
 const [js, css] = await Promise.all([build({ ...o, entryPoints: ['src/web/main.js'], format: 'iife', banner: { js: '"use strict";' }, legalComments: 'none' }), build({ ...o, entryPoints: ['src/web/styles.css'] })]);
 const html = readFileSync('src/web/index.html', 'utf8').replace('/*CSS*/', () => css.outputFiles[0].text).replace('/*JS*/', () => js.outputFiles[0].text.replaceAll('</script', '<\\/script'));
+if (!single) cpSync('src/host/_headers', 'site/_headers'); // Antwort-Kopfzeilen für Cloudflare
 const out = single || 'site/index.html'; writeFileSync(out, html); console.log(`${out} ${(html.length / 1024).toFixed(0)} KB, Film ${FILMS}`);
