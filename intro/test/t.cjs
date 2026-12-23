@@ -1,5 +1,5 @@
 // Prüft den Abspieler: node t.cjs
-const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = __dirname
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '../player')
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.mp4': 'video/mp4', '.webp': 'image/webp' }
 const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) { s.writeHead(404); return s.end() } const b = fs.readFileSync(f), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), t = T[path.extname(f)] || 'application/octet-stream'; if (m) { const a = +m[1], e = m[2] ? +m[2] : b.length - 1; s.writeHead(206, { 'content-type': t, 'content-range': `bytes ${a}-${e}/${b.length}`, 'accept-ranges': 'bytes', 'content-length': e - a + 1 }); s.end(b.subarray(a, e + 1)) } else { s.writeHead(200, { 'content-type': t, 'accept-ranges': 'bytes' }); s.end(b) } }).listen(0, async () => {
   const url = `http://127.0.0.1:${srv.address().port}/`, br = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), out = []
