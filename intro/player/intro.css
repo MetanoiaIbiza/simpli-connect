@@ -1,0 +1,14 @@
+.si-lock, .si-lock body { overflow: hidden }
+.si { position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; background: radial-gradient(80% 42% at 50% 46%, #0a1428, #040811 78%); touch-action: manipulation; outline: none; transition: opacity .7s ease, visibility 0s .7s }
+.si video { position: absolute; left: 50%; top: 50%; max-width: none; display: block; pointer-events: none; transform: translate(-50%, -50%) scale(var(--s, 1)); -webkit-mask: linear-gradient(transparent, #000 var(--e, 0%), #000 calc(100% - var(--e, 0%)), transparent); mask: linear-gradient(transparent, #000 var(--e, 0%), #000 calc(100% - var(--e, 0%)), transparent) }
+.si-out { opacity: 0; visibility: hidden; pointer-events: none }
+.si-out video { transform: translate(-50%, -50%) scale(calc(var(--s, 1) * 1.045)); transition: transform .9s cubic-bezier(.3, 0, .2, 1) }
+.si button { position: absolute; bottom: calc(22px + env(safe-area-inset-bottom)); min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 9px; border: 1px solid #ffffff2b; border-radius: 999px; background: #0a1120a6; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #f3f2ee; font: 600 14px/1 Archivo, system-ui, sans-serif; letter-spacing: .01em; cursor: pointer; opacity: 0; animation: si-in .5s .5s ease forwards; transition: background .2s, border-color .2s }
+.si button:hover { background: #17213acc; border-color: #ffffff52 }
+.si button:focus-visible { outline: 2px solid #eac443; outline-offset: 3px }
+.si-snd { left: calc(22px + env(safe-area-inset-left)) }
+.si-skip { right: calc(22px + env(safe-area-inset-right)) }
+.si-snd svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.si-skip i { width: 7px; height: 7px; border: solid currentColor; border-width: 1.8px 1.8px 0 0; transform: rotate(45deg); margin-left: -1px }
+@keyframes si-in { to { opacity: 1 } }
+@media (max-width: 420px) { .si button { padding: 0 14px; font-size: 13px } }
