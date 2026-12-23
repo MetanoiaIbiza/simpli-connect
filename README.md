@@ -8,14 +8,15 @@ simpli connect konfigurator
 - Tippen auf das mittlere Modul baut rechts an. Mit dem Finger ans Möbel ziehen: Es rastet magnetisch am nächsten Punkt ein.
 - Der Eckpunkt rechts baut über Eck weiter, auch dort landet jedes Modul genau am gewählten Punkt.
 - Tippen auf das Möbel: Öffnen, Tauschen, Entfernen. Ziehen dreht, zwei Finger zoomen, Doppeltippen holt nah heran.
+- „Im Raum“ und „Dein Zimmer“: Ein Foto vom eigenen Zimmer öffnen oder aufnehmen. Perspektive, Brennweite und Licht werden aus dem Bild gelesen, das Möbel steht maßstäblich darin. Ein Finger schiebt, zwei Finger drehen und skalieren, Tippen neben das Möbel zeigt nur das Bild. Das Foto bleibt auf dem Gerät. Die Größe beruht auf der Kamerahöhe (1,45 m), sie lässt sich unter „Anpassen“ ändern.
 - Tastatur: Pfeile blättern, Enter baut an, Strg+Z zurück, M schaltet den Ton.
 
 ## Aufbau
 | Ordner | Inhalt |
 |---|---|
-| `src/engine` | C++-Kern: Teileliste, geteilte Leitern, Ecken, Montageablauf, Federn. Wird zu WebAssembly. |
+| `src/engine` | C++-Kern: Teileliste, geteilte Leitern, Ecken, Montageablauf, Federn. `room.cpp` liest Kanten, Fluchtpunkte und Neigung aus einem Zimmerfoto. Beides wird zu WebAssembly. |
 | `src/blender` | Blender-Skript, das die Original-Bauteile (GLB) aufbereitet, und die Schatten einbackt |
-| `src/web` | Oberfläche, Licht, Karussell, Neigen, Klang (three.js) |
+| `src/web` | Oberfläche, Licht, Karussell, Neigen, Klang, Fotobühne (three.js) |
 | `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026) |
 
 ## Bauen

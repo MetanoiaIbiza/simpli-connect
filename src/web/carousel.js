@@ -30,19 +30,20 @@ export function createCarousel(stage) {
     c.pos = damp(c.pos, c.target, 9, dt); c.rowPos = damp(c.rowPos, c.row, 8, dt); c.take = damp(c.take, 0, 3.2, dt); c.fade = damp(c.fade, c.tfade, 8, dt); cur.lerp(want, 1 - Math.exp(-7 * dt));
     c.held = damp(c.held, c.drag ? 1 : 0, c.drag ? 13 : 9, dt); c.snap = damp(c.snap, c.drag && c.dock ? 1 : 0, 15, dt);
     if (c.drag) { const k = 1 - Math.exp(-16 * dt), s = Math.max(dt, .004); vx += ((c.drag.x - px0) / s - vx) * k; vy += ((c.drag.y - py0) / s - vy) * k; px0 = c.drag.x; py0 = c.drag.y; } else { vx = damp(vx, 0, 6, dt); vy = damp(vy, 0, 6, dt); }
-    const { W, H } = stage.size, el = stage.carCam.projectionMatrix.elements, P1 = el[5], P0 = el[0], D = 9, px = 2 * D / (P1 * H), cx = stage.view.cx, cy = stage.view.cy, centre = rows[c.row][c.index()]; stage.cam.getWorldQuaternion(camQ).invert();
+    const { W, H } = stage.size, el = stage.carCam.projectionMatrix.elements, fl = stage.flyCam.projectionMatrix.elements, D = 9, centre = rows[c.row][c.index()], photo = stage.photoOn; stage.cam.getWorldQuaternion(camQ).invert();
     rows.forEach((list, r) => { const n = list.length, slots = Math.max(n, 5); list.forEach((it, i) => {
       let d = i - c.pos; d -= Math.round(d / slots) * slots; if (n < 5) { d = i - c.pos; d -= Math.round(d / n) * n; }
       const a = Math.abs(d), dr = r - c.rowPos, ar = Math.abs(dr), mine = it === centre; it.d = a; it.dr = ar;
-      const near = Math.exp(-a * a * 1.1) * (1 - Math.min(1, ar)), size = L.unit * (a < 1 ? 1 - .36 * a : Math.max(0, .64 - .11 * (a - 1))) * (1 - .45 * Math.min(1, ar)) * (it.wide ? 1 : 1.18);
+      const near = Math.exp(-a * a * 1.1) * (1 - Math.min(1, ar)), off = c.fade * (1 - (mine ? c.held : 0)), size = L.unit * (photo ? 1 - off : 1) * (a < 1 ? 1 - .36 * a : Math.max(0, .64 - .11 * (a - 1))) * (1 - .45 * Math.min(1, ar)) * (it.wide ? 1 : 1.18);
       const X = L.cx + Math.sign(d) * (a < 1 ? a * L.gap : L.gap + (a - 1) * L.step) * (1 - .25 * Math.min(1, ar)), Y = L.y + Math.min(a, 1.4) * L.unit * .11 + dr * L.rowGap;
       let dim = (a < 1 ? 1 - .46 * a : .54 - .27 * Math.min(2, a - 1)) * (ar > 0 ? (L.two ? 1 - .72 * Math.min(1, ar) : 1 - Math.min(1, ar * 1.4)) : 1); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (ar > 1.4) dim = 0;
-      const taken = near > .6 ? c.take : 0, held = mine ? c.held : 0; dim *= 1 - Math.min(1, taken * 1.6); dim = dim * (1 - c.fade * (1 - held)) + (1 - dim) * held; it.holder.visible = dim > .02; it.dimmed = dim; it.held = held;
+      const taken = near > .6 ? c.take : 0, held = mine ? c.held : 0; dim *= 1 - Math.min(1, taken * 1.6); dim = dim * (photo ? 1 : 1 - off) + (1 - dim) * held; if (photo && off > .97) dim = 0; it.holder.visible = dim > .02; // auf dem Foto schrumpft das Karussell weg statt dunkel zu werden
+      it.dimmed = dim; it.held = held;
       // kurz öffnen, sobald ein Modul in der Mitte ankommt
       if (mine && a < .12 && !c.drag && taken < .1) it.wait -= dt; else if (a > .4 || c.drag) { it.wait = .45; it.was = 0; }
       if (it.wait < 0 && !it.was) it.was = 1; if (it.was) it.was += dt; const show = it.was && it.was < 2.1 ? .72 : 0; it.open = damp(it.open, show, show ? 4.5 : 6, dt); if (it.fronts.length) swing(it, it.open < .002 ? 0 : it.open);
       if (!it.holder.visible) return;
-      const nx = X / W * 2 - 1, ny = 1 - Y / H * 2; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D));
+      const nx = X / W * 2 - 1, ny = 1 - Y / H * 2, E = held > .001 ? fl : el, P1 = E[5], P0 = E[0], cx = -E[8], cy = -E[9], px = 2 * D / (P1 * H); it.at = [nx, ny, size]; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D));
       e.set(.32, -.56 + near * Math.sin(time * .5) * .10 + d * .05, 0, 'XYZ'); it.node.quaternion.setFromEuler(e); it.mirror = !L.phone && ar < .3 && a > .5 && !c.drag;
       if (held > .001) { // am Finger: echte Größe in der Entfernung des Möbels, neigt sich mit der Bewegung
         const T = c.drag || c.last || { x: X, y: Y }, z = stage.view.dist; c.last = T; F.set((T.x / W * 2 - 1 - cx) * z / P0, (1 - T.y / H * 2 - cy) * z / P1, -z); let k = 1; q2.copy(camQ);
@@ -57,11 +58,13 @@ export function createCarousel(stage) {
     }); });
     if (!c.drag && c.held < .01) { c.last = null; c.dock = null; }
   };
-  /** Weicher Durchgang: hintere Module und die Spiegelbilder der vorderen. Scharfer Durchgang: nur die vorderen. */
-  c.show = (mode, mirror) => rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const soft = (it.d > 1.5 || it.dr > .5) && it.held < .01, now = mode === 'soft'; it.node.visible = soft === now; it.refl.visible = now && !soft && mirror && it.mirror; it.holder.visible = it.dimmed > .02 && (it.node.visible || it.refl.visible); }));
+  /** Weicher Durchgang: hintere Module und die Spiegelbilder der vorderen. Scharfer Durchgang: nur die vorderen.
+   *  Auf dem Foto hat das Modul am Finger die Perspektive des Zimmers und bekommt einen eigenen Durchgang. */
+  c.show = (mode, mirror) => { let any = false; const own = stage.photoOn; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = (it.d > 1.5 || it.dr > .5) && it.held < .01, now = mode === 'soft'; it.node.visible = mode === 'held' ? fly : !fly && soft === now; it.refl.visible = now && !soft && mirror && it.mirror; it.holder.visible = it.dimmed > .02 && (it.node.visible || it.refl.visible); any ||= it.holder.visible; })); return any; };
   /** Lage des mittleren Moduls in der Möbelwelt: von hier startet das neue Modul */
   c.origin = io => {
-    const it = rows[c.row][c.index()], m = new THREE.Matrix4().compose(it.holder.position, it.node.quaternion, it.holder.scale); m.premultiply(stage.cam.matrixWorld); const p = new THREE.Vector3(); m.decompose(p, q, scl);
+    const it = rows[c.row][c.index()]; if (it.at && !(it.held > .001)) { const F = stage.flyCam.projectionMatrix.elements, [nx, ny, size] = it.at; it.holder.position.set((nx + F[8]) * 9 / F[0], (ny + F[9]) * 9 / F[5], -9); it.holder.scale.setScalar(size * 18 / (F[5] * stage.size.H) / .75); }
+    const m = new THREE.Matrix4().compose(it.holder.position, it.node.quaternion, it.holder.scale); m.premultiply(stage.cam.matrixWorld); const p = new THREE.Vector3(); m.decompose(p, q, scl);
     io[0] = p.x; io[1] = p.y; io[2] = p.z; io[3] = q.x; io[4] = q.y; io[5] = q.z; io[6] = q.w; io[7] = scl.x; c.take = 1; c.drag = c.dock = c.last = null; c.held = c.snap = 0; it.open = 0; it.wait = 1.6; it.was = 0;
   };
   return c;
