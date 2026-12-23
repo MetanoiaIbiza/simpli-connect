@@ -1,4 +1,4 @@
-// Zimmerfoto lesen: Brennweite, Haltung der Kamera, Wandrichtung und Licht.
+// Zimmerfoto lesen: Brennweite, Haltung der Kamera, Wände und Licht.
 // Alles wird auf dem Gerät gerechnet, das Foto verlässt es nicht.
 const RAD = Math.PI / 180, lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), soft = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 
@@ -18,9 +18,11 @@ export function focal(w, h, f35) { const l = Math.max(w, h), s = Math.min(w, h),
 
 /** Perspektive aus dem Graubild. Ohne Brennweite probiert die Suche mehrere: nur bei der richtigen passen alle Richtungen zusammen. */
 export async function createReader(bytes) {
-  const { instance: { exports: x } } = await WebAssembly.instantiate(bytes, {}), buf = x.memory.buffer, out = new Float32Array(buf, x.result(), 32);
-  return async (gray, w, h, exif = {}, pause = async () => {}) => {
-    new Uint8Array(buf, x.input(), w * h).set(gray); const n = x.analyse(w, h); await pause(); const known = exif.pitch !== undefined, look = (f35, k) => { x.solve(focal(w, h, f35), k ? 1 : 0, exif.pitch || 0, exif.roll || 0); return { f35, pitch: out[0], roll: out[1], yaw: out[2], fit: out[3], up: out[4], a: out[6], b: out[7] }; };
+  const { instance: { exports: x } } = await WebAssembly.instantiate(bytes, {}), buf = x.memory.buffer, out = new Float32Array(buf, x.result(), 32); let size = null;
+  /** Boden und Wände des zuletzt gelesenen Fotos für die Kamera p, in Kamerahöhen. Ohne erkennbare Wand null, fehlende Seitenwände liegen im Unendlichen. */
+  const room = p => { if (!size) return null; const o = new Float32Array(buf, x.walls(size.tw, size.th, focal(size.w, size.h, p.f35), p.pitch, p.roll, p.yaw), 9); return o[6] ? { yaw: p.yaw, back: o[0], left: o[7] ? o[1] : -Infinity, right: o[8] ? o[2] : Infinity } : null; };
+  const read = async (gray, w, h, exif = {}, pause = async () => {}, tone = null) => {
+    new Uint8Array(buf, x.input(), w * h).set(gray); size = tone && { w, h, tw: tone.w, th: tone.h }; if (tone) new Uint8Array(buf, x.tones(), tone.w * tone.h * 4).set(tone.data); const n = x.analyse(w, h); await pause(); const known = exif.pitch !== undefined, look = (f35, k) => { x.solve(focal(w, h, f35), k ? 1 : 0, exif.pitch || 0, exif.roll || 0); return { f35, pitch: out[0], roll: out[1], yaw: out[2], fit: out[3], up: out[4], a: out[6], b: out[7] }; };
     let best = null; const list = exif.f35 ? [exif.f35] : [26, 20, 22, 24, 28, 30, 33, 37, 45], worth = q => q.fit * (1 - .12 * (Math.log(q.f35 / 26) / Math.log(1.5)) ** 2);
     for (const f of list) { const q = look(f); if (!best || worth(q) > worth(best) + .012) best = q; await pause(); }
     let sure = n > 24 && best.fit > .55 && (best.up > .4 || best.a > 1 && best.b > .5);
@@ -28,8 +30,9 @@ export async function createReader(bytes) {
     if (known && (!sure || Math.abs(best.pitch - exif.pitch) > 7 * RAD || Math.abs(best.roll - exif.roll) > 7 * RAD)) { best = look(best.f35, true); if (best.fit < .4) best.yaw = 0; sure = true; }
     if (!sure) best = { ...best, f35: exif.f35 || 26, pitch: 11 * RAD, roll: 0, yaw: 0 }; else look(best.f35, known && best.pitch === exif.pitch);
     const L = x.lines(), F = new Float32Array(buf, L, n * 10), K = new Int32Array(buf, L, n * 10), lines = []; for (let i = 0; i < n && lines.length < 90; i++) if (K[i * 10 + 9]) lines.push([F[i * 10 + 5] / w, F[i * 10 + 6] / h, F[i * 10 + 7] / w, F[i * 10 + 8] / h, K[i * 10 + 9]]);
-    return { ...best, sure, lines: sure ? lines : [] };
+    return { ...best, sure, lines: sure ? lines : [], room: sure ? room(best) : null };
   };
+  read.room = room; return read;
 }
 
 /** Datei öffnen, auf max px verkleinern und auswerten */
@@ -38,7 +41,7 @@ export async function loadPhoto(file, read, max = 2048) {
   const W = img.naturalWidth, H = img.naturalHeight; if (Math.min(W, H) < 200) throw new Error('Bild zu klein');
   const part = m => { const k = Math.min(1, m / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k); const x = c.getContext('2d', { willReadFrequently: m < 700 }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height); return [c, x, c.width, c.height]; };
   const [canvas, , w, h] = part(max), [, x, sw, sh] = part(640), rgba = x.getImageData(0, 0, sw, sh).data, gray = new Uint8Array(sw * sh); for (let i = 0; i < gray.length; i++) gray[i] = (rgba[i * 4] * 77 + rgba[i * 4 + 1] * 150 + rgba[i * 4 + 2] * 29) >> 8;
-  const seen = await read(gray, sw, sh, exif, () => new Promise(ok => setTimeout(ok))), [, y, lw, lh] = part(72);
+  const [, z, tw, th] = part(160), seen = await read(gray, sw, sh, exif, () => new Promise(ok => setTimeout(ok)), { data: z.getImageData(0, 0, tw, th).data, w: tw, h: th }), [, y, lw, lh] = part(72);
   return { ...seen, canvas, w, h, f: focal(w, h, seen.f35), light: readLight(y.getImageData(0, 0, lw, lh).data, lw, lh, focal(lw, lh, seen.f35), seen.pitch) };
 }
 

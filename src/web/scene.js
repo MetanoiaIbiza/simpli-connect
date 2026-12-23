@@ -1,7 +1,7 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { readParts, mirrored } from './parts.js';
+import { readParts, mirrored } from './parts.js'; import { planes } from './place.js';
 
 const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
 const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
@@ -113,10 +113,11 @@ export async function createStage(canvas, engine, assets, tier) {
   const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, ...o });
   const mirror = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
   const box = { value: new THREE.Vector4(0, 0, .8, .2) }, box2 = { value: new THREE.Vector4(0, 0, .8, .2) }, mode = { value: 0 }, room = { value: 0 }, bgA = { value: new THREE.Color() }, bgB = { value: new THREE.Color() }, bgT = { value: new THREE.Color() }, res = { value: new THREE.Vector2(1, 1) };
-  const floorU = { tM: { value: mirror.texture }, box, box2, mode, room, res, lift: { value: 0 }, glowC: { value: new THREE.Color() }, shot: { value: 0 }, guide: { value: new THREE.Vector4(0, 0, .6, -1) }, mid: { value: new THREE.Vector2() }, solid: { value: 1 }, edge: { value: new THREE.Vector2(-2, -1) } };
+  const floorU = { tM: { value: mirror.texture }, box, box2, mode, room, res, lift: { value: 0 }, glowC: { value: new THREE.Color() }, shot: { value: 0 }, guide: { value: new THREE.Vector4(0, 0, .6, -1) }, mid: { value: new THREE.Vector2() }, solid: { value: 1 }, edge: { value: new THREE.Vector2(-2, -1) }, wl: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, 1e3)) }, foot: { value: 0 } };
+  const WD = 'uniform vec3 wl[3]; float wallD(vec2 p){ return min(min(wl[0].z-dot(wl[0].xy,p),wl[1].z-dot(wl[1].xy,p)),wl[2].z-dot(wl[2].xy,p)); }\n';
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: floorU, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
-    fragmentShader: `uniform sampler2D tM; uniform vec4 box,box2; uniform float mode,room,lift,shot,solid; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
+    fragmentShader: WD + `uniform sampler2D tM; uniform vec4 box,box2; uniform float mode,room,lift,shot,solid,foot; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
       float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       float bx(vec4 b){ vec2 q=abs(w.xz-b.xy)-b.zw; return length(max(q,0.))+min(max(q.x,q.y),0.); }
       void main(){ vec2 uv=gl_FragCoord.xy/res; float d=min(bx(box),bx(box2));
@@ -127,14 +128,46 @@ export async function createStage(canvas, engine, assets, tier) {
         if(shot>.5){ // auf dem Foto: Kontaktschatten, ein Hauch Spiegelung, beim Schieben Raster und Ring
           vec2 p=w.xz-mid; float r=length(p); sh=mix(exp(-max(d,0.)*9.)*.36+smoothstep(.5,0.,d)*.12,.9,smoothstep(.02,-.09,d))*(1.-lift*.8)*solid; vec3 o=c*mix(.05,.34,V*V*V*V)*near*smoothstep(-.10,.0,d); vec2 g=p/.25, fg=fwidth(g), a=abs(fract(g-.5)-.5)/fg; float lines=(1.-min(min(a.x,a.y),1.))*(1.-smoothstep(.18,.6,max(fg.x,fg.y)));
           float fade=exp(-r*r*.42)*smoothstep(-.02,.05,d), wave=exp(-pow((r-guide.w)/.16,2.))*smoothstep(3.6,1.2,r); float ga=lines*(guide.x*fade*.55+wave*.9), ring=(1.-min(abs(r-guide.z)/fwidth(r)/1.4,1.))*guide.y; ga=max(ga,ring*.95);
-          ga*=smoothstep(edge.x,edge.y,gl_FragCoord.y); vec3 k=mix(vec3(1.),vec3(1.,.72,.12),max(ring,wave)); gl_FragColor=vec4(o*(1.-ga)+k*ga,clamp(sh+(1.-sh)*ga,0.,1.)); return; }
+          float wd=wallD(w.xz), fw=fwidth(wd)+1e-5, in1=smoothstep(0.,fw*1.5,wd), line=(1.-smoothstep(.8,2.2,wd/fw))*foot*exp(-r*r*.10); // an der Wand ist der Boden zu Ende
+          ga=max(ga,line)*smoothstep(edge.x,edge.y,gl_FragCoord.y); vec3 k=mix(vec3(1.),vec3(1.,.72,.12),max(max(ring,wave),line)); gl_FragColor=vec4(o*(1.-ga)+k*ga,clamp(sh+(1.-sh)*ga,0.,1.))*in1; return; }
         vec3 pool=glowC*exp(-dot(w.xz-box.xy,w.xz-box.xy)*.34)*(1.-room);
         gl_FragColor=vec4(c*refl+pool*(1.-sh), clamp(sh,0.,.92)); }`.replaceAll('saturate(', 'clamp1(').replace('float hash', 'float clamp1(float x){return clamp(x,0.,1.);} float hash') }));
   floor.renderOrder = -5; scene.add(floor);
-  // Schlagschatten auf dem fotografierten Boden. Hinter dem Möbel steht meist eine Wand, dort läuft er aus
-  const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: .3, depthWrite: false }));
-  shade.material.onBeforeCompile = s => { s.uniforms.box = box; s.uniforms.box2 = box2; s.vertexShader = 'varying vec3 wP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n wP=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = `varying vec3 wP; uniform vec4 box,box2; float bx(vec4 b){ vec2 q=abs(wP.xz-b.xy)-b.zw; return length(max(q,0.)); }\n` + s.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.a*=smoothstep(-.34,-.18,wP.z)*exp(-min(bx(box),bx(box2))*1.5);\n#include <tonemapping_fragment>'); }; shade.receiveShadow = true; shade.renderOrder = -6; shade.visible = false; scene.add(shade);
+  // ---------- Schatten im Foto ----------
+  // Weicher Schlagschatten ohne Schattenkarte und ohne Rauschen: Wie viel vom Fenster verdecken die Quader des Möbels, vom Punkt p aus gesehen?
+  // Die Umrisskanten eines Quaders liegen paarweise in drei Ansichten. Nah am Möbel ist der Rand scharf, weiter weg wird er breit.
+  const CASTS = 6, cast = { bx: { value: Array.from({ length: CASTS }, () => new THREE.Vector4()) }, by: { value: new Array(CASTS).fill(0) }, sun: { value: new THREE.Vector3(-.4, .75, .5) }, wide: { value: .2 }, dark: { value: 0 } };
+  const CAST = `varying vec3 wP; uniform vec4 bx[${CASTS}]; uniform float by[${CASTS}], wide, dark; uniform vec3 sun;
+    float cn(vec2 w,vec2 c,vec2 l,bool a,bool b){ return a==b?0.:smoothstep(-wide,wide,(w.x*l.y-w.y*l.x)*sign(w.x*c.y-w.y*c.x)/max(length(w),1e-4))-.5; }
+    float pr(vec2 a,vec2 b,vec2 l){ bvec2 n=greaterThan(a,vec2(0.)), f=lessThan(b,vec2(0.)); if(!any(n)&&!any(f)) return 1.; vec2 c=a+b; return max(0.,cn(a,c,l,n.x,n.y)+cn(vec2(b.x,a.y),c,l,f.x,n.y)+cn(vec2(a.x,b.y),c,l,n.x,f.y)+cn(b,c,l,f.x,f.y))*smoothstep(-.15,.15,dot(l,c)/max(length(c),1e-4)); }
+    float shadow(vec3 p){ float s=0.; for(int i=0;i<${CASTS};i++){ if(by[i]<=0.) break; vec3 a=vec3(bx[i].x,.03,bx[i].z)-p, b=vec3(bx[i].y,by[i],bx[i].w)-p; s=max(s,pr(a.xy,b.xy,sun.xy)*pr(a.yz,b.yz,sun.yz)*pr(a.zx,b.zx,sun.zx)); } return s; }\n`;
+  const castM = (u, frag) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...cast, ...u }, vertexShader: 'varying vec3 wP; void main(){ wP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(wP,1.); }', fragmentShader: CAST + frag });
+  // Boden: Ohne erkannte Wand steht hinter dem Möbel meist trotzdem eine, dort läuft der Schatten aus
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), castM({ box, box2, wl: floorU.wl }, WD + `uniform vec4 box,box2; float bd(vec4 b){ vec2 q=abs(wP.xz-b.xy)-b.zw; return length(max(q,0.)); }
+    void main(){ float k=(wl[0].z>900.?smoothstep(-.34,-.18,wP.z):1.)*smoothstep(0.,.01,wallD(wP.xz))*exp(-min(bd(box),bd(box2))*1.5); if(k<.004) discard; gl_FragColor=vec4(0.,0.,0.,dark*k*shadow(wP)); }`)); shade.renderOrder = -6; shade.visible = false; scene.add(shade);
+  // Wände: dazu nimmt der Korpus der Wand ringsum Licht weg, je näher er steht, desto mehr
+  const RECTS = 8, wallG = new THREE.Group(); wallG.visible = false; scene.add(wallG);
+  const wallS = [0, 1, 2].map(() => { const u = { rc: { value: Array.from({ length: RECTS }, () => new THREE.Vector4(0, 0, 0, 9)) }, tg: { value: new THREE.Vector2(1, 0) }, ao: { value: 0 }, end: { value: new THREE.Vector3() } };
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), castM(u, `uniform vec4 rc[${RECTS}]; uniform vec2 tg; uniform float ao; uniform vec3 end; float sn(float e,float z,float o){ return e/sqrt(e*e+z*z+o*o); }
+      void main(){ float q=dot(wP.xz,tg), occ=0.; for(int i=0;i<${RECTS};i++){ vec4 r=rc[i]; if(r.w>8.) continue; float e0=r.x-q, e1=r.y-q, h=r.z-wP.y, f=r.w+.38, ox=max(max(e0,-e1),0.), oy=max(-h,0.), U=.5*(sn(e1,e1<0.?f:r.w,oy)-sn(e0,e0>0.?f:r.w,oy)), V=.5+.5*sn(h,h<0.?f:r.w,ox); occ=max(occ,U*V); }
+        gl_FragColor=vec4(0.,0.,0.,(1.-(1.-dark*shadow(wP)*exp(-max(rc[0].w-.02,0.)*1.2))*(1.-min(occ,.5)*ao))*smoothstep(end.z,end.z-.7,abs(q-end.x))*smoothstep(end.y,end.y-.7,wP.y)); }`)); m.renderOrder = -6; m.frustumCulled = false; m.userData = { u, now: [] }; wallG.add(m); return m; });
+  /** Spalten zu möglichst wenigen Quadern verbinden: je Höhe ein durchgehender über alle, die mindestens so hoch sind. Über Eck überlappen sie im Eckfeld, damit kein Licht durchfällt. */
+  function setSolids(list) {
+    solids = list; const out = [], near = (a, b) => Math.abs(a - b) < .02;
+    for (const y of [...new Set(list.map(q => q[4]))]) { let r = null, last = null; for (const q of list) { if (q[4] < y - .001) { r = last = null; continue; } if (r && near(q[2], r[2]) && near(q[3], r[3]) && near(q[0], r[1])) r[1] = q[1]; else if (r && near(q[0], last[0]) && near(q[1], last[1]) && near(q[2], last[3])) { if (near(r[0], q[0])) r[3] = q[3]; else out.push(r = [q[0], q[1], last[2], q[3], y]); } else out.push(r = [...q.slice(0, 4), y]); last = q; } }
+    cast.bx.value.forEach((v, i) => { const b = out[i]; if (b) v.set(b[0], b[1], b[2], b[3]); cast.by.value[i] = b ? b[4] : 0; });
+  }
+  let solids = []; // Umrisse der Spalten: [x0, x1, z0, z1, Höhe]
+  /** Wände des Fotos im Maß des Möbels: Boden dort enden lassen, Schatten auf die Wand legen */
+  function setWalls(list, hx, hz, k, dt) {
+    wallS.forEach((m, i) => { const p = list[i], on = p && p[2] < 900, w = floorU.wl.value[i]; if (!on) { w.set(0, 0, 1e3); m.visible = false; return; } const [nx, nz, c] = p; w.set(nx, nz, c); const tx = -nz, tz = nx, { u, now } = m.userData; u.tg.value.set(tx, tz);
+      const cols = solids.map(([x0, x1, z0, z1, y]) => { let s0 = 1e9, s1 = -1e9, g = 1e9; for (const x of [x0, x1]) for (const z of [z0, z1]) { const s = x * tx + z * tz; s0 = Math.min(s0, s); s1 = Math.max(s1, s); g = Math.min(g, c - nx * x - nz * z); } return [s0, s1, y, Math.max(.004, g)]; }).sort((a, b) => a[0] - b[0]);
+      // gleich nahe Spalten zu Flächen verbinden: je Höhe ein durchgehendes Rechteck über alle, die mindestens so hoch sind
+      const rects = []; for (const g of [...new Set(cols.map(q => Math.round(q[3] * 20)))].sort((a, b) => a - b)) { const row = cols.filter(q => Math.round(q[3] * 20) === g); for (const y of [...new Set(row.map(q => q[2]))]) { let r = null; for (const q of row) if (q[2] >= y - .001) { if (r && q[0] < r[1] + .02) r[1] = Math.max(r[1], q[1]); else rects.push(r = [q[0], q[1], y, q[3]]); } } }
+      const near = Math.min(...cols.map(q => q[3])); m.visible = near < 1.3 && rects.length > 0; if (!m.visible) { now.length = 0; return; } let a = 1e9, b = -1e9, top = 0; const first = !now.length;
+      for (let j = 0; j < RECTS; j++) { const t = rects[j], o = now[j] ||= t ? [t[0], t[1], first ? t[2] : 0] : [0, 0, 0], q = u.rc.value[j]; if (t) { for (let n = 0; n < 3; n++) o[n] = damp(o[n], t[n], 9 * k, dt); a = Math.min(a, t[0], o[0]); b = Math.max(b, t[1], o[1]); top = Math.max(top, t[2]); } else { const h = (o[0] + o[1]) / 2; o[0] = damp(o[0], h, 14 * k, dt); o[1] = damp(o[1], h, 14 * k, dt); } q.set(o[0], o[1], o[2], t ? t[3] : 9); }
+      const s = (a + b) / 2, W = b - a + 2.6; m.position.set(nx * c + tx * s, 0, nz * c + tz * s); m.rotation.y = Math.atan2(-nx, -nz); m.scale.set(W, top + 1.2, 1); u.end.value.set(s, top + 1.2, W / 2); });
+  }
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: bgA, b: bgB, c: { value: new THREE.Vector2(.5, .6) }, hz: { value: .4 }, day: mode, asp: { value: 1 }, tint: bgT }, vertexShader: FSQ,
     fragmentShader: 'uniform vec3 a,b,tint; uniform vec2 c; uniform float asp,hz,day; varying vec2 vUv; void main(){ vec2 S=vec2(max(asp,.62),1.), d=(vUv-c)*S*vec2(1.,1.25); vec3 k=mix(b,a,smoothstep(.80,.0,length(d)));\n      vec2 o=vec2(.02,1.12), r=normalize((c-o)*S), q=(vUv-o)*S; float al=dot(q,r), sd=length(q-r*al)/(.03+al*.30); k+=tint*exp(-sd*sd*1.7)*smoothstep(1.25,.15,al)*(1.-day); k*=mix(mix(.34,1.,smoothstep(-.05,.10,vUv.y-hz)),1.,day); gl_FragColor=vec4(k,1.); }' }));
   sky.frustumCulled = false; const skyScene = new THREE.Scene(); skyScene.add(sky);
@@ -272,9 +305,9 @@ export async function createStage(canvas, engine, assets, tier) {
     Vm.makeBasis(VX, VY, VZ).setPosition(v).invert().decompose(cam.position, cam.quaternion, cam.scale); cam.updateMatrixWorld();
     for (const k of [cam, flyCam]) { k.projectionMatrix.makePerspective(-cx / fs * n, (W - cx) / fs * n, cy / fs * n, (cy - H) / fs * n, n, 60); k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); }
     view.cx = damp(view.cx, ((rect.x + rect.w / 2) / W) * 2 - 1, 9, dt); view.cy = damp(view.cy, 1 - ((rect.y + rect.h / 2) / H) * 2, 9, dt); carCam.fov = 30; carCam.updateProjectionMatrix(); carCam.projectionMatrix.elements[8] = -view.cx; carCam.projectionMatrix.elements[9] = -view.cy; carCam.projectionMatrixInverse.copy(carCam.projectionMatrix).invert(); carCam.updateMatrixWorld(); view.first = true;
-    outP.u.soft.value = r.soft || 1; { const y = (H - r.y - r.h) * dpr; floorU.edge.value.set(y, y + (r.soft || 1) * dpr); } outP.u.px.value = dpr; outP.u.pr.value.set(r.x / W, 1 - (r.y + r.h) / H, r.w / W, r.h / H); stand(hull, 1, dt); const hx = (hull[0] + hull[3]) / 2, hz = (hull[6] || 0) / 2; floorU.mid.value.set(hx, hz);
+    outP.u.soft.value = r.soft || 1; { const y = (H - r.y - r.h) * dpr; floorU.edge.value.set(y, y + (r.soft || 1) * dpr); } outP.u.px.value = dpr; outP.u.pr.value.set(r.x / W, 1 - (r.y + r.h) / H, r.w / W, r.h / H); stand(hull, 1, dt); const hx = (hull[0] + hull[3]) / 2, hz = (hull[6] || 0) / 2; floorU.mid.value.set(hx, hz); setWalls(planes(q, shot.room), hx, hz, dt > .5 ? 1e3 : 1, dt);
     // Hauptlicht kommt von der hellen Seite des Zimmers, schräg von vorn oben
-    const l = shot.light, span = Math.max(hull[4], (hull[3] - hull[0]), (hull[6] || 0) * 1.3), D = 3 + span * .9, sx = l.side || -.35; v.set(sx, 1.25, 1.05).normalize().multiplyScalar(D).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -q.turn);
+    const l = shot.light, span = Math.max(hull[4], (hull[3] - hull[0]), (hull[6] || 0) * 1.3), D = 3 + span * .9, sx = l.side || -.35; v.set(sx, 1.25, 1.05).normalize().multiplyScalar(D).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -q.turn); cast.sun.value.copy(v).normalize();
     key.target.position.set(hx, hull[4] * .35, hz); key.position.copy(key.target.position).add(v); key.target.updateMatrixWorld(); key.angle = Math.min(1.1, Math.atan((span * .75 + .7) / D)); key.userData.d = D; scene.environmentRotation.y = -q.turn;
   }
   const NIGHT = { a: new THREE.Color('#25303f'), b: new THREE.Color('#080a10'), g: new THREE.Color('#0a0c10') }, DAY = { a: new THREE.Color('#f6f5f1'), b: new THREE.Color('#d3d2cc'), g: new THREE.Color('#000') };
@@ -289,17 +322,17 @@ export async function createStage(canvas, engine, assets, tier) {
     bgA.value.lerp(tintA.copy(tintN).multiplyScalar(.035), .30 * (1 - dayV)); bgT.value.copy(tintN).multiplyScalar(.020); floorU.glowC.value.copy(tintN).multiplyScalar(.0125 * (1 - dayV)); dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
     carScene.environment = dayV > .5 ? env.day : env.night; scene.environment = ph ? shotEnv : carScene.environment; if (!ph) scene.environmentRotation.y = 0; const rm = roomG.visible;
     key.intensity = (dayV > .5 ? 19 : rm ? 13 : 24) * Math.pow(key.userData.d / 3.5, 1.6); scene.environmentIntensity = rm ? (dayV > .5 ? .72 : .34) : 1; rim.intensity = rm ? .15 : 1.1; key.color.set('#fffaf2');
-    if (ph) { const l = shot.light; scene.environmentIntensity = .95 * l.wall / l.fill; key.intensity = .65 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; shade.material.opacity = .20 + .14 * Math.min(1, Math.abs(l.side)); furniture.visible = !s.hide; floorU.solid.value = s.solid ?? 1; shade.material.opacity *= floorU.solid.value; } else furniture.visible = true;
+    if (ph) { const l = shot.light; scene.environmentIntensity = .95 * l.wall / l.fill; key.intensity = .65 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = s.solid ?? 1; cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else furniture.visible = true;
     { const o = lampAt.port ? lampAt.o : 1, on = dayV > .5 ? .55 : 1; lampL.intensity = rm ? 5.5 * on * on * o : 0; bulbM.color.set('#ffdfb4').multiplyScalar(.6 + 1.5 * on); innerM.color.setScalar(.35 + .75 * on); shadeM.opacity = innerM.opacity = bulbM.opacity = cordU.o.value = o; cordU.c.value.setScalar(dayV > .5 ? .012 : .004); }
-    key.map = rm && dayV > .5 ? gobo : white; if (s.guide) floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); outP.u.scan.value = s.scan ?? 2;
+    key.map = rm && dayV > .5 ? gobo : white; if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
     carScene.environmentIntensity = 1; R.info.reset();
     if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } // Schatten einmal vorab
     // Spiegelung: Kamera unter den Boden klappen
-    floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); const rv = roomG.visible; roomG.visible = shade.visible = false; const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
+    floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); const rv = roomG.visible; roomG.visible = shade.visible = wallG.visible = false; const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
     mirrorCam.projectionMatrix.copy(cam.projectionMatrix); mirrorCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); mirrorCam.matrixAutoUpdate = false;
     inst.forEach(m => { if (m.userData.small) m.visible = false; }); furniture.scale.y = -1; furniture.updateMatrixWorld(true); mirrorCam.matrixWorld.copy(cam.matrixWorld); mirrorCam.matrixWorldInverse.copy(cam.matrixWorldInverse); mirrorCam.matrixWorldAutoUpdate = false;
     R.shadowMap.autoUpdate = false; R.setRenderTarget(mirror); R.setClearColor(0, 1); R.clear(); R.render(scene, mirrorCam);
-    inst.forEach(m => { m.visible = m.count > 0; }); furniture.scale.y = 1; furniture.updateMatrixWorld(true); floor.visible = true; roomG.visible = rv; shade.visible = ph; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
+    inst.forEach(m => { m.visible = m.count > 0; }); furniture.scale.y = 1; furniture.updateMatrixWorld(true); floor.visible = true; roomG.visible = rv; shade.visible = wallG.visible = ph; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
     R.shadowMap.autoUpdate = true;
     R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!rm && !ph) R.render(skyScene, quadCam); R.render(scene, cam);
     if (ph && s.scrim) { scrimP.u.y.value.set(s.scrim[0], s.scrim[1], s.scrim[2]); scrimP.u.c.value.copy(dayV > .5 ? DAY.b : NIGHT.b); R.render(scrimP, quadCam); }
@@ -313,5 +346,5 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { THREE, R, scene, carScene, cam, carCam, flyCam, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, frontMatrix, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
+  return { set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, frontMatrix, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
 }

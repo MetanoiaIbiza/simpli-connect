@@ -109,3 +109,71 @@ EXPORT(solve) int solve(float f, int known, float pitch0, float roll0) {
   out[0] = top.p; out[1] = top.r; out[2] = top.y; out[3] = 1 - W[0] / all; out[4] = W[1] / side; out[5] = spread; out[6] = W[2] / side; out[7] = W[3] / side;
   return 1;
 }
+
+// ---- Boden und Wände ----
+//
+// Mit bekannter Kamera ist der sichtbare Boden ein Rechteck: hinten die Wand im Abstand D, links und rechts
+// die Seitenwände. Gesucht ist das Rechteck, das Farben und Kanten am besten trennt: Boden sieht anders aus
+// als Wand, und wo beide sich treffen, läuft eine Kante. Alles in Kamerahöhen.
+constexpr int TONE = 200, PALETTE = 6 * 6 * 6 * 2, ND = 320, NT = 360;
+static u8 tone[TONE * TONE * 4]; static unsigned short hue[TONE * TONE]; static short row[TONE * TONE], col[TONE * TONE]; static float still[TONE * TONE];
+static float sum[ND + 1][NT + 1], back[ND + 1][NT + 1], side[NT + 1][ND + 1], seen[ND + 1][NT + 1], seenSide[NT + 1][ND + 1], plan[16];
+static float expf_(float x) { x = x < -30 ? -30 : x > 30 ? 30 : x; float y = 1 + x / 1024; for (int i = 0; i < 10; i++) y *= y; return y; }
+static float logf_(float x) { union { float f; u32 i; } u = {x}; int e = (int)(u.i >> 23) - 127; u.i = (u.i & 0x7fffff) | 0x3f800000; float m = (u.f - 1) / (u.f + 1), q = m * m; return e * .69314718f + 2 * m * (1 + q * (1.f / 3 + q * (1.f / 5 + q / 7))); }
+static float atanf_(float x) { float a = absf(x), s = a > 1 ? 1 / a : a, q = s * s, r = s * (.99997726f + q * (-.33262347f + q * (.19354346f + q * (-.11643287f + q * (.05265332f - q * .01172120f))))); if (a > 1) r = PI / 2 - r; return x < 0 ? -r : r; }
+static float tanf_(float x) { return sinf_(x) / cosf_(x); }
+static const float EDGE = 10, FILL = .3f, E0 = .15f, SOFT = 1.5f, LEARN = 2, RARE = .0015f; // Gewicht von Kante und Farbe, an 47 gerenderten Zimmern eingestellt
+static const float Q1 = 1.5f, Q0 = .11f; // Abstand der hinteren Wand von 1/Q1 bis 1/Q0
+static float dist(float k) { return 1 / (Q1 - (Q1 - Q0) * k / (ND - 1)); }
+static float lateral(float t) { return tanf_((t / NT * 2 - 1) * 85 * RAD); }
+/** Wie deutlich läuft bei (x, y) eine Kante quer zur Normalen n? 0 bis 1 */
+static float edge(float x, float y, float nx, float ny) { float best = 0; for (int o = -1; o <= 1; o++) { int X = (int)(x + nx * o + .5f), Y = (int)(y + ny * o + .5f); if (X < 1 || Y < 1 || X >= W - 1 || Y >= H - 1) continue; int i = Y * W + X; float c = absf(gx[i] * nx + gy[i] * ny), m = mag[i] * c * c * c * c; if (m > best) best = m; } return best / (best + SOFT); }
+
+EXPORT(tones) u8 *tones() { return tone; }
+EXPORT(walls) float *walls(int w, int h, float f, float pitch, float roll, float yaw) {
+  Frame F = axes(pitch, roll, yaw); const float s = (float)W / w; auto dot = [](const V &a, float x, float y) { return a.x * x + a.y * y - a.z; };
+  const int n = w * h;
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    int i = y * w + x; const u8 *c = tone + i * 4; float r = c[0] + 6.f, g = c[1] + 6.f, b = c[2] + 6.f, l = (r + g + b) / 3, rg = logf_(r / g) * 5 + 2.2f, bg = logf_(b / g) * 4 + 3.4f; int L = (int)(l * 6 / 262), A = (int)(rg < 0 ? 0 : rg > 5 ? 5 : rg), B = (int)(bg < 0 ? 0 : bg > 5 ? 5 : bg);
+    float rough = 0; int X = (int)(x * s), Y = (int)(y * s), z = (int)s + 1; for (int j = 0; j < z; j++) for (int k = 0; k < z; k++) if (X + k < W && Y + j < H) { float m = mag[(Y + j) * W + X + k]; if (m > rough) rough = m; }
+    hue[i] = (unsigned short)(((L * 6 + A) * 6 + B) * 2 + (rough > 2.2f));
+    float px = (x + .5f - w * .5f) * s / f, py = (h * .5f - y - .5f) * s / f, u = dot(F.up, px, py), a = dot(F.a, px, py), d = -dot(F.b, px, py);
+    if (u > -.02f) { row[i] = u < .75f * sqrtf_(px * px + py * py + 1) * .5f ? -1 : -2; col[i] = 0; still[i] = 0; continue; } a /= -u; d /= -u; // Bodenpunkt
+    float q = d > .01f ? (Q1 - 1 / d) / (Q1 - Q0) * (ND - 1) : 0; int k = q < 0 ? 0 : (int)q + 1; row[i] = (short)(k > ND ? ND : k); float t = (atanf_(a) / (85 * RAD) + 1) * .5f * NT; col[i] = (short)(t < 0 ? 0 : t >= NT ? NT - 1 : t);
+    float near = d > .01f ? 1 / d : 9, wide = 1 / (absf(a) + .05f); still[i] = 1 / (1 + expf_((.40f - near) / .11f)) / (1 + expf_((.45f - wide) / .12f));
+  }
+  // Kanten entlang aller möglichen Fußlinien
+  auto shot = [&](V p, float &x, float &y) { float X = F.up.x * p.y + F.a.x * p.x - F.b.x * p.z, Y = F.up.y * p.y + F.a.y * p.x - F.b.y * p.z, Z = -(F.up.z * p.y + F.a.z * p.x - F.b.z * p.z); if (Z < .15f) return false; x = W * .5f + f * X / Z; y = H * .5f - f * Y / Z; return x > 2 && y > 2 && x < W - 3 && y < H - 3; };
+  auto piece = [&](V p, V q, float &len) { float x0, y0, x1, y1; len = 0; if (!shot(p, x0, y0) || !shot(q, x1, y1)) return 0.f; float dx = x1 - x0, dy = y1 - y0, l = sqrtf_(dx * dx + dy * dy); if (l < 1e-3f) return 0.f; len = l / s; int m = (int)(l / 5) + 1; float e = 0; for (int i = 0; i < m; i++) { float t = (i + .5f) / m; e += edge(x0 + dx * t, y0 + dy * t, -dy / l, dx / l); } return e / m * len; };
+  static float lat[NT + 1], dep[ND + 1]; for (int t = 0; t <= NT; t++) lat[t] = lateral((float)t); for (int k = 0; k <= ND; k++) dep[k] = dist((float)(k < ND ? k : ND - 1));
+  for (int k = 0; k < ND; k++) { back[k][0] = seen[k][0] = 0; for (int t = 0; t < NT; t++) { float l, e = piece({lat[t], -1, dep[k]}, {lat[t + 1], -1, dep[k]}, l); back[k][t + 1] = back[k][t] + e - E0 * l; seen[k][t + 1] = seen[k][t] + l; } }
+  for (int t = 0; t <= NT; t++) { float l, e = 0; side[t][0] = seenSide[t][0] = 0; for (int k = 0; k < ND; k++) { e = t == 0 || t == NT ? 0 : piece({lat[t], -1, k ? dep[k - 1] : .05f}, {lat[t], -1, dep[k]}, l); if (t == 0 || t == NT) l = 0; side[t][k + 1] = side[t][k] + e - E0 * l; seenSide[t][k + 1] = seenSide[t][k] + l; } }
+  // Senkrechte über einer Zimmerecke: für jede Blickrichtung aufsummiert von unten nach oben
+  constexpr int NV = 600, NE = 80; static float up[NV][NE + 1], corner[ND][NT + 1]; for (int v = 0; v < NV; v++) { float o = (v - NV / 2) * .2f * RAD, so = sinf_(o), co = cosf_(o); up[v][0] = 0; for (int e = 0; e < NE; e++) { float e0 = (e - 55) * RAD, e1 = e0 + RAD, l, q = piece({so * cosf_(e0), sinf_(e0), co * cosf_(e0)}, {so * cosf_(e1), sinf_(e1), co * cosf_(e1)}, l); up[v][e + 1] = up[v][e] + q - E0 * l; } }
+  for (int k = 0; k < ND; k++) for (int t = 0; t <= NT; t++) { float r = sqrtf_(lat[t] * lat[t] + dep[k] * dep[k]); int v = (int)(atanf_(lat[t] / dep[k]) / RAD * 5 + NV / 2 + .5f), e = (int)(57.5f - atanf_(1 / r) / RAD); corner[k][t] = v < 0 || v >= NV || e < 0 ? 0 : up[v][NE] - up[v][e]; }
+  // Farben: erst grob nach Lage geschätzt, dann mit dem gefundenen Rechteck nachgelernt
+  static float hf[PALETTE], hn[PALETTE], ev[PALETTE]; int K = ND, Lt = 0, Rt = NT; float top = -1e9f;
+  for (int pass = 0; pass < 5; pass++) {
+    for (int i = 0; i < PALETTE; i++) hf[i] = hn[i] = 0; float nf = 0, nn = 0;
+    for (int i = 0; i < n; i++) { if (row[i] == -2) continue; float p = row[i] < 0 ? 0 : pass == 0 ? still[i] : row[i] <= K && col[i] >= Lt && col[i] < Rt ? 1.f : 0.f; hf[hue[i]] += p; hn[hue[i]] += 1 - p; nf += p; nn += 1 - p; }
+    for (int i = 0; i < PALETTE; i++) { float v = logf_((hf[i] / (nf + 1) + RARE) / (hn[i] / (nn + 1) + RARE)); ev[i] = v > LEARN ? LEARN : v < -LEARN ? -LEARN : v; }
+    for (int k = 0; k <= ND; k++) for (int t = 0; t <= NT; t++) sum[k][t] = 0;
+    for (int i = 0; i < n; i++) if (row[i] >= 0) sum[row[i]][col[i] + 1] += ev[hue[i]];
+    for (int k = 0; k <= ND; k++) { float run = 0; for (int t = 1; t <= NT; t++) { run += sum[k][t]; sum[k][t] = run + (k ? sum[k - 1][t] : 0); } }
+    top = -1e9f; int bk = K, bl = Lt, br = Rt;
+    for (int k = 8; k < ND; k++) { float vl = -1e9f, vr = -1e9f; int l = 0, r = NT; // links und rechts stören sich nicht
+      for (int t = 0; t <= NT; t++) { float a = FILL * sum[k][t] + EDGE * back[k][t], b = EDGE * (side[t][k + 1] + corner[k][t]); if (t < NT / 2 - 10 && b - a > vl) { vl = b - a; l = t; } if (t > NT / 2 + 10 && a + b > vr) { vr = a + b; r = t; } }
+      if (vl + vr > top) { top = vl + vr; bk = k; bl = l; br = r; } }
+    bool same = bk == K && bl == Lt && br == Rt; K = bk; Lt = bl; Rt = br; if (same) break;
+  }
+  auto part = [&](float e, float l) { return l > 1 ? e / l + E0 : 0; };
+  // Sockelleiste: ihre Oberkante ist oft deutlicher als ihr Fuß. Liegt knapp darunter eine zweite Kante, zählt diese.
+  auto nk = [&](float d) { int k = (int)((Q1 - 1 / d) / (Q1 - Q0) * (ND - 1) + .5f); return k < 1 ? 1 : k > ND - 1 ? ND - 1 : k; }; auto nt = [&](float a) { int t = (int)((atanf_(a) / (85 * RAD) + 1) * .5f * NT + .5f); return t < 0 ? 0 : t > NT ? NT : t; };
+  auto hold = [&](float q) { int k = nk(dep[K] * q), l = Lt ? nt(lat[Lt] * q) : 0, r = Rt < NT ? nt(lat[Rt] * q) : NT; float e = back[k][r] - back[k][l] + side[l][k + 1] + side[r][k + 1], n = seen[k][r] - seen[k][l] + seenSide[l][k + 1] + seenSide[r][k + 1]; return part(e, n); };
+  { float e1 = hold(1), low = e1, q = 1; for (float a = .99f; a > .905f; a -= .004f) { float e = hold(a); if (e < low) low = e; if (e > .5f * e1 && e > low + .12f && e >= hold(a - .004f) && e >= hold(a - .008f)) { q = a; break; } } if (q < 1) { K = nk(dep[K] * q); if (Lt) Lt = nt(lat[Lt] * q); if (Rt < NT) Rt = nt(lat[Rt] * q); } }
+  float lb = seen[K][Rt] - seen[K][Lt], ll = seenSide[Lt][K + 1], lr = seenSide[Rt][K + 1]; plan[0] = dep[K]; plan[1] = lat[Lt]; plan[2] = lat[Rt];
+  plan[3] = part(back[K][Rt] - back[K][Lt], lb); plan[4] = part(side[Lt][K + 1], ll); plan[5] = part(side[Rt][K + 1], lr);
+  // Seitenwand oder nur eine Fuge? Hinter einer Wand sieht es anders aus als auf dem Boden davor.
+  auto beside = [&](int t) { if (!t || t == NT) return 0.f; float c = lat[t], in = 0, out = 0, ni = 1, no = 1; int a = nt(c * .72f), b = nt(c * 1.45f), lo = a < b ? a : b, hi = a < b ? b : a, from = nk(dep[K] * .35f); for (int i = 0; i < n; i++) if (row[i] > from && row[i] <= K && col[i] >= lo && col[i] < hi) { bool inner = c < 0 ? col[i] >= t : col[i] < t; (inner ? in : out) += ev[hue[i]]; (inner ? ni : no)++; } return ni < 9 || no < 9 ? 0.f : in / ni - out / no; };
+  const bool sure = plan[3] > .3f && top > 8 * w && lb > .2f * w; plan[6] = sure; plan[7] = sure && plan[4] > .2f && ll > .12f * w && beside(Lt) > .45f; plan[8] = sure && plan[5] > .2f && lr > .12f * w && beside(Rt) > .45f; return plan;
+}
