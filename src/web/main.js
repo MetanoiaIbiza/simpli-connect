@@ -330,6 +330,7 @@ function setPitch(deg) { S.slip = [0, 0]; S.dock = {}; S.swing = S.glide = goal 
 
 // ---------- Oberfläche ----------
 function build() {
+  if (!GAMES || !/^http/.test(location.protocol) || /claude/.test(location.hostname)) $$('a[href="spiele/"]').forEach(e => e.remove()); // Die Spiele liegen nur auf dem Server neben der Seite
   icons(); $('#mats').insertAdjacentHTML('beforeend', D.MATERIALS.map((m, i) => `<button class="tb" data-m="${i}"><i class="chipm m${i}"></i>${m.name}</button>`).join(''));
   $('#colors').insertAdjacentHTML('beforeend', D.COLORS.map((c, i) => swatch(c, i)).join(''));
   { const views = { nordic, bauhaus, soft, mid, mono, noir }; $('#rooms .row').innerHTML = Object.keys(views).map(k => `<button data-room="${k}" style="background-image:url(${views[k]})"><b>${STYLES[k].name}</b></button>`).join(''); }

@@ -5,7 +5,8 @@ import { build } from 'esbuild'; import { cpSync, existsSync, mkdirSync, readFil
 // node tools/build.mjs datei.html schreibt stattdessen eine einzelne Datei ohne Film, mit den Fotoscans darin, zum Weitergeben und für unterwegs.
 const single = process.argv[2] && resolve(process.argv[2]); process.chdir(new URL('..', import.meta.url).pathname);
 mkdirSync('site', { recursive: true }); cpSync('intro/player/intro', 'site/intro', { recursive: true, filter: f => !/\.gitignore$/.test(f) }); const FILMS = JSON.stringify(Object.fromEntries(['quer', 'hoch'].map(n => [n, !single && existsSync(`site/intro/intro-${n}.mp4`)])));
-const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
+const GAMES = String(!single && existsSync('site/spiele/index.html')); // Die Spiele (site/spiele) sind eine eigene Seite ohne Bauschritt, eine einzelne Datei hat keinen Link dorthin
+const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS, GAMES }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
 const [js, css] = await Promise.all([build({ ...o, entryPoints: ['src/web/main.js'], format: 'iife', banner: { js: '"use strict";' }, legalComments: 'none' }), build({ ...o, entryPoints: ['src/web/styles.css'] })]);
 const ROOMS = 'src/assets/zimmer/', names = readdirSync(ROOMS); if (!single) { rmSync('site/zimmer', { recursive: true, force: true }); cpSync(ROOMS, 'site/zimmer', { recursive: true }); }
 const packed = single ? '<script>window.ZIMMER={' + names.map(n => JSON.stringify(n) + ':' + (n.endsWith('.json') ? readFileSync(ROOMS + n, 'utf8') : `"data:image/webp;base64,${readFileSync(ROOMS + n).toString('base64')}"`)).join() + '}</script>\n' : '';
