@@ -47,11 +47,11 @@ export async function createStage(canvas, engine, assets, tier) {
  wq=instanceMatrix*wq;
  #endif
  wq=modelMatrix*wq; vDg=dot(wq.xyz,vec3(1.,.42,.55)); }`);
-    s.fragmentShader = 'uniform sampler2D aoT; uniform vec3 sheen; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.fragmentShader
+    s.fragmentShader = 'float sq(float x){ return x*x; } uniform sampler2D aoT; uniform vec3 sheen; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.fragmentShader
       .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA);
         vec3 aoc=pow(vec3(max(aoV,.02)),1.15-.55*diffuseColor.rgb); { float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 hue=diffuseColor.rgb/max(mx,.05); aoc*=mix(vec3(1.),hue*hue*.55+.62,clamp((1.-aoV)*1.3,0.,1.)*.7); } reflectedLight.indirectDiffuse*=aoc; reflectedLight.indirectSpecular*=aoV*aoV; reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6)*smoothstep(0.,.04,aoV); reflectedLight.directSpecular*=aoV;`)
-      .replace('#include <opaque_fragment>', `float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
-        { float sd=(vDg-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-pow((sd-2.6)/.5,2.)); outgoingLight+=sb*sheen.z*(.35+.65*fr)*(diffuseColor.rgb*.75+.25)*aoV; }
+      .replace('#include <opaque_fragment>', `float fr=sq(1.-saturate(dot(normal,normalize(vViewPosition)))); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
+        { float sd=(vDg-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-sq((sd-2.6)/.5)); outgoingLight+=sb*sheen.z*(.35+.65*fr)*(diffuseColor.rgb*.75+.25)*aoV; }
         ${glass ? 'diffuseColor.a=clamp(vExt.w+fr*.25+dot(reflectedLight.directSpecular+reflectedLight.indirectSpecular,vec3(.3)),0.,1.);' : ''}\n#include <opaque_fragment>`);
     rooms.sunny(s); }; m.customProgramCacheKey = () => glass ? 'g' : 'p'; return m; };
   let rooms = null;
@@ -136,7 +136,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: floorU, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
     fragmentShader: WD + `uniform sampler2D tM; uniform vec4 box,box2,box3; uniform float mode,room,lift,shot,solid,foot; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      float sq(float x){ return x*x; } float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       float bx(vec4 b){ vec2 q=abs(w.xz-b.xy)-b.zw; return length(max(q,0.))+min(max(q.x,q.y),0.); }
       void main(){ vec2 uv=gl_FragCoord.xy/res; float d=min(bx(box),min(bx(box2),bx(box3)));
         float near=smoothstep(1.5,0.,d), rough=mix(.0022,.011,smoothstep(0.,.9,d))*(1.+shot*1.6); vec3 c=vec3(0.); float a0=hash(gl_FragCoord.xy)*6.28;
@@ -145,7 +145,7 @@ export async function createStage(canvas, engine, assets, tier) {
         float sh=exp(-max(d,0.)*mix(9.,5.5,mode))*mix(.75,.42,mode)*(1.-lift*.8)+smoothstep(.55,0.,d)*.12*(1.-lift*.5); sh*=mix(1.,.62,room);
         if(shot>.5){ // auf dem Foto: Kontaktschatten, ein Hauch Spiegelung, beim Schieben Raster und Ring
           vec2 p=w.xz-mid; float r=length(p); sh=mix(exp(-max(d,0.)*9.)*.36+smoothstep(.5,0.,d)*.12,.9,smoothstep(.02,-.09,d))*(1.-lift*.8)*solid; vec3 o=c*mix(.05,.34,V*V*V*V)*near*smoothstep(-.10,.0,d); vec2 g=p/.25, fg=fwidth(g), a=abs(fract(g-.5)-.5)/fg; float lines=(1.-min(min(a.x,a.y),1.))*(1.-smoothstep(.18,.6,max(fg.x,fg.y)));
-          float fade=exp(-r*r*.42)*smoothstep(-.02,.05,d), wave=exp(-pow((r-guide.w)/.16,2.))*smoothstep(3.6,1.2,r); float ga=lines*(guide.x*fade*.55+wave*.9), ring=(1.-min(abs(r-guide.z)/fwidth(r)/1.4,1.))*guide.y; ga=max(ga,ring*.95);
+          float fade=exp(-r*r*.42)*smoothstep(-.02,.05,d), wave=exp(-sq((r-guide.w)/.16))*smoothstep(3.6,1.2,r); float ga=lines*(guide.x*fade*.55+wave*.9), ring=(1.-min(abs(r-guide.z)/fwidth(r)/1.4,1.))*guide.y; ga=max(ga,ring*.95);
           float wd=wallD(w.xz), fw=fwidth(wd)+1e-5, in1=smoothstep(0.,fw*1.5,wd), line=(1.-smoothstep(.8,2.2,wd/fw))*foot*exp(-r*r*.10); // an der Wand ist der Boden zu Ende
           ga=max(ga,line)*smoothstep(edge.x,edge.y,gl_FragCoord.y); vec3 k=mix(vec3(1.),vec3(1.,.72,.12),max(max(ring,wave),line)); gl_FragColor=vec4(o*(1.-ga)+k*ga,clamp(sh+(1.-sh)*ga,0.,1.))*in1; return; }
         sh*=solid; vec3 pool=glowC*exp(-dot(w.xz-box.xy,w.xz-box.xy)*.34)*(1.-room);
@@ -206,8 +206,8 @@ export async function createStage(canvas, engine, assets, tier) {
   const sparks = new THREE.Points(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: { value: 1 } }, vertexShader: 'attribute float life; varying float l; uniform float px; void main(){ l=life; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=px*(.5+life)*16./-p.z; }',
     fragmentShader: 'varying float l; void main(){ if(l<=0.) discard; float d=length(gl_PointCoord-.5)*2.; float a=pow(max(0.,1.-d),3.)*l; gl_FragColor=vec4(vec3(1.,.78,.32)*a*3.5,a); }' })); sparks.frustumCulled = false; sparks.renderOrder = 8; scene.add(sparks);
   const DN = 110, dp = new Float32Array(DN * 3), dg = new THREE.BufferGeometry(); for (let i = 0; i < DN; i++) dp.set([(Math.random() - .5) * 4.6, Math.random() * 2.4, (Math.random() - .5) * 3.4], i * 3); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-  const dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: sparks.material.uniforms.px, time: { value: 0 }, col: bgT }, vertexShader: `uniform float px,time; varying float f; void main(){ float s=fract(position.x*7.3+position.z*3.1)*6.28; vec3 q=position; q.y=mod(q.y+time*(.010+.014*fract(s)),2.4); q.x+=sin(time*.13+s)*.16; q.z+=cos(time*.11+s*2.)*.16;
-      vec4 p=modelViewMatrix*vec4(q,1.); float dz=-p.z; f=(.35+.65*fract(s*1.7))*(.6+.4*sin(time*.7+s*3.))*smoothstep(.0,.25,q.y)*smoothstep(2.4,1.9,q.y)*smoothstep(.4,1.4,dz)*exp(-pow(q.x*.42+(q.y-1.)*.35,2.)); gl_Position=projectionMatrix*p; gl_PointSize=min(px*(5.+7.*fract(s*3.1))/max(dz,.3),px*9.); }`,
+  const dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: sparks.material.uniforms.px, time: { value: 0 }, col: bgT }, vertexShader: `float sq(float x){ return x*x; } uniform float px,time; varying float f; void main(){ float s=fract(position.x*7.3+position.z*3.1)*6.28; vec3 q=position; q.y=mod(q.y+time*(.010+.014*fract(s)),2.4); q.x+=sin(time*.13+s)*.16; q.z+=cos(time*.11+s*2.)*.16;
+      vec4 p=modelViewMatrix*vec4(q,1.); float dz=-p.z; f=(.35+.65*fract(s*1.7))*(.6+.4*sin(time*.7+s*3.))*smoothstep(.0,.25,q.y)*smoothstep(2.4,1.9,q.y)*smoothstep(.4,1.4,dz)*exp(-sq(q.x*.42+(q.y-1.)*.35)); gl_Position=projectionMatrix*p; gl_PointSize=min(px*(5.+7.*fract(s*3.1))/max(dz,.3),px*9.); }`,
     fragmentShader: 'uniform vec3 col; varying float f; void main(){ float a=smoothstep(1.,.1,length(gl_PointCoord-.5)*2.); gl_FragColor=vec4((vec3(.5,.46,.38)+col*4.)*a*f*.42,0.); }' })); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust);
   function spark(x, y, z, n, f) { for (let i = 0; i < n; i++) { const j = si++ % SN, a = Math.random() * 6.28, u = Math.random() * 2 - 1, s = f * (.25 + Math.random()); sp.set([x, y, z], j * 3); sv.set([Math.cos(a) * s * (1 - u * u), u * s + .25, Math.sin(a) * s * .6 + .15], j * 3); sl[j] = .7 + Math.random() * .4; } }
   function stepSparks(dt) { let any = false; for (let j = 0; j < SN; j++) if (sl[j] > 0) { any = true; sl[j] -= dt * 1.9; for (let k = 0; k < 3; k++) { sp[j * 3 + k] += sv[j * 3 + k] * dt; sv[j * 3 + k] *= 1 - 2.2 * dt; } sv[j * 3 + 1] -= 1.4 * dt; } sparks.visible = any; if (any) { sg.attributes.position.needsUpdate = sg.attributes.life.needsUpdate = true; } }
