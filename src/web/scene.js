@@ -1,7 +1,7 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { readParts, mirrored } from './parts.js'; import { planes } from './place.js';
+import { readParts, mirrored } from './parts.js'; import { planes } from './place.js'; import { createRooms } from './rooms.js';
 
 const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
 const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
@@ -30,7 +30,7 @@ export async function createStage(canvas, engine, assets, tier) {
   };
   const env = { night: studio(false), day: studio(true) };
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(false); env.day = studio(true); lightPhoto(); });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(false); env.day = studio(true); lightPhoto(); rooms.reset(); });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -53,7 +53,8 @@ export async function createStage(canvas, engine, assets, tier) {
       .replace('#include <opaque_fragment>', `float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
         { float sd=(vDg-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-pow((sd-2.6)/.5,2.)); outgoingLight+=sb*sheen.z*(.35+.65*fr)*(diffuseColor.rgb*.75+.25)*aoV; }
         ${glass ? 'diffuseColor.a=clamp(vExt.w+fr*.25+dot(reflectedLight.directSpecular+reflectedLight.indirectSpecular,vec3(.3)),0.,1.);' : ''}\n#include <opaque_fragment>`);
-  }; m.customProgramCacheKey = () => glass ? 'g' : 'p'; return m; };
+    rooms.sunny(s); }; m.customProgramCacheKey = () => glass ? 'g' : 'p'; return m; };
+  let rooms = null;
   const M = {
     paint: patch(new THREE.MeshStandardMaterial({ roughness: .40, metalness: 0, envMapIntensity: .92 })),
     chrome: patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1, envMapIntensity: 1.15 })),
@@ -79,7 +80,10 @@ export async function createStage(canvas, engine, assets, tier) {
     const v = new THREE.InstancedBufferAttribute(vel, 3); v.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aVel', v);
     const s2 = new THREE.InstancedMesh(g, velM, 0); s2.instanceMatrix = m.instanceMatrix; s2.frustumCulled = false; s2.count = 0; velScene.add(s2); m.userData.v = s2; return m;
   });
+  /** Einzelmodule fürs Karussell schreiben in dieselben Puffer wie das Möbel. Danach stehen dort fremde Teile, bis das Möbel neu gezeichnet ist. */
+  let stale = false; const thumb = (...a) => { stale = true; return engine.x.thumb(...a); };
   function sync() {
+    if (stale) { stale = false; engine.x.update(0, 0); }
     for (let k = 0; k < inst.length; k++) {
       const m = inst[k], n = engine.count[k]; m.count = m.userData.v.count = n; m.visible = m.userData.v.visible = n > 0; if (!n) continue;
       for (const a of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.aExt, m.geometry.attributes.aVel]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
@@ -89,7 +93,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const cache = new Map();
   function moduleGeometry(type, wide, m) {
     const id = [type, wide, m].join(); if (cache.has(id)) return cache.get(id); // wide: 1 = 80er, dazu 2 = Eckstück
-    const X = new THREE.Matrix4(), grab = which => { const n = engine.x.thumb(type, wide, 0, m, which, 0), by = {};
+    const X = new THREE.Matrix4(), grab = which => { const n = thumb(type, wide, 0, m, which, 0), by = {};
     engine.meshes.forEach(({ name, k, matrix, color, ext }) => { for (let i = 0; i < engine.count[k]; i++) {
       const g = new THREE.BufferGeometry(), s = geo[name], n = s.attributes.position.count; for (const a of ['position','normal','uv']) g.setAttribute(a, s.attributes[a].clone()); g.setIndex(s.index.clone());
       g.applyMatrix4(X.fromArray(matrix, i * 16)); const e = new Float32Array(n * 4); for (let j = 0; j < n; j++) e.set(ext.subarray(i * 4, i * 4 + 4), j * 4); g.setAttribute('aExt', new THREE.BufferAttribute(e, 4));
@@ -102,7 +106,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Dasselbe Modul für das Hologramm: alle Flächen in einem Stück, Drahtkanten der großen Teile, n Punkte auf der Oberfläche */
   const WIRE = { tube80: 1, tube40: 1, seg40: .55, shelf80: .30, shelf40: .30, back80: .12, back40: .12, side: .30, front: .85, fhalf: .85, door: .85, gshelf80: .30, gshelf40: .30, gback80: .12, gback40: .12, gside: .30, hfront: 1, hhalf: 1, hdoor: 1 }, BOX = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   function holoGeometry(type, wide, m, n) {
-    const id = 'h' + [type, wide, m].join(); if (cache.has(id)) return cache.get(id); engine.x.thumb(type, wide, 0, m, 0, 0);
+    const id = 'h' + [type, wide, m].join(); if (cache.has(id)) return cache.get(id); thumb(type, wide, 0, m, 0, 0);
     const X = new THREE.Matrix4(), list = [], big = [], A = [], B = [], s = [], q = Array.from({ length: 8 }, () => new THREE.Vector3());
     engine.meshes.forEach(({ name, k, matrix }) => { const t = geo[name]; for (let i = 0; i < engine.count[k]; i++) { X.fromArray(matrix, i * 16); const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal']) g.setAttribute(a, t.attributes[a].clone()); g.setIndex(t.index.clone()); g.applyMatrix4(X); list.push(g); big.push(mat(name) === 'chrome' ? 3 : 1);
       const w = WIRE[name]; if (!w) continue; if (!t.boundingBox) t.computeBoundingBox(); const { min, max } = t.boundingBox; q.forEach((v, j) => v.set(j & 1 ? max.x : min.x, j & 2 ? max.y : min.y, j & 4 ? max.z : min.z).applyMatrix4(X)); for (const [a, b] of BOX) if (q[a].distanceTo(q[b]) > .02) { const [u, v] = q[a].y > q[b].y + .01 ? [b, a] : [a, b]; A.push(...q[u].toArray()); B.push(...q[v].toArray()); s.push(Math.random(), w); } } });
@@ -114,7 +118,7 @@ export async function createStage(canvas, engine, assets, tier) {
 
   /** Lage einer Front im Karussellmodul, v weit geöffnet */
   const FM = new THREE.Matrix4();
-  function frontMatrix(type, wide, m, i, v) { engine.x.thumb(type, wide, 0, m, 2 + i, v); const q = engine.meshes.find(e => engine.count[e.k]); return FM.fromArray(q.matrix, 0); }
+  function frontMatrix(type, wide, m, i, v) { thumb(type, wide, 0, m, 2 + i, v); const q = engine.meshes.find(e => engine.count[e.k]); return FM.fromArray(q.matrix, 0); }
 
   // ---------- Licht ----------
   const key = new THREE.SpotLight('#fffaf2', 60, 0, .62, .8, 1.6); key.castShadow = true; key.shadow.mapSize.setScalar(tier ? 2048 : 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 5;
@@ -137,8 +141,8 @@ export async function createStage(canvas, engine, assets, tier) {
       void main(){ vec2 uv=gl_FragCoord.xy/res; float d=min(bx(box),min(bx(box2),bx(box3)));
         float near=smoothstep(1.5,0.,d), rough=mix(.0022,.011,smoothstep(0.,.9,d))*(1.+shot*1.6); vec3 c=vec3(0.); float a0=hash(gl_FragCoord.xy)*6.28;
         for(int i=0;i<10;i++){ float f=float(i)+.5, r=sqrt(f/10.), a=f*2.4+a0; c+=textureLod(tM,uv+vec2(cos(a),sin(a)*1.6)*r*rough,1.6+r+shot).rgb; } c/=10.;
-        float V=1.-saturate(normalize(cameraPosition-w).y); float refl=mix(.34,.12,mode)*mix(.55,1.6,V*V)*near*(1.-room*.72);
-        float sh=exp(-max(d,0.)*mix(9.,5.5,mode))*mix(.75,.42,mode)*(1.-lift*.8)+smoothstep(.55,0.,d)*.12*(1.-lift*.5);
+        float V=1.-saturate(normalize(cameraPosition-w).y); float refl=mix(.34,.12,mode)*mix(.55,1.6,V*V)*near*(1.-room);
+        float sh=exp(-max(d,0.)*mix(9.,5.5,mode))*mix(.75,.42,mode)*(1.-lift*.8)+smoothstep(.55,0.,d)*.12*(1.-lift*.5); sh*=mix(1.,.62,room);
         if(shot>.5){ // auf dem Foto: Kontaktschatten, ein Hauch Spiegelung, beim Schieben Raster und Ring
           vec2 p=w.xz-mid; float r=length(p); sh=mix(exp(-max(d,0.)*9.)*.36+smoothstep(.5,0.,d)*.12,.9,smoothstep(.02,-.09,d))*(1.-lift*.8)*solid; vec3 o=c*mix(.05,.34,V*V*V*V)*near*smoothstep(-.10,.0,d); vec2 g=p/.25, fg=fwidth(g), a=abs(fract(g-.5)-.5)/fg; float lines=(1.-min(min(a.x,a.y),1.))*(1.-smoothstep(.18,.6,max(fg.x,fg.y)));
           float fade=exp(-r*r*.42)*smoothstep(-.02,.05,d), wave=exp(-pow((r-guide.w)/.16,2.))*smoothstep(3.6,1.2,r); float ga=lines*(guide.x*fade*.55+wave*.9), ring=(1.-min(abs(r-guide.z)/fwidth(r)/1.4,1.))*guide.y; ga=max(ga,ring*.95);
@@ -170,6 +174,7 @@ export async function createStage(canvas, engine, assets, tier) {
     solids = list; const out = [], near = (a, b) => Math.abs(a - b) < .02;
     for (const y of [...new Set(list.map(q => q[4]))]) { let r = null, last = null; for (const q of list) { if (q[4] < y - .001) { r = last = null; continue; } if (r && near(q[2], r[2]) && near(q[3], r[3]) && near(q[0], r[1])) r[1] = q[1]; else if (r && near(q[0], last[0]) && near(q[1], last[1]) && near(q[2], last[3])) { if (near(r[0], q[0])) r[3] = q[3]; else out.push(r = [q[0], q[1], last[2], q[3], y]); } else out.push(r = [...q.slice(0, 4), y]); last = q; } }
     cast.bx.value.forEach((v, i) => { const b = out[i]; if (b) v.set(b[0], b[1], b[2], b[3]); cast.by.value[i] = b ? b[4] : 0; });
+    const tone = b => { const c = [0, 0, 0]; let n = 0; for (const q of list) if (q[5] && q[0] > b[0] - .02 && q[1] < b[1] + .02 && q[2] > b[2] - .02 && q[3] < b[3] + .02) { q[5].forEach((v, i) => { c[i] += v; }); n++; } return c.map(v => v / Math.max(1, n)); }; rooms.solids(out.slice(0, CASTS).map(b => [...b, tone(b)]));
   }
   let solids = []; // Umrisse der Spalten: [x0, x1, z0, z1, Höhe]
   /** Wände des Fotos im Maß des Möbels: Boden dort enden lassen, Schatten auf die Wand legen */
@@ -185,37 +190,6 @@ export async function createStage(canvas, engine, assets, tier) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: bgA, b: bgB, c: { value: new THREE.Vector2(.5, .6) }, hz: { value: .4 }, day: mode, asp: { value: 1 }, tint: bgT }, vertexShader: FSQ,
     fragmentShader: 'uniform vec3 a,b,tint; uniform vec2 c; uniform float asp,hz,day; varying vec2 vUv; void main(){ vec2 S=vec2(max(asp,.62),1.), d=(vUv-c)*S*vec2(1.,1.25); vec3 k=mix(b,a,smoothstep(.80,.0,length(d)));\n      vec2 o=vec2(.02,1.12), r=normalize((c-o)*S), q=(vUv-o)*S; float al=dot(q,r), sd=length(q-r*al)/(.03+al*.30); k+=tint*exp(-sd*sd*1.7)*smoothstep(1.25,.15,al)*(1.-day); k*=mix(mix(.34,1.,smoothstep(-.05,.10,vUv.y-hz)),1.,day); gl_FragColor=vec4(k,1.); }' }));
   sky.frustumCulled = false; const skyScene = new THREE.Scene(); skyScene.add(sky);
-
-  // ---------- Raum ----------
-  const roomG = new THREE.Group(); roomG.visible = false; scene.add(roomG);
-  const oak = (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < 8; i++) { let y = -r() * 500; while (y < 1024) { const h = 420 + r() * 300, l = 50 + r() * 9; x.fillStyle = `hsl(${32 + r() * 5} ${20 + r() * 7}% ${l + 9 - r() * 3}%)`; x.fillRect(i * 128, y, 128, h);
-      for (let k = 0; k < 26; k++) { x.fillStyle = `rgba(80,55,30,${r() * .09})`; const gx = i * 128 + r() * 126; x.fillRect(gx, y, .6 + r() * 1.8, h); } x.fillStyle = 'rgba(30,16,6,.55)'; x.fillRect(i * 128, y, 128, 1.6); x.fillRect(i * 128, y, 1.4, h); y += h; } }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
-  const wallM = new THREE.MeshStandardMaterial({ color: '#cfc9be', roughness: .95, envMapIntensity: .55 }), floorM = new THREE.MeshStandardMaterial({ map: oak, roughness: .55, envMapIntensity: .5 });
-  const add = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; roomG.add(o); return o; };
-  const fl = add(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), floorM, false); fl.position.y = -.002; const wl = add(new THREE.PlaneGeometry(24, 7), wallM, false); wl.position.set(0, 3.5, -.30);
-  const skirtM = new THREE.MeshStandardMaterial({ color: '#e9e5dd', roughness: .6 }), skirt = add(new THREE.BoxGeometry(24, .09, .018), skirtM, false); skirt.position.set(0, .045, -.29);
-  // Zweite Wand nur bei Eckmöbeln; von hinten ist sie unsichtbar
-  const side = new THREE.Group(); { const w = new THREE.Mesh(new THREE.PlaneGeometry(24, 7).rotateY(-Math.PI / 2), wallM), k = new THREE.Mesh(new THREE.PlaneGeometry(24, .09).rotateY(-Math.PI / 2), skirtM); w.position.set(0, 3.5, 11.7); k.position.set(-.018, .045, 11.7); w.receiveShadow = k.receiveShadow = true; side.add(w, k); roomG.add(side); }
-  const sideL = side.clone(); sideL.scale.x = -1; roomG.add(sideL);
-  const plant = new THREE.Group(); plant.add(new THREE.Mesh(geo.plant, new THREE.MeshStandardMaterial({ color: '#2f5a35', roughness: .5, side: THREE.DoubleSide })), new THREE.Mesh(geo.pot, new THREE.MeshStandardMaterial({ color: '#efece6', roughness: .7, side: THREE.DoubleSide })));
-  // Leuchten: Bogenlampe neben dem Möbel, auf dem hochkant gehaltenen Handy eine Pendelleuchte darüber
-  const darkM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .42, metalness: .4 }), shadeM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .38, metalness: .25, transparent: true });
-  const innerM = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, depthWrite: false }), bulbM = new THREE.MeshBasicMaterial({ transparent: true });
-  const lathe = p => new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 64), outer = lathe([[.210, 0], [.2085, .012], [.200, .050], [.184, .088], [.160, .124], [.128, .154], [.092, .176], [.056, .190], [.026, .197], [.022, .230], [.0, .232]]), innerG = lathe([[.2075, .001], [.198, .046], [.181, .084], [.157, .119], [.125, .149], [.090, .170], [.0, .184]]);
-  { const p = innerG.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const t = p.getY(i) / .184; c.set([1, .74 + .10 * t, .44 + .20 * t].map(v => v * (.42 + 1.05 * t * t)), i * 3); } innerG.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
-  const head = () => { const g = new THREE.Group(), o = new THREE.Mesh(outer, shadeM), b = new THREE.Mesh(new THREE.SphereGeometry(.052, 32, 20), bulbM), n = new THREE.Mesh(innerG, innerM); b.position.y = .062; n.renderOrder = 1; b.renderOrder = 2; o.renderOrder = 3; g.add(o, n, b); return g; }; // erst innen, dann außen: der Schirm deckt das helle Innere immer zu
-  const lampG = new THREE.Group(), arcHead = head(); arcHead.position.set(.84, 1.12, 0); lampG.scale.setScalar(1.22); lampG.add(new THREE.Mesh(geo.lampstem, darkM), arcHead); lampG.children[0].castShadow = lampG.children[0].receiveShadow = true;
-  const pend = head(), cordU = { top: { value: 1 }, o: { value: 1 }, c: { value: new THREE.Color() } }; // Kabel läuft oben weich aus, statt unter der Kopfzeile abzureißen
-  { const k = new THREE.Mesh(new THREE.CylinderGeometry(.0032, .0032, 6, 8), new THREE.ShaderMaterial({ transparent: true, uniforms: { ...cordU, res }, vertexShader: 'void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec2 res; uniform float top,o; uniform vec3 c; void main(){ gl_FragColor=vec4(c,o*smoothstep(top,top-.07,gl_FragCoord.y/res.y)); }' })); k.position.y = 3.23; k.frustumCulled = false; k.renderOrder = 4; pend.add(k); }
-  plant.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); roomG.add(plant, lampG, pend);
-  const lampAt = { x: 0, y: 1, z: 0, o: 0, port: false };
-  const art = new THREE.Group(); { const fr = new THREE.Mesh(new THREE.BoxGeometry(.72, .92, .025), new THREE.MeshStandardMaterial({ color: '#1a1a1c', roughness: .5 })), c = document.createElement('canvas'); c.width = 360; c.height = 460; const x = c.getContext('2d');
-    x.fillStyle = '#f3efe6'; x.fillRect(0, 0, 360, 460); const P = ['#eac443', '#2b4bd0', '#c93f34', '#2b2c2f']; [[60,70,130,130,0],[190,70,110,60,3],[190,130,110,70,1],[60,200,60,190,2],[120,200,180,95,3],[120,295,90,95,1],[210,295,90,95,0]].forEach(([a,b,w,h,i]) => { x.fillStyle = P[i]; x.fillRect(a + 3, b + 3, w - 6, h - 6); });
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const pic = new THREE.Mesh(new THREE.PlaneGeometry(.68, .88), new THREE.MeshStandardMaterial({ map: t, roughness: .8 })); pic.position.z = .0135; art.add(fr, pic); fr.castShadow = true; roomG.add(art); }
-  // Tageslicht: Fensterkreuz als Lichtmaske vor dem Hauptlicht
-  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), gobo = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#6d6a66'; x.fillRect(0, 0, 512, 512); x.filter = 'blur(5px)'; x.fillStyle = '#fff'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) x.fillRect(70 + i * 128, 60 + j * 136, 112, 122); return new THREE.CanvasTexture(c); })(); white.needsUpdate = true;
 
   // ---------- Hilfslinien: Vorschau und Auswahl ----------
   const accent = new THREE.Color('#ffcf3f');
@@ -242,6 +216,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const main = rt(4, 4, { samples: 4 }), soft = rt(4, 4), bloom = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const velT = rt(4, 4), smear = rt(4, 4);
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), pass = (u, f, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: FSQ, fragmentShader: 'varying vec2 vUv;\n' + f, depthTest: false, depthWrite: false, ...o })); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); s.u = u; return s; };
+  rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier }); flips.push(rooms.g);
   const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=min(texture2D(t,vUv+vec2(cos(a),sin(a))*r*px),1.6); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const smearP = pass({ t: { value: main.texture }, v: { value: velT.texture }, res }, `uniform sampler2D t,v; uniform vec2 res; void main(){ vec2 d=texture2D(v,vUv).xy; vec4 c=texture2D(t,vUv); if(length(d*res)>1.2){
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); c=vec4(0.); for(int i=0;i<14;i++) c+=min(texture2D(t,vUv+d*((float(i)+j)/14.-.5)),vec4(8.)); c/=14.; } gl_FragColor=c; }`);
@@ -289,18 +264,14 @@ export async function createStage(canvas, engine, assets, tier) {
     cam.updateMatrixWorld(); carCam.updateMatrixWorld();
     sky.material.uniforms.c.value.set((view.cx + 1) / 2, (view.cy + 1) / 2 + .05); dust.position.set((hull[0] + hull[3]) / 2, 0, 0);
     // Licht, Schatten und Raum richten sich nach dem ganzen Möbel, nicht nach dem Bildausschnitt
-    b = hull; const hx = (b[0] + b[3]) / 2, wx = (b[3] - b[0]) / 2; stand(b, k, dt);
+    b = hullB = hull; const hx = (b[0] + b[3]) / 2, wx = (b[3] - b[0]) / 2; stand(b, k, dt);
     sky.material.uniforms.hz.value = (1 + view.cy + Math.tan(view.pitch) * P1 * .42) / 2;
+    if (roomV > .5) { rooms.layout(b, H > W * 1.05, dt, k); rooms.lamps(b, dayV > .5, now); rooms.peek(cam); return; }
     const span = Math.max(b[4], wx * 2, (b[6] || 0) * 1.3); key.position.set(hx - 1.6 - span * .5, 3.2 + b[4] * .8, 3.6 + span * .6); key.target.position.set(hx, b[4] * .42, 0); key.target.updateMatrixWorld(); rim.position.set(hx + 4, 3, -3); rim.target.position.set(hx, .4, 0); rim.target.updateMatrixWorld();
-    const kd = key.position.distanceTo(key.target.position); key.angle = Math.min(1.1, Math.atan((span * .75 + .9) / kd)); key.userData.d = kd;
-    // Einrichtung rückt weich mit, wenn das Möbel wächst. Der Schirm hängt nie im Möbel.
-    const port = H > W * 1.05, wd = b[3] - b[0], L = b[6] || 0, glide = (o, x, y, z, q = 5) => o.position.set(damp(o.position.x, x, q * k, dt), damp(o.position.y, y, q * k, dt), damp(o.position.z, z, q * k, dt)), jump = port !== lampAt.port; lampAt.port = port;
-    const l = b[8] || 0, r = b[9] || 0, flipL = l > 0 && !r; side.visible = r > 0; side.position.x = b[3] + .11; sideL.visible = l > 0; sideL.position.x = b[0] - .11; if (r) port && !l ? glide(plant, b[0] - .40, 0, .02) : glide(plant, b[3] - .20, 0, r + .65); else glide(plant, b[3] + (port ? .40 : .52), 0, .02); plant.scale.setScalar(port ? .82 : 1);
-    lampG.visible = !port && !(l && r); const high = b[4] > 1.02, off = high ? 1.46 : 1.26; if (lampG.scale.x < 0 !== flipL) { lampG.scale.x *= -1; lampG.position.x = flipL ? b[3] + off : b[0] - off; } glide(lampG, flipL ? b[3] + off : b[0] - off, 0, .04); // Schirm leuchtet neben dem Möbel, nicht darauf
-    const hang = port && b[4] < 1.70 ? 1 : 0; glide(pend, hx + wd * .24, Math.max(1.5, b[4] + .72), .06, jump ? 1e3 : 4); lampAt.o = damp(lampAt.o, hang, 7 * k, dt); pend.visible = port && lampAt.o > .02; cordU.top.value = 1 - Math.max(0, rect.y - 6) / H;
-    glide(art, hx + (port ? -wd * .23 : wd * .16), Math.max(port ? 1.46 : 1.62, b[4] + (port ? .72 : .62)), -.285); art.visible = b[4] < 1.3 && !(port && wd < 1.1) && !L;
-    if (port) lampL.position.copy(pend.position); else lampL.position.copy(arcHead.position).multiply(lampG.scale).add(lampG.position); lampL.position.y += .03; lampL.target.position.copy(lampL.position).y -= 1; lampL.target.updateMatrixWorld();
+    const kd = key.position.distanceTo(key.target.position); key.angle = Math.min(1.1, Math.atan((span * .75 + .9) / kd)); key.userData.d = kd; studioLight();
   }
+  let now = 0, hullB = null; /** Hauptlicht wieder wie im Studio */
+  function studioLight() { rooms.U.sunOn.value = 0; key.shadow.bias = -.0004; key.penumbra = .8; key.decay = 1.6; key.shadow.radius = 5; lampL.intensity = 0; const e = key.shadow.camera; if (e.near !== 1 || e.far !== 14) { e.near = 1; e.far = 14; e.updateProjectionMatrix(); } }
 
   // ---------- Dein Zimmer: das Foto als Bühne ----------
   let shot = null, leave = false, shotV = 0, shotEnv = null, shotTex = null;
@@ -322,33 +293,38 @@ export async function createStage(canvas, engine, assets, tier) {
     outP.u.soft.value = r.soft || 1; { const y = (H - r.y - r.h) * dpr; floorU.edge.value.set(y, y + (r.soft || 1) * dpr); } outP.u.px.value = dpr; outP.u.pr.value.set(r.x / W, 1 - (r.y + r.h) / H, r.w / W, r.h / H); stand(hull, 1, dt); const hx = (hull[0] + hull[3]) / 2, hz = (hull[6] || 0) / 2; floorU.mid.value.set(hx, hz); setWalls(planes(q, shot.room), hx, hz, dt > .5 ? 1e3 : 1, dt);
     // Hauptlicht kommt von der hellen Seite des Zimmers, schräg von vorn oben
     const l = shot.light, span = Math.max(hull[4], (hull[3] - hull[0]), (hull[6] || 0) * 1.3), D = 3 + span * .9, sx = l.side || -.35; v.set(sx, 1.25, 1.05).normalize().multiplyScalar(D).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -q.turn); cast.sun.value.copy(v).normalize();
-    key.target.position.set(hx, hull[4] * .35, hz); key.position.copy(key.target.position).add(v); key.target.updateMatrixWorld(); key.angle = Math.min(1.1, Math.atan((span * .75 + .7) / D)); key.userData.d = D; scene.environmentRotation.y = -q.turn;
+    studioLight(); key.target.position.set(hx, hull[4] * .35, hz); key.position.copy(key.target.position).add(v); key.target.updateMatrixWorld(); key.angle = Math.min(1.1, Math.atan((span * .75 + .7) / D)); key.userData.d = D; scene.environmentRotation.y = -q.turn;
   }
   const NIGHT = { a: new THREE.Color('#25303f'), b: new THREE.Color('#080a10'), g: new THREE.Color('#0a0c10') }, DAY = { a: new THREE.Color('#f6f5f1'), b: new THREE.Color('#d3d2cc'), g: new THREE.Color('#000') };
   const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
   const mirrorCam = new THREE.PerspectiveCamera();
   const tintN = new THREE.Color();
+  let want = 'nordic', swapT = 1, prep = 0;
+  /** Raumstil wechseln: kurz abblenden, im Dunkeln umziehen, wieder aufblenden */
+  function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible) swapT = swapT < .5 ? swapT : 1 - swapT; else if (prep === 2) prep = 0; }
+  /** Im Leerlauf Stück für Stück vorbereiten */
+  function warm() { if (!prep && rooms.style !== want) { prep = 1; rooms.wear(want); } }
   /** @param s {day, room, lift, dt, time, zoom, car, shutter, tint} */
   function render(s) {
     if (R.getContext().isContextLost()) return; shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
-    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); roomV = damp(roomV, s.room ? 1 : 0, 6, s.dt); mode.value = dayV; room.value = roomV; roomG.visible = roomV > .5 && !ph; floorU.lift.value = s.lift;
+    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); roomV = damp(roomV, s.room ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = roomV > .5 && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm; swapT = Math.min(1, swapT + s.dt / .66); if (rm && swapT >= .5 && rooms.style !== want) { prep = 2; rooms.dress(want); } else if (prep === 1 && !rooms.work()) { prep = 2; rooms.compile(cam, main); } floorU.lift.value = s.lift;
     bgA.value.lerpColors(NIGHT.a, DAY.a, dayV); bgB.value.lerpColors(NIGHT.b, DAY.b, dayV); tintN.setRGB(...s.tint); { const l = Math.max(tintN.r, tintN.g, tintN.b, .02); tintN.multiplyScalar(1 / l).lerp(WHITE, .52); }
-    bgA.value.lerp(tintA.copy(tintN).multiplyScalar(.035), .30 * (1 - dayV)); bgT.value.copy(tintN).multiplyScalar(.020); floorU.glowC.value.copy(tintN).multiplyScalar(.0125 * (1 - dayV)); dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
-    carScene.environment = dayV > .5 ? env.day : env.night; scene.environment = ph ? shotEnv : carScene.environment; if (!ph) scene.environmentRotation.y = 0; const rm = roomG.visible;
-    key.intensity = (dayV > .5 ? 19 : rm ? 13 : 24) * Math.pow(key.userData.d / 3.5, 1.6); scene.environmentIntensity = rm ? (dayV > .5 ? .72 : .34) : 1; rim.intensity = rm ? .15 : 1.1; key.color.set('#fffaf2');
+    bgA.value.lerp(tintA.copy(tintN).multiplyScalar(.035), .30 * (1 - dayV)); bgT.value.copy(tintN).multiplyScalar(.020); floorU.glowC.value.copy(tintN).multiplyScalar(.0125 * (1 - dayV)); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
+    carScene.environment = dayV > .5 ? env.day : env.night; scene.environment = ph ? shotEnv : carScene.environment; if (!ph) scene.environmentRotation.y = 0;
+    if (rm) { if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(rooms.count ? rooms.count < 40 ? tier ? 4 : 3 : 2 : 14); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; } scene.environmentIntensity = 1; }
+    else { key.intensity = (dayV > .5 ? 19 : 24) * Math.pow(key.userData.d / 3.5, 1.6); scene.environmentIntensity = 1; rim.intensity = 1.1; key.color.set('#fffaf2'); }
     if (ph) { const l = shot.light; scene.environmentIntensity = .95 * l.wall / l.fill; key.intensity = .65 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = (s.solid ?? 1) * (1 - (s.hollow || 0)); cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else { furniture.visible = true; floorU.solid.value = 1 - (s.hollow || 0); }
-    { const o = lampAt.port ? lampAt.o : +lampG.visible, on = dayV > .5 ? .55 : 1; lampL.intensity = rm ? 5.5 * on * on * o : 0; bulbM.color.set('#ffdfb4').multiplyScalar(.6 + 1.5 * on); innerM.color.setScalar(.35 + .75 * on); shadeM.opacity = innerM.opacity = bulbM.opacity = cordU.o.value = o; cordU.c.value.setScalar(dayV > .5 ? .012 : .004); }
-    key.map = rm && dayV > .5 ? gobo : white; if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
+    if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
     carScene.environmentIntensity = 1; R.info.reset();
     if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } // Schatten einmal vorab
     // Spiegelung: Kamera unter den Boden klappen
-    floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); const rv = roomG.visible; roomG.visible = shade.visible = wallG.visible = false; const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
+    floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); shade.visible = wallG.visible = false; const under = on => { if (!rm) return; const q = on ? -1 : 1; rooms.U.flip.value = q; rooms.face[0].visible = !on; for (const l of [key, lampL]) { l.position.y = Math.abs(l.position.y) * q; l.target.position.y *= -1; l.updateMatrixWorld(); l.target.updateMatrixWorld(); } }; under(true); const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
     mirrorCam.projectionMatrix.copy(cam.projectionMatrix); mirrorCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); mirrorCam.matrixAutoUpdate = false;
     inst.forEach(m => { if (m.userData.small) m.visible = false; }); for (const g of flips) { g.scale.y = -1; g.updateMatrixWorld(true); } mirrorCam.matrixWorld.copy(cam.matrixWorld); mirrorCam.matrixWorldInverse.copy(cam.matrixWorldInverse); mirrorCam.matrixWorldAutoUpdate = false;
-    R.shadowMap.autoUpdate = false; R.setRenderTarget(mirror); R.setClearColor(0, 1); R.clear(); R.render(scene, mirrorCam);
-    inst.forEach(m => { m.visible = m.count > 0; }); for (const g of flips) { g.scale.y = 1; g.updateMatrixWorld(true); } floor.visible = true; roomG.visible = rv; shade.visible = wallG.visible = ph; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
+    R.shadowMap.autoUpdate = false; R.setRenderTarget(mirror); R.setClearColor(0, 1); R.clear(); R.render(scene, mirrorCam); under(false);
+    inst.forEach(m => { m.visible = m.count > 0; }); for (const g of flips) { g.scale.y = 1; g.updateMatrixWorld(true); } floor.visible = true; shade.visible = wallG.visible = ph; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
     R.shadowMap.autoUpdate = true;
-    R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!rm && !ph) R.render(skyScene, quadCam); R.render(scene, cam);
+    R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!ph) R.render(skyScene, quadCam); R.render(scene, cam);
     if (ph && s.scrim) { scrimP.u.y.value.set(s.scrim[0], s.scrim[1], s.scrim[2]); scrimP.u.c.value.copy(dayV > .5 ? DAY.b : NIGHT.b); R.render(scrimP, quadCam); }
     if (s.car) { // Karussell: hinten weich, vorne scharf
       s.car.show('soft', dayV < .5 && !rm && !ph); R.setRenderTarget(soft); R.setClearColor(0, 0); R.clear(); R.render(carScene, carCam); R.setClearColor(0, 1);
@@ -356,9 +332,9 @@ export async function createStage(canvas, engine, assets, tier) {
     }
     let src = main; if (s.shutter > 0) { // schnelle Teile verwischen entlang ihrer Bewegung
       velM.uniforms.shut.value = s.shutter; R.setClearColor(0, 0); R.setRenderTarget(velT); R.clear(); R.render(velScene, cam); R.setClearColor(0, 1); R.setRenderTarget(smear); R.render(smearP, quadCam); src = smear; }
-    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96); outP.u.amt.value = ph ? .16 : dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
+    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
+  return { rooms, setStyle, warm, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
 }

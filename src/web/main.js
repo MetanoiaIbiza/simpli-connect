@@ -1,12 +1,13 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
+import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
 import { createEngine, W80, W40, H, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import * as audio from './audio.js'; import { $, $$, euro, esc, icon, icons, toast, dialog, closeDialog, copy, store } from './ui.js'; import '../../intro/player/intro.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import * as audio from './audio.js'; import { STYLES } from './styles.js'; import { $, $$, euro, esc, icon, icons, toast, dialog, closeDialog, copy, store } from './ui.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
 const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, wings: [0, 0], open: new Set(), past: [], next: [], parked: [], picked: false, bought: false,
   photo: null, place: { u: 0, d: 2, turn: 0, px: 0, pz: 0, h: 1.45 }, scan: null, hide: false, tune: false, clean: false, grip: 0, guide: { grid: 0, ring: 0, r: 1, wave: -9, foot: 0, hit: 0 }, dock: {}, slip: [0, 0], swing: null, glide: null };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
-let engine, stage, car, holo, L, rect, wide, high, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
+let engine, stage, car, holo, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
 
 // ---------- Start ----------
 async function boot() {
@@ -14,8 +15,8 @@ async function boot() {
   engine = await createEngine(wasm); const c = document.createElement('canvas'), small = !desk.matches;
   D.COLORS.forEach((q, i) => { const n = parseInt(q.hex.slice(1), 16), l = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); engine.x.set_palette(i, ...l); });
   stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage); holo = createHolo(stage, small);
-  S.day = !!store.get('day'); S.parked = (store.get('cart') || []).filter(D.decode); const from = D.decode(location.hash); // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
-  if (from) { S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } }
+  S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); const from = D.decode(location.hash); // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
+  if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } }
   build(); fillCar(5); // Klappe, wie im Entwurf
   addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
   apply(1); if (!calm && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
@@ -62,13 +63,13 @@ function measure() {
   const w = innerWidth, h = innerHeight, ph = !desk.matches, side = getComputedStyle($('#safe')), top = parseFloat(side.paddingTop) || 0, free = h - top - (parseFloat(side.paddingBottom) || 0), land = ph && w > h && h < 620;
   // Handy hoch: so hoch wie im Entwurf, mit Browserleisten, sehr niedrig
   const tier = !ph || land ? 0 : free >= 780 ? 1 : free >= 600 ? 2 : 3, inPhoto = S.room && !!S.photo; [1, 2, 3].forEach(k => document.body.classList.toggle('p' + k, k === tier)); document.body.classList.toggle('photo', inPhoto); document.body.classList.toggle('one', tier === 3 || tier > 0 && inPhoto);
-  const r = $('#stage').getBoundingClientRect(), q = $('#car').getBoundingClientRect(), short = q.height < 130;
+  const inn = S.room && !inPhoto, bar = $(inn ? '#rooms' : '#chip'); const r = $('#stage').getBoundingClientRect(), q = $('#car').getBoundingClientRect(), short = q.height < 130;
   wide = ph && !land ? { x: 6, y: top + free * .10, w: w - 12, h: free * .70 } : ph ? { x: 24, y: 24, w: w - 48, h: h - 52 } : { x: w * .17, y: h * .16, w: w * .66, h: h * .60 };
   high = ph && !land ? { x: 16, y: top + free * .07, w: w - 32, h: free * .52 } : null;
   if (!ratio) ratio = Math.min(devicePixelRatio || 1, ph ? 2 : 1.75); if (w * h * ratio * ratio > 4.2e6) ratio = Math.sqrt(4.2e6 / (w * h));
   stage.resize(w, h, ratio); rect = { x: r.x, y: r.y, w: Math.max(40, r.width), h: Math.max(40, r.height) };
   const unit = ph ? Math.min(short ? 96 : 126, q.height * (short ? .94 : .73)) : Math.min(180, q.width / 4.3);
-  L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .48 : unit * .43) : q.y + q.height * .52, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, two: ph && !short, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right, roof: ph && !land ? $('#chip').offsetTop + $('#chip').offsetHeight + 20 : 24 };
+  L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .48 : unit * .43) : q.y + q.height * .52, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, two: ph && !short, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right, inn, roof: ph && (inn || !land) ? bar.offsetTop + bar.offsetHeight + 20 : 24 };
   // Foto: am Handy von der Kopfzeile bis zur Modulzeile, am PC über das ganze Fenster. Decke wird eher beschnitten als Boden.
   if (S.photo) { const full = !ph || land || S.clean, b = full ? h : $('#nav').offsetTop + 30, aw = land && !S.clean ? q.right : w, { w: pw, h: phh } = S.photo, k = Math.min(Math.max(aw / pw, b / phh), Math.min(aw / pw, b / phh) * 1.4), over = phh * k - b, r = S.prectT = { x: (aw - pw * k) / 2, y: 0, w: pw * k, h: phh * k, soft: full ? 1 : 64 }, foot = S.photo.foot && PL.toScreen(S.photo, r, ...S.photo.foot).y;
     r.y = over > 0 ? Math.max(-over, Math.min(-over * .62, foot ? L.top - 18 - foot : 0)) : -over / 2; S.prect ||= { ...r }; } // steht das Möbel an der Wand, bleibt es über den Modulen
@@ -97,7 +98,9 @@ const cellBox = ({ r, c }, pad) => { const a = at(c, colX(c), levelY(r), -Z), b 
 /** Wer hinter dem Möbel steht, wird zum Verbinden nach vorn geholt */
 const front = () => { const v = stage.view; if (Math.abs(v.tyaw) > 1.2) v.tyaw = Math.sign(v.tyaw) * .47; vyaw = 0; };
 function remember() { S.past.push({ c: D.encode(S.d), x0: S.x0 }); if (S.past.length > 80) S.past.shift(); S.next = []; }
-function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.wings = [engine.io[6], engine.io[7]]; S.L = Math.max(...S.wings); settled = false; const l = Math.max(0, D.corners(S.d)[0]), seq = S.d.cols.map((_, c) => c); stage.solids = [...(l ? seq.slice(0, l + 1).reverse() : []), ...seq.slice(l)].map(c => { const q = S.d.cols[c], a = at(c, colX(c), 0, -Z), b = at(c, colX(c) + wOf(c), 0, Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2]), levelY(q.cells.length)]; }); if (hollow()) vacant(); else store.set('last', D.encode(S.d)); store.set('cart', S.parked); }
+/** Mittlere Farbe einer Spalte, damit sie im Zimmer auf Wand und Boden abfärbt */
+const toneOf = q => { const o = [0, 0, 0]; q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16); [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { o[i] += (v / 255) ** 2.2 / q.cells.length * .62; }); }); return o; };
+function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.wings = [engine.io[6], engine.io[7]]; S.L = Math.max(...S.wings); settled = false; const l = Math.max(0, D.corners(S.d)[0]), seq = S.d.cols.map((_, c) => c); stage.solids = [...(l ? seq.slice(0, l + 1).reverse() : []), ...seq.slice(l)].map(c => { const q = S.d.cols[c], a = at(c, colX(c), 0, -Z), b = at(c, colX(c) + wOf(c), 0, Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2]), levelY(q.cells.length), toneOf(q)]; }); const code = D.encode(S.d); if (!code) vacant(); else store.set('last', code); if (linked && ready) try { window.history.replaceState(null, '', location.pathname + location.search + (code && '#m-' + code)); } catch { linked = false; } store.set('cart', S.parked); } // wer über einen Link kam, findet nach dem Neuladen seinen Umbau wieder
 /** Hülle des Möbels samt Flügeln für Kamera, Licht und Schatten */
 const hullNow = () => [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0, ...S.wings];
 function release() { if (S.hold) { S.hold = false; holdUntil = 0; } }
@@ -188,10 +191,14 @@ function setFormat(row) {
   if (row === 2) { if (i && !sockets().some(p => !nook(p).open)) car.go(0); if (S.d.ext) toast('Eine Ecke geht nur ohne Aufsatz'); } refresh(); // passt die Front an keiner Ecke, zuerst die offene zeigen
 }
 function go(n) { audio.unlock(); audio.tick(); car.target = Math.round(car.target) + n; S.picked = true; refresh(); }
-function toggleView(k) { if (blocked()) return; release(); audio.unlock(); S[k] = !S[k]; if (k === 'room') { S.clean = S.tune = false; } if (k === 'explode') { audio.whoosh(S.explode, .16); select(null); } refresh(); }
+function toggleView(k) { if (blocked()) return; release(); audio.unlock(); S[k] = !S[k]; if (k === 'room') { S.clean = S.tune = false; const v = stage.view; if (S.room) { S.out = [v.tyaw, v.tpitch]; v.tyaw = S.wings[0] ? S.wings[1] ? -.10 : .34 : -.34; v.tpitch = S.L ? .24 : .10; } else if (S.out) [v.tyaw, v.tpitch] = S.out; vyaw = 0; } if (k === 'explode') { audio.whoosh(S.explode, .16); select(null); } refresh(); if (k === 'room' && S.room) inView(true); }
 function select(s) { S.sel = s; popover(); }
 
 // ---------- Dein Zimmer: Möbel im eigenen Foto ----------
+/** Raumstil wechseln. Die Wahl bleibt gemerkt. */
+function setRoom(k) { if (S.style === k) return; S.style = k; store.set('style', k); audio.unlock(); audio.whoosh(true, .10); stage.setStyle(k); refresh(); inView(); }
+/** Der gewählte Raum rutscht in der Leiste in die Mitte */
+function inView(quick) { const r = $('#rooms .row'), e = $(`[data-room=${S.style}]`); r.scrollTo({ left: e.offsetLeft - r.offsetLeft - (r.clientWidth - e.offsetWidth) / 2, behavior: quick || calm ? 'auto' : 'smooth' }); }
 let reader = null, G = null, snapped = false, swiped = false; const inPhoto = () => stage.photoOn && S.room && !!S.photo;
 const middle = () => [(S.b[0] + S.b[3]) / 2, (S.b[2] + S.b[5]) / 2];
 /** Freier Ausschnitt des Fotos zwischen Kopfzeile und Karussell */
@@ -255,10 +262,11 @@ function setPitch(deg) { S.slip = [0, 0]; S.dock = {}; S.swing = S.glide = goal 
 function build() {
   icons(); $('#mats').insertAdjacentHTML('beforeend', D.MATERIALS.map((m, i) => `<button class="tb" data-m="${i}"><i class="chipm m${i}"></i>${m.name}</button>`).join(''));
   $('#colors').insertAdjacentHTML('beforeend', D.COLORS.map((c, i) => swatch(c, i)).join(''));
+  { const views = { nordic, bauhaus, soft, mid, mono, noir }; $('#rooms .row').innerHTML = Object.keys(views).map(k => `<button data-room="${k}" style="background-image:url(${views[k]})"><b>${STYLES[k].name}</b></button>`).join(''); }
   for (const id of ['#rail', '#mats', '#acts']) $$(id + ' .tb').forEach((e, i) => e.style.setProperty('--n', i)); // Reihenfolge beim Einfliegen
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.closest('dialog')) return; const q = b.dataset;
-    if (b.id !== 'tilt') wake(); if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.do === 'save') saveDialog();
+    if (b.id !== 'tilt') wake(); if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
     else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
     else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), del: () => remove(r, c) })[q.p](); }
     else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
@@ -297,7 +305,7 @@ function refresh() {
   const none = hollow(); if (none) vacant(); document.body.classList.toggle('none', none);
   const { w, h, side } = D.size(S.d), n = D.count(S.d), t = nameOf(mod()), i = car.index(), len = car.list().length; price = D.bom(S.d).totalPrice;
   const all = n + S.parked.reduce((q, c) => q + D.count(D.decode(c)), 0), add = Math.min(S.adding, n);
-  document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); { const on = S.room && !!S.photo; if (on !== document.body.classList.contains('photo')) measure(); $('#photo').hidden = !S.room || on; $('#ptools').hidden = !on; $('#tuneBox').hidden = !on || !S.tune; press([$('#tune')], () => S.tune); if (on) tuneText(); } $('#day').lastChild.textContent = S.day ? 'Night' : 'Day'; press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
+  document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); { const on = S.room && !!S.photo, inn = S.room && !on; $('#rooms').hidden = !inn; if (on !== document.body.classList.contains('photo') || inn !== L?.inn) measure(); press($$('[data-room]'), e => e.dataset.room === S.style); $('#ptools').hidden = !on; $('#tuneBox').hidden = !on || !S.tune; press([$('#tune')], () => S.tune); if (on) tuneText(); } $('#day').lastChild.textContent = S.day ? 'Night' : 'Day'; press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
   document.body.classList.toggle('bent', !!side); headline(none ? ['Noch leer'] : [D.kind(S.d) + ' · ', side ? D.corners(S.d).every(i => i >= 0) ? 'U · ' : 'Ecke · ' : '', ''], none ? '' : `${w} × ${side ? side + ' × ' : ''}${h}`); $('#colName').textContent = D.COLORS[S.color].name === 'Schwarzgrau' ? 'Grau' : D.COLORS[S.color].name;
   press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === S.color); press($$('#size [data-w]'), e => +e.dataset.w === S.row); $('#size').style.setProperty('--at', S.row); press($$('[data-view]'), e => S[e.dataset.view]); press([$('#ext')], () => S.d.ext); press([$('#bullet')], () => S.bullet);
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', desk.matches ? e.dataset.mode === S.mode : !anyView));
@@ -367,7 +375,7 @@ async function saver() {
 // ---------- Zeigen, ziehen, wischen ----------
 /** Handy: Die Bedienung gleitet weg, solange gedreht, gezogen oder verbunden wird */
 const kinoNow = () => intro || !!dolly && dolly.p < (dolly.film ? .18 : .44) || !!S.scan || S.room && S.clean && !!S.photo || !desk.matches && (S.turning || S.lift || S.bullet && S.adding > 0 || clock < kinoUntil) && !$('#dlg').open;
-function kinoClass() { const on = kinoNow(); if (on === S.kinoIs) return; S.kinoIs = on; document.body.classList.toggle('kino', on); if (!on && !landed) { landed = true; document.body.classList.replace('fly', 'land'); setTimeout(() => document.body.classList.remove('land', 'film'), 3200); } }
+function kinoClass() { const on = kinoNow(); if (on === S.kinoIs) return; S.kinoIs = on; document.body.classList.toggle('kino', on); if (!on && !landed) { landed = true; document.body.classList.replace('fly', 'land'); setTimeout(() => document.body.classList.remove('land', 'film'), 3200); setTimeout(() => stage.warm(), 2600); } }
 /** Berührung beendet den Vorspann, sonst wartet niemand */
 function wake() { if (intro) { intro = false; skip = true; } if (dolly) dolly.rate = 5; $('#tip').getAnimations().forEach(a => a.cancel()); }
 /** Beim ersten Besuch am Handy zeigt ein Fingerabdruck einmal, wie ein Modul ans Möbel kommt */
@@ -377,7 +385,7 @@ function hint() {
   const f = (x, y, s, opacity, offset, easing = 'ease') => ({ transform: `translate(${x}px,${y}px) scale(${s})`, opacity, offset, easing }), a = [L.cx, L.y], b = [p.x, p.y];
   $('#tip').animate([f(...a, 1.6, 0, 0), f(...a, 1, 1, .16), f(...a, .86, 1, .26, 'cubic-bezier(.55,0,.2,1)'), f(...b, .86, 1, .72), f(...b, 1, 1, .82), f(...b, 1.9, 0, 1)], { duration: 2000, iterations: 2 });
 }
-const clampPitch = v => Math.max(.02, Math.min(1.15, v));
+const clampPitch = v => Math.max(.02, Math.min(S.room && !S.photo ? .36 : 1.15, v));
 function wrap() { const v = stage.view; if (S.room) { v.tyaw = Math.max(-1.2, Math.min(1.2, v.tyaw)); return; } if (Math.abs(v.tyaw) > Math.PI) { const d = Math.sign(v.tyaw) * 2 * Math.PI; v.tyaw -= d; v.yaw -= d; } }
 /** Nächster Landeplatz für das Modul am Finger. Der aktuelle hält etwas fester. */
 function magnet(x, y) {
@@ -441,7 +449,7 @@ function moveIn(real) {
   const k = 1 - Math.exp(-15 * real); S.place.u -= S.slip[0] * k; S.place.d -= S.slip[1] * k; S.slip[0] *= 1 - k; S.slip[1] *= 1 - k;
   if (S.swing !== null) { const t = damp(S.place.turn, S.swing, 11, real), done = Math.abs(t - S.swing) < .003; S.place.turn = done ? S.swing : t; if (done) S.swing = null; } hug();
 }
-let prev = 0, avg = 16, frames = 0;
+let prev = 0, avg = 16, frames = 0, roomK = 0;
 function step(real) {
   clock += real; if (S.hold && clock > holdUntil) release();
   // Tempo beim Verbinden: schnell heran, in der Luft fast stehen, dann zügig einrasten
@@ -465,7 +473,9 @@ function shine(k) { sheenT = 0; sheenK = k; }
 function cam(real) {
   const b = hullNow(), e = lift, [wl, wr] = S.wings, w = b[3] - b[0], h = b[4], ph = !desk.matches, out = (w * .19 + .10) * e; b[0] -= out; b[3] += out; b[4] += (h * .30 + .22) * e; b[5] += (.30 + S.L * .2) * e;
   hov = damp(hov, S.hold ? 1 : 0, 2, real); b[1] -= .10 * hov; b[5] += .30 * hov; b[3] += .06 * hov; const hull = [...b];
-  if (S.room) { if (innerHeight > innerWidth * 1.05) { const t = S.b[4]; b[0] -= wr && !wl ? .58 : .10; b[3] += wr ? .10 : .60; b[4] = t < 1.7 ? Math.max(1.5, t + .72) + .08 : t + .12; } else { b[0] -= .35; b[3] += .35; b[4] += .35; } } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
+  // Im Zimmer: weiteres Objektiv, die Kamera fährt dabei hinein (Dolly-Zoom)
+  const inside = S.room && !S.photo, port = innerHeight > innerWidth * 1.05; roomK = damp(roomK, inside ? 1 : 0, calm ? 1e3 : 3.4, real); if (!dolly) { const v = stage.view, f = 30 + (port ? 30 : 16) * roomK; v.hold = Math.abs(v.fov - f) > 1e-4; v.fov = f; }
+  if (roomK > .001) { const k = roomK, l = wl && !wr; if (port) { b[0] -= (l ? .42 : .26) * k; b[3] += (l ? .26 : .42) * k; b[4] += .34 * k; } else { b[0] -= .55 * k; b[3] += .55 * k; b[4] += .55 * k; } } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
   if (S.gone > .002) { const g = S.gone; b[0] -= .13 * g; b[3] += .13 * g; b[2] -= .10 * g; b[5] += .10 * g; b[4] += .20 * g; } // Platz für Projektor und Zeichenvorhang
   if (S.lift) { const n = mod().nook, x = n ? .46 : .30; b[0] -= x; b[3] += x; b[4] += .26; if (n) { b[5] += wNow() * .8; b[7] = (b[2] + b[5]) / 2; } }
   // näher an das Modul, das gerade andockt oder doppelt angetippt wurde
@@ -475,8 +485,8 @@ function cam(real) {
   if (stage.photoOn && S.prect) stage.framePhoto(S.place, S.prect, hull, rect, real); else stage.frame(b, S.lift && high || (kino && !dolly ? wide : rect), real, hull);
 }
 function draw(real, still) {
-  const q = S.scan && Math.max(0, S.scan.t) / 1.15, ease = q === null ? 2 : q < 1 ? -.06 + 1.12 * (q * q * (3 - 2 * q)) : 1.2, y = k => 1 - k / innerHeight; stage.sync(); if (!still) car.update(real, L, clock); const moving = !calm && engine.x.max_speed() > .12;
-  stage.render({ day: S.day, room: S.room, hollow: S.gone, lift, dt: real, time: clock, zoom: punch, car: still ? null : car, shutter: moving ? Math.max(.25, slow) / 34 : 0, tint,
+  const q = S.scan && Math.max(0, S.scan.t) / 1.15, ease = q === null ? 2 : q < 1 ? -.06 + 1.12 * (q * q * (3 - 2 * q)) : 1.2, y = k => 1 - k / innerHeight; const moving = !calm && engine.x.max_speed() > .12; if (!still) car.update(real, L, clock); stage.sync(); // erst das Karussell, dann das Möbel: Beide teilen sich die Puffer des Kerns
+  stage.render({ day: S.day, room: S.room, hollow: S.gone, lift, dt: real, time: clock, rest: settled, zoom: punch, car: still ? null : car, shutter: moving ? Math.max(.25, slow) / 34 : 0, tint,
     photo: S.room && !!S.photo, hide: S.hide, solid: S.solid, guide: still ? { grid: 0, ring: 0, r: 1, wave: -9 } : S.guide, scan: ease, scrim: still ? null : [y(L.bottom), y(L.top - (L.phone ? 34 : 70)), .80 * (1 - car.fade) * Math.min(1, car.enter * 2)] });
 }
 function overlay() {
