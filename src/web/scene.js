@@ -87,20 +87,20 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Karussell-Modul: alle Teile zu wenigen Meshes verschmolzen */
   const cache = new Map();
   function moduleGeometry(type, wide, m) {
-    const id = [type, wide, m].join(); if (cache.has(id)) return cache.get(id);
-    const X = new THREE.Matrix4(), grab = which => { const n = engine.x.thumb(type, wide ? 1 : 0, 0, m, which, 0), by = {};
+    const id = [type, wide, m].join(); if (cache.has(id)) return cache.get(id); // wide: 1 = 80er, dazu 2 = Eckstück
+    const X = new THREE.Matrix4(), grab = which => { const n = engine.x.thumb(type, wide, 0, m, which, 0), by = {};
     engine.meshes.forEach(({ name, k, matrix, color, ext }) => { for (let i = 0; i < engine.count[k]; i++) {
       const g = new THREE.BufferGeometry(), s = geo[name], n = s.attributes.position.count; for (const a of ['position','normal','uv']) g.setAttribute(a, s.attributes[a].clone()); g.setIndex(s.index.clone());
       g.applyMatrix4(X.fromArray(matrix, i * 16)); const e = new Float32Array(n * 4); for (let j = 0; j < n; j++) e.set(ext.subarray(i * 4, i * 4 + 4), j * 4); g.setAttribute('aExt', new THREE.BufferAttribute(e, 4));
       const key = mat(name); (by[key] ??= []).push(g); if (key === 'glass') by.tint = [...color.subarray(i * 3, i * 3 + 3)];
     } });
     const out = { n, tint: by.tint }; for (const k of Object.keys(M)) if (by[k]) out[k] = mergeGeometries(by[k]); return out; };
-    const body = grab(1); body.fronts = Array.from({ length: body.n }, (_, i) => { const f = grab(2 + i), at = frontMatrix(type, wide, m, i, 0).clone().invert(); f.poses = Array.from({ length: 10 }, (_, k) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); frontMatrix(type, wide, m, i, k / 9).clone().multiply(at).decompose(p, q, new THREE.Vector3()); return { p, q }; }); return f; }); cache.set(id, body); return body;
+    const body = grab(1); body.fronts = Array.from({ length: body.n }, (_, i) => { const f = grab(2 + i), at = frontMatrix(type, wide, m, i, 0).clone().invert(); f.poses = Array.from({ length: 10 }, (_, k) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); frontMatrix(type, wide, m, i, k / 9).clone().multiply(at).decompose(p, q, new THREE.Vector3()); return { p, q }; }); return f; }); if (wide & 2) { const k = 'arm' + (wide & 1); if (!cache.has(k)) cache.set(k, grab(9)); body.arm = cache.get(k); } cache.set(id, body); return body;
   }
 
   /** Lage einer Front im Karussellmodul, v weit geöffnet */
   const FM = new THREE.Matrix4();
-  function frontMatrix(type, wide, m, i, v) { engine.x.thumb(type, wide ? 1 : 0, 0, m, 2 + i, v); const q = engine.meshes.find(e => engine.count[e.k]); return FM.fromArray(q.matrix, 0); }
+  function frontMatrix(type, wide, m, i, v) { engine.x.thumb(type, wide, 0, m, 2 + i, v); const q = engine.meshes.find(e => engine.count[e.k]); return FM.fromArray(q.matrix, 0); }
 
   // ---------- Licht ----------
   const key = new THREE.SpotLight('#fffaf2', 60, 0, .62, .8, 1.6); key.castShadow = true; key.shadow.mapSize.setScalar(tier ? 2048 : 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 5;
@@ -112,15 +112,15 @@ export async function createStage(canvas, engine, assets, tier) {
   // ---------- Spiegelboden mit weichem Kontaktschatten ----------
   const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, ...o });
   const mirror = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
-  const box = { value: new THREE.Vector4(0, 0, .8, .2) }, box2 = { value: new THREE.Vector4(0, 0, .8, .2) }, mode = { value: 0 }, room = { value: 0 }, bgA = { value: new THREE.Color() }, bgB = { value: new THREE.Color() }, bgT = { value: new THREE.Color() }, res = { value: new THREE.Vector2(1, 1) };
-  const floorU = { tM: { value: mirror.texture }, box, box2, mode, room, res, lift: { value: 0 }, glowC: { value: new THREE.Color() }, shot: { value: 0 }, guide: { value: new THREE.Vector4(0, 0, .6, -1) }, mid: { value: new THREE.Vector2() }, solid: { value: 1 }, edge: { value: new THREE.Vector2(-2, -1) }, wl: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, 1e3)) }, foot: { value: 0 } };
+  const box = { value: new THREE.Vector4(0, 0, .8, .2) }, box2 = { value: new THREE.Vector4(0, 0, .8, .2) }, box3 = { value: new THREE.Vector4(0, 0, .8, .2) }, mode = { value: 0 }, room = { value: 0 }, bgA = { value: new THREE.Color() }, bgB = { value: new THREE.Color() }, bgT = { value: new THREE.Color() }, res = { value: new THREE.Vector2(1, 1) };
+  const floorU = { tM: { value: mirror.texture }, box, box2, box3, mode, room, res, lift: { value: 0 }, glowC: { value: new THREE.Color() }, shot: { value: 0 }, guide: { value: new THREE.Vector4(0, 0, .6, -1) }, mid: { value: new THREE.Vector2() }, solid: { value: 1 }, edge: { value: new THREE.Vector2(-2, -1) }, wl: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, 1e3)) }, foot: { value: 0 } };
   const WD = 'uniform vec3 wl[3]; float wallD(vec2 p){ return min(min(wl[0].z-dot(wl[0].xy,p),wl[1].z-dot(wl[1].xy,p)),wl[2].z-dot(wl[2].xy,p)); }\n';
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: floorU, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
-    fragmentShader: WD + `uniform sampler2D tM; uniform vec4 box,box2; uniform float mode,room,lift,shot,solid,foot; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
+    fragmentShader: WD + `uniform sampler2D tM; uniform vec4 box,box2,box3; uniform float mode,room,lift,shot,solid,foot; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
       float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       float bx(vec4 b){ vec2 q=abs(w.xz-b.xy)-b.zw; return length(max(q,0.))+min(max(q.x,q.y),0.); }
-      void main(){ vec2 uv=gl_FragCoord.xy/res; float d=min(bx(box),bx(box2));
+      void main(){ vec2 uv=gl_FragCoord.xy/res; float d=min(bx(box),min(bx(box2),bx(box3)));
         float near=smoothstep(1.5,0.,d), rough=mix(.0022,.011,smoothstep(0.,.9,d))*(1.+shot*1.6); vec3 c=vec3(0.); float a0=hash(gl_FragCoord.xy)*6.28;
         for(int i=0;i<10;i++){ float f=float(i)+.5, r=sqrt(f/10.), a=f*2.4+a0; c+=textureLod(tM,uv+vec2(cos(a),sin(a)*1.6)*r*rough,1.6+r+shot).rgb; } c/=10.;
         float V=1.-saturate(normalize(cameraPosition-w).y); float refl=mix(.34,.12,mode)*mix(.55,1.6,V*V)*near*(1.-room*.72);
@@ -143,8 +143,8 @@ export async function createStage(canvas, engine, assets, tier) {
     float shadow(vec3 p){ float s=0.; for(int i=0;i<${CASTS};i++){ if(by[i]<=0.) break; vec3 a=vec3(bx[i].x,.03,bx[i].z)-p, b=vec3(bx[i].y,by[i],bx[i].w)-p; s=max(s,pr(a.xy,b.xy,sun.xy)*pr(a.yz,b.yz,sun.yz)*pr(a.zx,b.zx,sun.zx)); } return s; }\n`;
   const castM = (u, frag) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...cast, ...u }, vertexShader: 'varying vec3 wP; void main(){ wP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(wP,1.); }', fragmentShader: CAST + frag });
   // Boden: Ohne erkannte Wand steht hinter dem Möbel meist trotzdem eine, dort läuft der Schatten aus
-  const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), castM({ box, box2, wl: floorU.wl }, WD + `uniform vec4 box,box2; float bd(vec4 b){ vec2 q=abs(wP.xz-b.xy)-b.zw; return length(max(q,0.)); }
-    void main(){ float k=(wl[0].z>900.?smoothstep(-.34,-.18,wP.z):1.)*smoothstep(0.,.01,wallD(wP.xz))*exp(-min(bd(box),bd(box2))*1.5); if(k<.004) discard; gl_FragColor=vec4(0.,0.,0.,dark*k*shadow(wP)); }`)); shade.renderOrder = -6; shade.visible = false; scene.add(shade);
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), castM({ box, box2, box3, wl: floorU.wl }, WD + `uniform vec4 box,box2,box3; float bd(vec4 b){ vec2 q=abs(wP.xz-b.xy)-b.zw; return length(max(q,0.)); }
+    void main(){ float k=(wl[0].z>900.?smoothstep(-.34,-.18,wP.z):1.)*smoothstep(0.,.01,wallD(wP.xz))*exp(-min(bd(box),min(bd(box2),bd(box3)))*1.5); if(k<.004) discard; gl_FragColor=vec4(0.,0.,0.,dark*k*shadow(wP)); }`)); shade.renderOrder = -6; shade.visible = false; scene.add(shade);
   // Wände: dazu nimmt der Korpus der Wand ringsum Licht weg, je näher er steht, desto mehr
   const RECTS = 8, wallG = new THREE.Group(); wallG.visible = false; scene.add(wallG);
   const wallS = [0, 1, 2].map(() => { const u = { rc: { value: Array.from({ length: RECTS }, () => new THREE.Vector4(0, 0, 0, 9)) }, tg: { value: new THREE.Vector2(1, 0) }, ao: { value: 0 }, end: { value: new THREE.Vector3() } };
@@ -184,6 +184,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const skirtM = new THREE.MeshStandardMaterial({ color: '#e9e5dd', roughness: .6 }), skirt = add(new THREE.BoxGeometry(24, .09, .018), skirtM, false); skirt.position.set(0, .045, -.29);
   // Zweite Wand nur bei Eckmöbeln; von hinten ist sie unsichtbar
   const side = new THREE.Group(); { const w = new THREE.Mesh(new THREE.PlaneGeometry(24, 7).rotateY(-Math.PI / 2), wallM), k = new THREE.Mesh(new THREE.PlaneGeometry(24, .09).rotateY(-Math.PI / 2), skirtM); w.position.set(0, 3.5, 11.7); k.position.set(-.018, .045, 11.7); w.receiveShadow = k.receiveShadow = true; side.add(w, k); roomG.add(side); }
+  const sideL = side.clone(); sideL.scale.x = -1; roomG.add(sideL);
   const plant = new THREE.Group(); plant.add(new THREE.Mesh(geo.plant, new THREE.MeshStandardMaterial({ color: '#2f5a35', roughness: .5, side: THREE.DoubleSide })), new THREE.Mesh(geo.pot, new THREE.MeshStandardMaterial({ color: '#efece6', roughness: .7, side: THREE.DoubleSide })));
   // Leuchten: Bogenlampe neben dem Möbel, auf dem hochkant gehaltenen Handy eine Pendelleuchte darüber
   const darkM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .42, metalness: .4 }), shadeM = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .38, metalness: .25, transparent: true });
@@ -227,7 +228,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const main = rt(4, 4, { samples: 4 }), soft = rt(4, 4), bloom = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const velT = rt(4, 4), smear = rt(4, 4);
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), pass = (u, f, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: FSQ, fragmentShader: 'varying vec2 vUv;\n' + f, depthTest: false, depthWrite: false, ...o })); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); s.u = u; return s; };
-  const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=texture2D(t,vUv+vec2(cos(a),sin(a))*r*px); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=min(texture2D(t,vUv+vec2(cos(a),sin(a))*r*px),1.6); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const smearP = pass({ t: { value: main.texture }, v: { value: velT.texture }, res }, `uniform sampler2D t,v; uniform vec2 res; void main(){ vec2 d=texture2D(v,vUv).xy; vec4 c=texture2D(t,vUv); if(length(d*res)>1.2){
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); c=vec4(0.); for(int i=0;i<14;i++) c+=min(texture2D(t,vUv+d*((float(i)+j)/14.-.5)),vec4(8.)); c/=14.; } gl_FragColor=c; }`);
   const brightP = pass({ t: { value: main.texture } }, 'uniform sampler2D t; void main(){ vec3 c=min(texture2D(t,vUv).rgb,vec3(6.)); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.95,2.2,l),1.); }');
@@ -259,7 +260,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const v = new THREE.Vector3(), rgt = new THREE.Vector3(), up = new THREE.Vector3(), fw = new THREE.Vector3();
   /** Standfläche für den Kontaktschatten */
-  function stand(b, k, dt) { const hx = (b[0] + b[3]) / 2, wx = (b[3] - b[0]) / 2; box.value.set(damp(box.value.x, hx, 6 * k, dt), 0, damp(box.value.z, wx, 6 * k, dt), .19); const L = b[6] || 0; box2.value.set(b[3] - .2, L / 2, .2, .19 + L / 2); if (!L) box2.value.copy(box.value); }
+  function stand(b, k, dt) { const hx = (b[0] + b[3]) / 2, wx = (b[3] - b[0]) / 2; box.value.set(damp(box.value.x, hx, 6 * k, dt), 0, damp(box.value.z, wx, 6 * k, dt), .19); const l = b[8] || 0, r = b[9] || 0; box2.value.set(b[3] - .19, r / 2, .19, .19 + r / 2); box3.value.set(b[0] + .19, l / 2, .19, .19 + l / 2); if (!r) box2.value.copy(box.value); if (!l) box3.value.copy(box.value); }
   /** Kamera so weit weg, dass die Hülle b genau in die freie Fläche rect (px) passt */
   function frame(b, rect, dt, hull = b, snap = false) {
     const k = view.first || snap ? 1e3 : 1;
@@ -281,11 +282,11 @@ export async function createStage(canvas, engine, assets, tier) {
     const kd = key.position.distanceTo(key.target.position); key.angle = Math.min(1.1, Math.atan((span * .75 + .9) / kd)); key.userData.d = kd;
     // Einrichtung rückt weich mit, wenn das Möbel wächst. Der Schirm hängt nie im Möbel.
     const port = H > W * 1.05, wd = b[3] - b[0], L = b[6] || 0, glide = (o, x, y, z, q = 5) => o.position.set(damp(o.position.x, x, q * k, dt), damp(o.position.y, y, q * k, dt), damp(o.position.z, z, q * k, dt)), jump = port !== lampAt.port; lampAt.port = port;
-    side.visible = L > 0; side.position.x = b[3] + .11; if (L) port ? glide(plant, b[0] - .40, 0, .02) : glide(plant, b[3] - .20, 0, b[5] + .46); else glide(plant, b[3] + (port ? .40 : .52), 0, .02); plant.scale.setScalar(port ? .82 : 1);
-    lampG.visible = !port; const high = b[4] > 1.02; glide(lampG, b[0] - (high ? 1.46 : 1.26), 0, .04); // Schirm leuchtet neben dem Möbel, nicht darauf
+    const l = b[8] || 0, r = b[9] || 0, flipL = l > 0 && !r; side.visible = r > 0; side.position.x = b[3] + .11; sideL.visible = l > 0; sideL.position.x = b[0] - .11; if (r) port && !l ? glide(plant, b[0] - .40, 0, .02) : glide(plant, b[3] - .20, 0, r + .65); else glide(plant, b[3] + (port ? .40 : .52), 0, .02); plant.scale.setScalar(port ? .82 : 1);
+    lampG.visible = !port && !(l && r); const high = b[4] > 1.02, off = high ? 1.46 : 1.26; if (lampG.scale.x < 0 !== flipL) { lampG.scale.x *= -1; lampG.position.x = flipL ? b[3] + off : b[0] - off; } glide(lampG, flipL ? b[3] + off : b[0] - off, 0, .04); // Schirm leuchtet neben dem Möbel, nicht darauf
     const hang = port && b[4] < 1.70 ? 1 : 0; glide(pend, hx + wd * .24, Math.max(1.5, b[4] + .72), .06, jump ? 1e3 : 4); lampAt.o = damp(lampAt.o, hang, 7 * k, dt); pend.visible = port && lampAt.o > .02; cordU.top.value = 1 - Math.max(0, rect.y - 6) / H;
     glide(art, hx + (port ? -wd * .23 : wd * .16), Math.max(port ? 1.46 : 1.62, b[4] + (port ? .72 : .62)), -.285); art.visible = b[4] < 1.3 && !(port && wd < 1.1) && !L;
-    if (port) lampL.position.copy(pend.position); else lampL.position.copy(arcHead.position).multiplyScalar(lampG.scale.x).add(lampG.position); lampL.position.y += .03; lampL.target.position.copy(lampL.position).y -= 1; lampL.target.updateMatrixWorld();
+    if (port) lampL.position.copy(pend.position); else lampL.position.copy(arcHead.position).multiply(lampG.scale).add(lampG.position); lampL.position.y += .03; lampL.target.position.copy(lampL.position).y -= 1; lampL.target.updateMatrixWorld();
   }
 
   // ---------- Dein Zimmer: das Foto als Bühne ----------
@@ -323,7 +324,7 @@ export async function createStage(canvas, engine, assets, tier) {
     carScene.environment = dayV > .5 ? env.day : env.night; scene.environment = ph ? shotEnv : carScene.environment; if (!ph) scene.environmentRotation.y = 0; const rm = roomG.visible;
     key.intensity = (dayV > .5 ? 19 : rm ? 13 : 24) * Math.pow(key.userData.d / 3.5, 1.6); scene.environmentIntensity = rm ? (dayV > .5 ? .72 : .34) : 1; rim.intensity = rm ? .15 : 1.1; key.color.set('#fffaf2');
     if (ph) { const l = shot.light; scene.environmentIntensity = .95 * l.wall / l.fill; key.intensity = .65 * l.wall * Math.PI * Math.pow(key.userData.d, 1.6); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = s.solid ?? 1; cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else furniture.visible = true;
-    { const o = lampAt.port ? lampAt.o : 1, on = dayV > .5 ? .55 : 1; lampL.intensity = rm ? 5.5 * on * on * o : 0; bulbM.color.set('#ffdfb4').multiplyScalar(.6 + 1.5 * on); innerM.color.setScalar(.35 + .75 * on); shadeM.opacity = innerM.opacity = bulbM.opacity = cordU.o.value = o; cordU.c.value.setScalar(dayV > .5 ? .012 : .004); }
+    { const o = lampAt.port ? lampAt.o : +lampG.visible, on = dayV > .5 ? .55 : 1; lampL.intensity = rm ? 5.5 * on * on * o : 0; bulbM.color.set('#ffdfb4').multiplyScalar(.6 + 1.5 * on); innerM.color.setScalar(.35 + .75 * on); shadeM.opacity = innerM.opacity = bulbM.opacity = cordU.o.value = o; cordU.c.value.setScalar(dayV > .5 ? .012 : .004); }
     key.map = rm && dayV > .5 ? gobo : white; if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
     carScene.environmentIntensity = 1; R.info.reset();
     if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } // Schatten einmal vorab

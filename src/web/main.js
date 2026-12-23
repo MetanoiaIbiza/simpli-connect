@@ -3,7 +3,7 @@ import { createEngine, W80, W40, H, Z, Y0 } from './engine.js'; import { createS
 import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import * as audio from './audio.js'; import { $, $$, euro, esc, icon, icons, toast, dialog, closeDialog, copy, store } from './ui.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
-const S = { d: D.START(), x0: -W80, color: 3, mat: 0, w: 80, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, open: new Set(), past: [], next: [], parked: [], picked: false, bought: false,
+const S = { d: D.START(), x0: -W80, color: 3, mat: 0, row: 0, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !calm, hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, L: 0, wings: [0, 0], open: new Set(), past: [], next: [], parked: [], picked: false, bought: false,
   photo: null, place: { u: 0, d: 2, turn: 0, px: 0, pz: 0, h: 1.45 }, scan: null, hide: false, tune: false, clean: false, grip: 0, guide: { grid: 0, ring: 0, r: 1, wave: -9, foot: 0, hit: 0 }, dock: {}, slip: [0, 0], swing: null, glide: null };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
 let engine, stage, car, L, rect, wide, high, intro = !calm, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
@@ -14,16 +14,17 @@ async function boot() {
   D.COLORS.forEach((q, i) => { const n = parseInt(q.hex.slice(1), 16), l = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); engine.x.set_palette(i, ...l); });
   stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage); if (intro) car.fade = 1;
   S.day = !!store.get('day'); S.parked = (store.get('cart') || []).filter(D.decode); const from = D.decode(location.hash) || D.decode(store.get('last') || '');
-  if (from) { S.d = from; S.x0 = -(D.cornerAt(from) < 0 ? from.cols : from.cols.slice(0, D.cornerAt(from) + 1)).reduce((n, c) => n + wid(c), 0) / 2; if (D.cornerAt(from) >= 0) stage.view.tpitch = .4; }
+  if (from) { S.d = from; S.x0 = centre(from); look(); }
   build(); fillCar(5); // Klappe, wie im Entwurf
   addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
   apply(1); if (!calm && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
-  stage.view.yaw = calm ? -.47 : -1.7; kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01; requestAnimationFrame(loop); requestAnimationFrame(() => document.body.classList.remove('loading'));
+  stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01; requestAnimationFrame(loop); requestAnimationFrame(() => document.body.classList.remove('loading'));
 }
 function fillCar(type) {
-  const lists = [80, 40].map(w => D.carouselTypes(w, S.mat)); car.fill(lists, S.mat); car.row = S.w === 80 ? 0 : 1; const i = Math.max(0, lists[car.row].indexOf(type)); car.pos = car.target = i; car.color(S.color);
+  car.fill([...[80, 40].map(w => D.carouselTypes(w, S.mat).map(t => ({ type: t, w }))), D.nookTypes(S.mat).map(([type, w, name]) => ({ type, w, name, nook: true }))], S.mat); car.row = S.row; const i = Math.max(0, car.list().findIndex(q => q.type === type)); car.pos = car.target = i; car.color(S.color);
 }
-const type = () => car.list()[car.index()].type;
+/** Das Modul in der Mitte des Karussells: { type, w, nook, name } */
+const mod = () => car.list()[car.index()], type = () => mod().type, wNow = () => wid(mod()), nameOf = q => q.name || D.TYPES[q.type].name;
 
 // ---------- Maße der freien Flächen ----------
 let ratio = 0;
@@ -45,70 +46,91 @@ function measure() {
 
 // ---------- Entwurf ändern ----------
 const wid = q => q.w === 80 ? W80 : W40, colX = c => S.d.cols.slice(0, c).reduce((x, q) => x + wid(q), S.x0), wOf = c => wid(S.d.cols[c]);
-const corner = () => D.cornerAt(S.d), wing = c => corner() >= 0 && c > corner();
-/** Punkt aus der geraden Reihe in den Raum: hinter der Ecke laufen die Spalten nach vorn */
-const at = (c, x, y, z = 0) => { if (!wing(c)) return [x, y, z]; const xs = colX(corner() + 1); return [xs - Z - z, y, Z + x - xs]; };
-const end = () => { const n = S.d.cols.length; return wing(n - 1) ? n - 1 : -1; };
-/** Letzte Spalte, die schon als Eckfeld taugt: 40er, nur offene Fächer aus Metall */
-const cornerReady = d => { const q = d.cols.at(-1); return d.cols.length > 1 && q.w === 40 && q.cells.every(m => m.t === 4 && !m.m); };
+/** 0 gerade Reihe, 1 rechter Flügel, 2 linker Flügel */
+const wing = c => { const [l, r] = D.corners(S.d); return r >= 0 && c > r ? 1 : c < l ? 2 : 0; };
+/** Punkt aus der geraden Reihe in den Raum: hinter einer Ecke laufen die Spalten nach vorn */
+const at = (c, x, y, z = 0) => { const w = wing(c); if (!w) return [x, y, z]; const [l, r] = D.corners(S.d), xs = colX(w === 1 ? r + 1 : l); return w === 1 ? [xs - Z - z, y, Z + x - xs] : [xs + Z + z, y, Z + xs - x]; };
+/** Linker Rand der abgewickelten Reihe, so dass das Möbel mittig steht */
+const centre = d => { const [l, r] = D.corners(d), a = Math.max(0, l), s = q => q.reduce((n, c) => n + wid(c), 0); return -s(d.cols.slice(0, a)) - s(d.cols.slice(a, r < 0 ? undefined : r + 1)) / 2; };
+/** Eckmöbel von der offenen Seite und etwas von oben zeigen */
+function look() {
+  const [l, r] = D.corners(S.d), v = stage.view; if (l < 0 && r < 0) return; const u = l >= 0 && r >= 0, s = u ? Math.sign(v.tyaw) || -1 : r >= 0 ? -1 : 1;
+  v.tpitch = Math.max(u ? .56 : .42, v.tpitch); v.tyaw = s * Math.min(u ? .30 : .62, Math.max(u ? .14 : .32, s * v.tyaw)); vyaw = 0; sweepT = s * (u ? .22 : .30);
+}
 const levelY = r => Y0 + r * H;
 /** Hülle eines Moduls im Raum, mit Rand: [min, max] */
 const cellBox = ({ r, c }, pad) => { const a = at(c, colX(c), levelY(r), -Z), b = at(c, colX(c) + wOf(c), levelY(r) + H, Z + .015); return [0, 1, 2].map(i => Math.min(a[i], b[i]) - pad).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + pad)); };
 /** Wer hinter dem Möbel steht, wird zum Verbinden nach vorn geholt */
 const front = () => { const v = stage.view; if (Math.abs(v.tyaw) > 1.2) v.tyaw = Math.sign(v.tyaw) * .47; vyaw = 0; };
 function remember() { S.past.push({ c: D.encode(S.d), x0: S.x0 }); if (S.past.length > 80) S.past.shift(); S.next = []; }
-function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.L = corner() >= 0 ? S.b[5] - Z - .03 : 0; settled = false; stage.solids = S.d.cols.map((q, c) => { const a = at(c, colX(c), 0, -Z), b = at(c, colX(c) + wOf(c), 0, Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2]), levelY(q.cells.length)]; }); const code = D.encode(S.d); store.set('last', code); store.set('cart', S.parked); }
+function apply(mode, r = 0, c = 0) { engine.setGrid(S.d, S.x0); engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.wings = [engine.io[6], engine.io[7]]; S.L = Math.max(...S.wings); settled = false; const l = Math.max(0, D.corners(S.d)[0]), seq = S.d.cols.map((_, c) => c); stage.solids = [...(l ? seq.slice(0, l + 1).reverse() : []), ...seq.slice(l)].map(c => { const q = S.d.cols[c], a = at(c, colX(c), 0, -Z), b = at(c, colX(c) + wOf(c), 0, Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2]), levelY(q.cells.length)]; }); const code = D.encode(S.d); store.set('last', code); store.set('cart', S.parked); }
+/** Hülle des Möbels samt Flügeln für Kamera, Licht und Schatten */
+const hullNow = () => [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0, ...S.wings];
 function release() { if (S.hold) { S.hold = false; holdUntil = 0; } }
 function opens() { engine.x.clear_open(); for (const k of S.open) { const [r, c] = k.split(' '); const m = S.d.cols[c]?.cells[r]; if (m && D.hasFront(m.t)) engine.x.set_open(+r, +c, 1); else S.open.delete(k); } }
 const moveOpen = f => { S.open = new Set([...S.open].map(k => f(...k.split(' ').map(Number))).filter(Boolean)); opens(); };
 
-/** Punkt p = {kind:'left'|'right'|'top', c}. Das Modul landet genau dort. */
+/** Punkt p = {kind:'left'|'right'|'top', c}, bei Eckstücken dazu side: 1 rechts, 2 links. Das Modul landet genau dort. */
 function connect(p) {
-  if (!allowed(p)) return; if (p.kind === 'corner') return connectCorner(); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
+  if (!p) return toast(S.row === 2 ? S.d.ext ? 'Eine Ecke geht nur ohne Aufsatz' : 'Hier passt keine Ecke mehr' : 'Hier passt kein Modul mehr'); if (!allowed(p)) return; if (mod().nook) return connectNook(p); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
   const m = p.kind === 'top' && S.d.cols[p.c].k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }; let r = 0, c;
-  if (p.kind === 'top') { c = p.c; r = S.d.cols[c].cells.push(m) - 1; } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: S.w, cells: [m] }); S.x0 -= S.w === 80 ? W80 : W40; engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: S.w, cells: [m] }) - 1; }
+  if (p.kind === 'top') { c = p.c; r = S.d.cols[c].cells.push(m) - 1; } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: mod().w, cells: [m] }); S.x0 -= wNow(); engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: mod().w, cells: [m] }) - 1; }
   fly(r, c, p.kind === 'left');
 }
-function fly(r, c, left) {
-  car.origin(engine.io); apply(0, r, c); opens(); S.adding++; S.picked = true; S.bought = false; audio.whoosh(true, .18); navigator.vibrate?.(12);
+function fly(r, c, left, nook = 0) {
+  car.origin(engine.io); engine.io[8] = nook; apply(0, r, c); opens(); S.adding++; S.picked = true; S.bought = false; audio.whoosh(true, .18); navigator.vibrate?.(12);
   S.cell = { r, c }; S.focus = null; air = 0; skip = false; front(); if (S.bullet) { sweepT = left ? -.62 : .62; if (Math.abs(stage.view.tyaw + sweepT) > 1.15) sweepT *= -1; punch = 1; }
-  refresh();
+  if (nook) look(); refresh();
 }
-/** Um die Ecke: Eckfeld plus gewähltes Modul. Stoßen dort Griffe zusammen, wird das Modul ein offenes Fach (Originalregel). */
-function connectCorner() {
-  release(); if (S.explode) toggleView('explode'); audio.unlock(); const d = D.clone(S.d), h = d.cols.at(-1).cells.length;
-  if (cornerReady(d)) d.cols.at(-1).k = true; else d.cols.push({ w: 40, k: true, cells: Array.from({ length: h }, () => ({ t: 4, c: S.color, m: 0 })) });
-  const m = { t: type(), c: S.color, m: S.mat }; d.cols.push({ w: S.w, cells: [m] });
-  if (!D.valid(d)) { m.t = 4; if (!D.valid(d)) return toast('Hier passt keine Ecke'); toast('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen'); }
-  remember(); select(null); setHot(null); S.d = d; fly(0, d.cols.length - 1, false); stage.view.tpitch = Math.max(stage.view.tpitch, .40); stage.view.tyaw = Math.min(-.30, Math.max(-.62, stage.view.tyaw)); sweepT = -.30;
+/** Entwurf mit dem gewählten Eckstück an Punkt p: Eckfeld plus Flügel. Stoßen dort Griffe zusammen, bleibt das neue Fach offen (Originalregel). */
+function nook(p) {
+  const q = mod(), left = p.side === 2, field = () => ({ t: 4, c: S.color, m: 0 });
+  for (const t of q.type === 4 ? [4] : [q.type, 4]) {
+    const d = D.clone(S.d), m = { t: left ? D.flip(t) : t, c: S.color, m: S.mat };
+    if (p.kind === 'top') { const k = d.cols[p.c].cells, w = d.cols[p.c + (left ? -1 : 1)].cells; if (k.length === w.length) k.push(field()); w.push(m); } // steht das Eckfeld auf dieser Ebene schon, kommt nur der Flügel dazu
+    else { const f = { w: 40, k: left ? 'l' : true, cells: (left ? d.cols[0] : d.cols.at(-1)).cells.map(field) }, w = { w: q.w, cells: [m] }; left ? d.cols.unshift(w, f) : d.cols.push(f, w); }
+    if (D.valid(d)) return { d, open: t !== q.type };
+  } return null;
+}
+function connectNook(p) {
+  const n = nook(p), left = p.side === 2, top = p.kind === 'top'; if (n.open) toast('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen');
+  release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null); S.d = n.d; if (left && !top) { S.x0 -= W40 + wNow(); engine.x.shift_open(0, 2); moveOpen((a, b) => `${a} ${b + 2}`); }
+  const c = top ? p.c + (left ? -1 : 1) : left ? 0 : S.d.cols.length - 1; fly(S.d.cols[c].cells.length - 1, c, left, p.side);
 }
 /** Darf das Möbel nach der Änderung f so stehen? Prüft gegen die Originalregeln. */
-const could = f => { if (corner() < 0) return true; const d = D.clone(S.d); f(d); return D.valid(d); };
+const could = f => { if (!D.bent(S.d)) return true; const d = D.clone(S.d); f(d); return D.valid(d); };
 function allowed(p) {
-  if (!p) return false; const rows = D.height(S.d) + S.d.ext;
-  if (p.kind === 'corner') return corner() < 0 && !S.d.ext && S.d.cols.length < D.MAX_COLS - 1;
-  if (p.kind === 'top' && corner() >= 0 && !could(d => { const q = d.cols[p.c]; q.cells.push(q.k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }); })) return false;
-  return p.kind === 'top' ? (S.d.cols[p.c].k || S.d.cols[p.c].w === S.w) && S.d.cols[p.c].cells.length < D.MAX_ROWS && (S.d.cols[p.c].cells.length < D.height(S.d) || rows < D.MAX_ROWS) : S.d.cols.length < D.MAX_COLS;
+  if (!p) return false; const rows = D.height(S.d) + S.d.ext, q = mod(), [l, r] = D.corners(S.d);
+  if (q.nook) { // Ecke: an ein freies Ende oder als weitere Ebene auf eine vorhandene Ecke
+    if (S.d.ext || !p.side) return false; if (p.kind === 'top') { const w = S.d.cols[p.c + (p.side === 2 ? -1 : 1)], n = w.cells.length; return w.w === q.w && n <= S.d.cols[p.c].cells.length && n < D.MAX_ROWS && !!nook(p); }
+    if ((p.side === 2 ? l : r) >= 0 || S.d.cols.length > D.MAX_COLS - 2) return false; const free = S.d.cols.slice(l < 0 ? 0 : l + 1, r < 0 ? undefined : r).reduce((n, c) => n + wid(c), 0); return (l < 0 && r < 0 || free >= W80) && !!nook(p); // zwischen zwei Flügeln müssen die Fronten noch aufgehen
+  }
+  if (p.kind === 'top' && D.bent(S.d) && !could(d => { const q = d.cols[p.c]; q.cells.push(q.k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }); })) return false;
+  return p.kind === 'top' ? (S.d.cols[p.c].k || S.d.cols[p.c].w === q.w) && S.d.cols[p.c].cells.length < D.MAX_ROWS && (S.d.cols[p.c].cells.length < D.height(S.d) || rows < D.MAX_ROWS) : S.d.cols.length < D.MAX_COLS;
 }
-function sockets() { return [{ kind: 'left' }, ...S.d.cols.map((_, c) => ({ kind: 'top', c })), { kind: 'right' }, { kind: 'corner' }].filter(allowed); }
+function sockets() {
+  const [l, r] = D.corners(S.d); if (mod().nook) return [{ kind: 'left', side: 2 }, ...(l < 0 ? [] : [{ kind: 'top', c: l, side: 2 }]), ...(r < 0 ? [] : [{ kind: 'top', c: r, side: 1 }]), { kind: 'right', side: 1 }].filter(allowed);
+  return [{ kind: 'left' }, ...S.d.cols.map((_, c) => ({ kind: 'top', c })), { kind: 'right' }].filter(allowed);
+}
 function socketBox(p) {
-  let w = S.w === 80 ? W80 : W40; if (p.kind === 'corner') { const k = cornerReady(S.d), x = colX(S.d.cols.length) + (k ? 0 : W40); return { x: x - Z, y: levelY(0) + H / 2, z: Z + w / 2, e: 0, w, turn: true }; } if (p.kind === 'top') { w = wOf(p.c); const n = S.d.cols[p.c].cells.length, e = S.d.ext && n === D.height(S.d) ? .2 : 0; const [x, y, z] = at(p.c, colX(p.c) + w / 2, levelY(n) + H / 2); return { x, y, z, e, w, turn: wing(p.c) }; }
-  if (p.kind === 'right' && end() >= 0) { const [x, y, z] = at(end(), colX(S.d.cols.length) + w / 2, levelY(0) + H / 2); return { x, y, z, e: 0, w, turn: true }; }
-  return { z: 0, x: p.kind === 'left' ? S.x0 - w / 2 : colX(S.d.cols.length) + w / 2, y: levelY(0) + H / 2, e: 0, w };
+  const n = S.d.cols.length, top = p.kind === 'top', left = p.kind === 'left', r = top ? S.d.cols[p.side ? p.c + (p.side === 2 ? -1 : 1) : p.c].cells.length : 0, y = levelY(r) + H / 2; let w = wNow();
+  if (p.side) { const s = p.side === 2 ? 1 : -1, x = top ? colX(p.c) + W40 / 2 : left ? S.x0 - W40 / 2 : colX(n) + W40 / 2; return { x, y, z: w / 2, e: 0, w: w + W40, turn: p.side, dock: { x: x + s * W80 / 2, y, z: w / 2, turn: 0, mirror: s > 0 } }; } // Eckfeld und Flügel bilden zusammen einen Kasten nach vorn
+  const c = top ? p.c : left ? 0 : n - 1; if (top) w = wOf(c); const [x, , z] = at(c, left ? S.x0 - w / 2 : top ? colX(c) + w / 2 : colX(n) + w / 2, y), turn = wing(c), e = top && S.d.ext && r === D.height(S.d) ? .2 : 0; return { x, y, z, e, w, turn, dock: { x, y: y + e * .5, z, turn } };
 }
 function remove(r, c) {
   const col = S.d.cols[c]; if (D.count(S.d) === 1) return toast('Ein Modul bleibt immer stehen');
   if (r < col.cells.length - 1) return toast('Nimm zuerst das Modul darüber weg');
-  const last = col.cells.length === 1, k = corner();
-  if (last && k >= 0 && (c === k || k === 1 && c === 0)) return toast('Die Ecke braucht auf beiden Seiten ein Modul'); if (!could(d => { d.cols[c].cells.pop(); if (last) { d.cols.splice(c, 1); if (k === d.cols.length - 1) delete d.cols[k].k; } })) return toast('Hier hält das Modul die Ecke');
-  remember(); select(null); const w = wOf(c), xr = colX(c) + w; col.cells.pop(); S.open.delete(`${r} ${c}`); engine.x.set_open(r, c, 0);
-  if (!col.cells.length) { S.d.cols.splice(c, 1); if (k >= 0 && k === S.d.cols.length - 1) delete S.d.cols[k].k; if (c === 0) S.x0 += w; else if (k < 0 || c < k) engine.x.shift_right_of(xr - .002, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
+  const last = col.cells.length === 1, side = wing(c), w = wOf(c), xr = colX(c) + w, row = S.d.cols.filter((q, i) => !q.k && !wing(i)).length;
+  if (last && D.bent(S.d) && (col.k || !side && row === 1)) return toast('Die Ecke braucht auf beiden Seiten ein Modul');
+  const cut = d => { d.cols[c].cells.pop(); if (last) { d.cols.splice(c, 1); delete d.cols[0].k; delete d.cols.at(-1).k; } }; if (!could(cut)) return toast('Hier hält das Modul die Ecke'); // ohne Flügel ist das Eckfeld wieder ein gewöhnliches Fach
+  remember(); select(null); S.open.delete(`${r} ${c}`); engine.x.set_open(r, c, 0); cut(S.d);
+  if (last) { if (side === 2 || c === 0) S.x0 += w; else if (!side) engine.x.shift_right_of(xr - .002, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
   audio.whoosh(false); apply(2); opens(); refresh();
 }
-function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; })) return toast('An der Ecke würden sich die Griffe stoßen'); if (S.d.cols[c].w !== S.w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
+function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; })) return toast('An der Ecke würden sich die Griffe stoßen'); if (S.d.cols[c].w !== mod().w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
 function toggleOpen(r, c) { release(); const k = `${r} ${c}`; S.open.has(k) ? S.open.delete(k) : S.open.add(k); engine.x.set_open(r, c, S.open.has(k) ? 1 : 0); audio.whoosh(S.open.has(k), .07); popover(); }
 function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = D.decode(h.c); S.x0 = h.x0; select(null); S.open.clear(); opens(); audio.whoosh(false); apply(2); refresh(); }
-function load(d) { release(); remember(); S.d = d; S.x0 = -(D.cornerAt(d) < 0 ? d.cols : d.cols.slice(0, D.cornerAt(d) + 1)).reduce((n, c) => n + wid(c), 0) / 2; if (D.cornerAt(d) >= 0) stage.view.tpitch = Math.max(stage.view.tpitch, .40); S.open.clear(); opens(); select(null); apply(1); audio.whoosh(); refresh(); }
+function load(d) { release(); remember(); S.d = d; S.x0 = centre(d); look(); S.open.clear(); opens(); select(null); apply(1); audio.whoosh(); refresh(); }
 /** Neu starten: ein einzelnes Fach in der gewählten Farbe. „Zurück“ holt das Möbel wieder. */
 const single = () => ({ cols: [{ w: 80, cells: [{ t: 4, c: S.color, m: 0 }] }], ext: false });
 function restart() {
@@ -125,7 +147,11 @@ function setMat(i) {
   if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast('Das Eckfeld gibt es aus Metall'); if (i && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); remember(); if (!i && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; m.m = i; apply(2); }
   if (S.mat !== i) { const t = type(); S.mat = i; fillCar(t); } if (!s && i) toast(`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
 }
-function setFormat(w) { if (S.w === w) return; audio.tick(); const t = type(); S.w = w; car.row = w === 80 ? 0 : 1; const i = car.list().findIndex(q => q.type === t); car.go(Math.max(0, i)); refresh(); }
+/** Reihe im Karussell: 0 = 80er, 1 = 40er, 2 = Eckstücke */
+function setFormat(row) {
+  if (S.row === row) return; audio.unlock(); audio.tick(); const t = type(); S.row = car.row = row; let i = Math.max(0, car.list().findIndex(q => q.type === t)); car.go(i);
+  if (row === 2) { if (i && !sockets().some(p => !nook(p).open)) car.go(0); if (S.d.ext) toast('Eine Ecke geht nur ohne Aufsatz'); } refresh(); // passt die Front an keiner Ecke, zuerst die offene zeigen
+}
 function go(n) { audio.unlock(); audio.tick(); car.target = Math.round(car.target) + n; S.picked = true; refresh(); }
 function toggleView(k) { release(); audio.unlock(); S[k] = !S[k]; if (k === 'room') { S.clean = S.tune = false; } if (k === 'explode') { audio.whoosh(S.explode, .16); select(null); } refresh(); }
 function select(s) { S.sel = s; popover(); }
@@ -202,7 +228,7 @@ function build() {
     else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
       tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
       photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
-      ext: () => { release(); if (!S.d.ext && corner() >= 0) return toast('Aufsatz und Ecke gehen nicht zusammen'); if (!S.d.ext && D.height(S.d) >= D.MAX_ROWS) return toast('Höher geht es nicht'); remember(); S.d.ext = !S.d.ext; audio.whoosh(S.d.ext); apply(2); refresh(); }, bullet: () => { S.bullet = !S.bullet; audio.tick(); refresh(); } })[b.id]?.();
+      ext: () => { release(); if (!S.d.ext && D.bent(S.d)) return toast('Aufsatz und Ecke gehen nicht zusammen'); if (!S.d.ext && D.height(S.d) >= D.MAX_ROWS) return toast('Höher geht es nicht'); remember(); S.d.ext = !S.d.ext; audio.whoosh(S.d.ext); apply(2); refresh(); }, bullet: () => { S.bullet = !S.bullet; audio.tick(); refresh(); } })[b.id]?.();
   });
   const sb = $('#sockets'); const of = e => { const b = e.target.closest?.('button'); return b && S.pts[+b.dataset.k]; };
   sb.addEventListener('click', e => { const p = of(e); if (p) { e.stopPropagation(); if (!swiped) connect(p); swiped = false; } }); sb.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') setHot(of(e) || null); }); sb.addEventListener('pointerout', () => setHot(null)); sb.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setHot(of(e)); }); sb.addEventListener('focusout', () => setHot(null));
@@ -223,26 +249,28 @@ function build() {
   pointer();
 }
 const swatch = (c, i) => `<button class="sw" data-c="${i}" style="background:${c.hex};--c:${c.hex}" aria-label="${c.name}" title="${c.name}"></button>`;
-const best = () => sockets().find(p => p.kind === 'right') || sockets()[0];
-function setHot(p) { hot = p; if (p) { const b = socketBox(p); stage.ghost.position.set(b.x, b.y + b.e / 2 - (p.kind === 'top' ? b.e / 2 : 0), b.z); stage.ghost.rotation.y = b.turn ? -Math.PI / 2 : 0; stage.ghost.scale.set(b.w + .012, H + .012, 2 * Z + .02); } stage.ghost.visible = !!p; }
+const best = () => { const l = sockets(); return l.find(p => p.kind === 'right') || l[0]; };
+function setHot(p) { hot = p; car.mirror = mod().nook && (p || best())?.side === 2; if (p) { const b = socketBox(p); stage.ghost.position.set(b.x, b.y + b.e / 2 - (p.kind === 'top' ? b.e / 2 : 0), b.z); stage.ghost.rotation.y = b.turn ? -Math.PI / 2 : 0; stage.ghost.scale.set(b.w + .012, H + .012, 2 * Z + .02); } stage.ghost.visible = !!p; }
 /** Lange Modulnamen: die Schrift wird schmaler, statt abgeschnitten zu werden */
 function fit() { const b = $('#modName b'), box = $('#modName'); for (const w of [125, 112, 100, 88, 75, 62]) { b.style.fontStretch = w + '%'; if (box.scrollWidth <= box.clientWidth) break; } }
+/** Kopfzeile: der längste Name, der neben die Knöpfe passt */
+function headline(names, size) { const el = $('#infoText'), room = desk.matches ? 1e4 : $('#acts').offsetLeft - 22; for (const n of names) { el.textContent = n + size; if (el.offsetWidth <= room) break; } }
 const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)));
 function refresh() {
-  const { w, h, side } = D.size(S.d), n = D.count(S.d), t = D.TYPES[type()], i = car.index(), len = car.list().length; price = D.bom(S.d).totalPrice;
+  const { w, h, side } = D.size(S.d), n = D.count(S.d), t = nameOf(mod()), i = car.index(), len = car.list().length; price = D.bom(S.d).totalPrice;
   const all = n + S.parked.reduce((q, c) => q + D.count(D.decode(c)), 0), add = Math.min(S.adding, n);
   document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); { const on = S.room && !!S.photo; if (on !== document.body.classList.contains('photo')) measure(); $('#photo').hidden = !S.room || on; $('#ptools').hidden = !on; $('#tuneBox').hidden = !on || !S.tune; press([$('#tune')], () => S.tune); if (on) tuneText(); } $('#day').lastChild.textContent = S.day ? 'Night' : 'Day'; press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
-  $('#infoText').textContent = `${D.kind(S.d)} · ${w} × ${side ? side + ' × ' : ''}${h}`; $('#colName').textContent = D.COLORS[S.color].name === 'Schwarzgrau' ? 'Grau' : D.COLORS[S.color].name;
-  press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === S.color); press($$('#size [data-w]'), e => +e.dataset.w === S.w); $('#size').classList.toggle('s40', S.w === 40); press($$('[data-view]'), e => S[e.dataset.view]); press([$('#ext')], () => S.d.ext); press([$('#bullet')], () => S.bullet);
+  document.body.classList.toggle('bent', !!side); headline([D.kind(S.d) + ' · ', side ? D.corners(S.d).every(i => i >= 0) ? 'U · ' : 'Ecke · ' : '', ''], `${w} × ${side ? side + ' × ' : ''}${h}`); $('#colName').textContent = D.COLORS[S.color].name === 'Schwarzgrau' ? 'Grau' : D.COLORS[S.color].name;
+  press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === S.color); press($$('#size [data-w]'), e => +e.dataset.w === S.row); $('#size').style.setProperty('--at', S.row); press($$('[data-view]'), e => S[e.dataset.view]); press([$('#ext')], () => S.d.ext); press([$('#bullet')], () => S.bullet);
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', desk.matches ? e.dataset.mode === S.mode : !anyView));
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
   $$('.cartN').forEach(e => { e.textContent = `Warenkorb · ${all - add}`; }); $('#cartSub').textContent = add ? `+${add} wird verbunden` : S.parked.length ? `${S.parked.length + 1} Möbel` : 'Alles verbunden';
-  $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; $('#status').textContent = add ? `Connect · ${t.name}` : `Connect · ${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`;
-  $('#modName small').textContent = `${i + 1}/${len}`; $('#modName').ariaLabel = `${t.name} hinzufügen`; if ($('#modName b').textContent !== t.name) { $('#modName b').textContent = t.name; fit(); }
+  $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; $('#status').textContent = add ? `Connect · ${t}` : `Connect · ${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`;
+  $('#modName small').textContent = `${i + 1}/${len}`; $('#modName').ariaLabel = `${t} hinzufügen`; if ($('#modName b').textContent !== t) { $('#modName b').textContent = t; fit(); }
   $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? 'Material' : 'Farbe';
   { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); tintT.forEach((v, i) => { tintT[i] = v / k; }); }
   const step = S.bought ? 3 : S.past.length && S.picked ? 2 : 1; $$('#steps li').forEach((e, k) => { e.className = k < step ? 'done' : k === step ? 'now' : ''; });
-  S.pts = sockets(); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t.name} ${p.kind === 'top' ? `oben auf Spalte ${p.c + 1}` : p.kind === 'left' ? 'links' : p.kind === 'corner' ? 'um die Ecke' : 'rechts'} verbinden"${p.kind === 'corner' ? ' class="cnr"' : ''} style="transform:translate(-99px,0)"></button>`).join(''); S.els = [...$('#sockets').children];
+  S.pts = sockets(); car.mirror = mod().nook && (S.pts.find(p => p.kind === 'right') || S.pts[0])?.side === 2; $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t} ${p.kind === 'top' ? p.side ? 'oben auf der Ecke' : `oben auf Spalte ${p.c + 1}` : p.kind === 'left' ? 'links' : 'rechts'} verbinden" style="transform:translate(-99px,0)"></button>`).join(''); S.els = [...$('#sockets').children];
 }
 function popover() {
   const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = S.d.cols[s.c].cells[s.r], w = wOf(s.c);
@@ -280,7 +308,7 @@ function shareDialog() {
 /** Fertiges Bild in der Größe des Fotos */
 function picture() {
   const p = S.photo, k = Math.min(1, (desk.matches ? 2048 : 1600) / Math.max(p.w, p.h)), w = Math.round(p.w * k), h = Math.round(p.h * k), c = document.createElement('canvas'), o = stage.size; c.width = w; c.height = h; select(null); setHot(null);
-  stage.resize(w, h, 1); stage.framePhoto(S.place, { x: 0, y: 0, w, h }, [...S.b, S.L], rect, 1); draw(0, true); c.getContext('2d').drawImage($('#gl'), 0, 0, w, h); stage.resize(o.W, o.H, o.dpr); return c;
+  stage.resize(w, h, 1); stage.framePhoto(S.place, { x: 0, y: 0, w, h }, hullNow(), rect, 1); draw(0, true); c.getContext('2d').drawImage($('#gl'), 0, 0, w, h); stage.resize(o.W, o.H, o.dpr); return c;
 }
 async function pictureDialog() {
   const blob = await new Promise(ok => picture().toBlob(ok, 'image/jpeg', .93)), url = URL.createObjectURL(blob), name = `SIMPLI-${title(S.d).replace(/[^\wäöüÄÖÜß]+/g, '-')}.jpg`, file = new File([blob], name, { type: 'image/jpeg' });
@@ -313,7 +341,7 @@ const clampPitch = v => Math.max(.02, Math.min(1.15, v));
 function wrap() { const v = stage.view; if (S.room) { v.tyaw = Math.max(-1.2, Math.min(1.2, v.tyaw)); return; } if (Math.abs(v.tyaw) > Math.PI) { const d = Math.sign(v.tyaw) * 2 * Math.PI; v.tyaw -= d; v.yaw -= d; } }
 /** Nächster Landeplatz für das Modul am Finger. Der aktuelle hält etwas fester. */
 function magnet(x, y) {
-  let b = null, best = 1e9; const m = stage.project(...S.mid), n = stage.project(S.mid[0] + (S.w === 80 ? W80 : W40), S.mid[1], S.mid[2]), reach = Math.max(74, Math.min(190, Math.hypot(n.x - m.x, n.y - m.y) * .85));
+  let b = null, best = 1e9; const m = stage.project(...S.mid), n = stage.project(S.mid[0] + wNow(), S.mid[1], S.mid[2]), reach = Math.max(74, Math.min(190, Math.hypot(n.x - m.x, n.y - m.y) * .85));
   S.pts.forEach(p => { const q = socketBox(p), c = stage.project(q.x, q.y + (q.e || 0) * .5, q.z), d = Math.hypot(c.x - x, c.y - y) * (p === hot ? .72 : 1); if (d < reach && d < best) { best = d; b = p; } }); return b;
 }
 function pointer() {
@@ -322,7 +350,7 @@ function pointer() {
   const raise = (x, y) => { mode = 'lift'; S.lift = true; S.picked = true; moved = true; select(null); if (S.explode) toggleView('explode'); S.focus = null; front(); stage.zones(S.pts.map(p => { const b = socketBox(p); return { ...b, y: b.y + (b.e || 0) * .5 }; })); audio.whoosh(true, .10); navigator.vibrate?.(10); drag(x, y); };
   const drag = (x, y) => {
     const T = { x, y: y - (touch ? 54 : 0) }, b = magnet(T.x, T.y); car.drag = T;
-    if (b !== hot) { setHot(b); if (b) { const q = socketBox(b); car.dock = { ...q, y: q.y + (q.e || 0) * .5 }; audio.snap(); navigator.vibrate?.(16); if (!calm) engine.x.nudge(q.x, q.y, q.z, .045); } else car.dock = null; }
+    if (b !== hot) { setHot(b); if (b) { const q = socketBox(b); car.dock = q.dock; audio.snap(); navigator.vibrate?.(16); if (!calm) engine.x.nudge(q.x, q.y, q.z, .045); } else car.dock = null; }
   };
   const down = e => {
     audio.unlock(); wake(); touch = e.pointerType !== 'mouse'; swiped = false; soft = e.currentTarget === el ? 0 : e.pointerId; if (!soft) el.setPointerCapture(e.pointerId); P.set(e.pointerId, e); vyaw = 0; if (S.adding && S.bullet && !desk.matches) skip = true;
@@ -346,7 +374,7 @@ function pointer() {
   };
   const up = e => {
     if (!P.delete(e.pointerId)) return; clearTimeout(hold); const x = e.clientX, y = e.clientY; if (soft === e.pointerId) { soft = 0; mode = null; return; }
-    if (mode === 'car') { if (moved) { car.target = Math.round(car.target - v / L.gap * 2.2); refresh(); } else { const d = x - L.cx, a = Math.abs(d); if (L.two && y > L.y + L.unit * .42) setFormat(S.w === 80 ? 40 : 80); else if (a < L.unit * .55) connect(best()); else go(Math.sign(d) * (a > L.gap + L.step * .5 ? 2 : 1)); } }
+    if (mode === 'car') { if (moved) { car.target = Math.round(car.target - v / L.gap * 2.2); refresh(); } else { const d = x - L.cx, a = Math.abs(d); if (L.two && y > L.y + L.unit * .42) setFormat((S.row + 1) % 3); else if (a < L.unit * .55) connect(best()); else go(Math.sign(d) * (a > L.gap + L.step * .5 ? 2 : 1)); } }
     if (mode === 'lift') { const p = hot; S.lift = false; stage.zones([]); setHot(null); if (p && e.type === 'pointerup') connect(p); else { car.drag = null; kinoUntil = 0; } }
     if (mode === 'orbit' && !moved) {
       const k = engine.x.pick(...stage.ray(x, y)), r = k >> 5, c = k & 31, m = k < 0 ? null : S.d.cols[c]?.cells[r], twice = e.timeStamp - tap.t < 330 && Math.hypot(x - tap.x, y - tap.y) < 34; release(); tap = { t: twice ? 0 : e.timeStamp, x, y };
@@ -389,14 +417,14 @@ function step(real) {
   if (Math.abs(vyaw) > .01) { stage.view.tyaw += Math.max(-9, Math.min(9, vyaw)) * real; vyaw = damp(vyaw, 0, 2.7, real); wrap(); }
   tilt.step(real); stage.view.gx = tilt.x; stage.view.gy = tilt.y; tintT.forEach((v, i) => { tint[i] = damp(tint[i], v, 3, real); });
   // Lichtstreifen fährt einmal über den Lack; beim Neigen wandert er mit
-  sheenT += real / 1.25; const x0 = S.b[0] - .5, x1 = S.b[3] + S.L + 1.1, run = sheenT < 1 ? Math.sin(Math.PI * sheenT) * sheenK : 0, lean = Math.min(1, Math.abs(tilt.x) * 4) * .5; stage.sheen.x = run > lean ? x0 + (x1 - x0) * sheenT : (x0 + x1) / 2 + tilt.x * 2.6; stage.sheen.y = .15; stage.sheen.z = Math.max(run, lean) * (S.day ? .5 : .85);
+  sheenT += real / 1.25; const x0 = S.b[0] - .5 - S.wings[0], x1 = S.b[3] + S.wings[1] + 1.1, run = sheenT < 1 ? Math.sin(Math.PI * sheenT) * sheenK : 0, lean = Math.min(1, Math.abs(tilt.x) * 4) * .5; stage.sheen.x = run > lean ? x0 + (x1 - x0) * sheenT : (x0 + x1) / 2 + tilt.x * 2.6; stage.sheen.y = .15; stage.sheen.z = Math.max(run, lean) * (S.day ? .5 : .85);
 }
 function shine(k) { sheenT = 0; sheenK = k; }
 function cam(real) {
-  const b = [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0], e = lift, w = b[3] - b[0], h = b[4], ph = !desk.matches, out = (w * .19 + .10) * e; b[0] -= out; b[3] += out; b[4] += (h * .30 + .22) * e; b[5] += (.30 + S.L * .2) * e;
+  const b = hullNow(), e = lift, [wl, wr] = S.wings, w = b[3] - b[0], h = b[4], ph = !desk.matches, out = (w * .19 + .10) * e; b[0] -= out; b[3] += out; b[4] += (h * .30 + .22) * e; b[5] += (.30 + S.L * .2) * e;
   hov = damp(hov, S.hold ? 1 : 0, 2, real); b[1] -= .10 * hov; b[5] += .30 * hov; b[3] += .06 * hov; const hull = [...b];
-  if (S.room) { if (innerHeight > innerWidth * 1.05) { const t = S.b[4]; b[0] -= S.L ? .58 : .10; b[3] += S.L ? .08 : .60; b[4] = t < 1.7 ? Math.max(1.5, t + .72) + .08 : t + .12; } else { b[0] -= .35; b[3] += .35; b[4] += .35; } } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
-  if (S.lift) { b[0] -= .30; b[3] += .30; b[4] += .26; }
+  if (S.room) { if (innerHeight > innerWidth * 1.05) { const t = S.b[4]; b[0] -= wr && !wl ? .58 : .10; b[3] += wr ? .10 : .60; b[4] = t < 1.7 ? Math.max(1.5, t + .72) + .08 : t + .12; } else { b[0] -= .35; b[3] += .35; b[4] += .35; } } if (S.dims) { b[3] += .12; b[0] -= .12; b[4] += .10; }
+  if (S.lift) { const n = mod().nook, x = n ? .46 : .30; b[0] -= x; b[3] += x; b[4] += .26; if (n) { b[5] += wNow() * .8; b[7] = (b[2] + b[5]) / 2; } }
   // näher an das Modul, das gerade andockt oder doppelt angetippt wurde
   const go = S.focus || S.cell, film = S.bullet && S.adding > 0 && !S.focus; near = damp(near, S.focus ? 1 : film ? ph ? .50 : .16 : 0, S.focus ? 5 : 2.6, real);
   if (near > .002 && go && S.d.cols[go.c]?.cells[go.r]) { const q = cellBox(go, S.focus ? .07 : ph ? .42 : .30); for (let i = 0; i < 6; i++) b[i] += (q[i] - b[i]) * near; b[7] += ((q[2] + q[5]) / 2 - b[7]) * near; }
@@ -409,10 +437,10 @@ function draw(real, still) {
     photo: S.room && !!S.photo, hide: S.hide, solid: S.solid, guide: still ? { grid: 0, ring: 0, r: 1, wave: -9 } : S.guide, scan: ease, scrim: still ? null : [y(L.bottom), y(L.top - (L.phone ? 34 : 70)), .80 * (1 - car.fade)] });
 }
 function overlay() {
-  const kino = kinoNow(), photo = inPhoto(), off = S.scan || S.explode || S.hold && clock < 2.2 || kino && !S.lift || !!S.focus, box = $('#sockets'), tb = $('#ptools'), shelf = photo ? tb.offsetTop + tb.offsetHeight + 24 : 0; box.classList.toggle('off', off); box.classList.toggle('busy', S.adding > 0);
+  const kino = kinoNow(), photo = inPhoto(), off = S.scan || S.explode || S.dims && !S.lift || S.hold && clock < 2.2 || kino && !S.lift || !!S.focus, box = $('#sockets'), tb = $('#ptools'), shelf = photo ? tb.offsetTop + tb.offsetHeight + 24 : 0; box.classList.toggle('off', off); box.classList.toggle('busy', S.adding > 0);
   const pts = S.pts.map(p => {
     const b = socketBox(p), out = b.w / 2 - .15; let q;
-    if (p.kind === 'top') q = stage.project(b.x, b.y - .09 + b.e, b.z); else if (p.kind === 'corner') q = stage.project(b.x - .10, .10, Z + .30); else if (b.turn) q = stage.project(b.x, .13, b.z - out); else q = stage.project(b.x + (p.kind === 'left' ? 1 : -1) * out + (p.kind === 'right' ? .34 * hov : 0), .13, .06);
+    if (p.kind === 'top') q = stage.project(b.x, b.y - .09 + b.e, p.side ? 0 : b.z); else if (p.side) q = stage.project(b.x, .13, .06); else if (b.turn) q = stage.project(b.x, .13, b.z - out); else q = stage.project(b.x + (p.kind === 'left' ? 1 : -1) * out + (p.kind === 'right' ? .34 * hov : 0), .13, .06);
     q.y = Math.max(L.roof, q.y); q.x = Math.max(24, Math.min(innerWidth - (photo && L.phone && q.y < shelf ? 84 : 24), q.x)); return q;
   });
   for (let n = 0; n < 3; n++) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, m = 46 - l; if (m > 0) { b.x += dx / l * m / 2; b.y += (dy / l || 1) * m / 2; a.x -= dx / l * m / 2; a.y -= dy / l * m / 2; } }
@@ -422,11 +450,11 @@ function overlay() {
       if (!S.spin && spot(S.grip).free < 46) S.grip = [0, 1, 2].sort((a, b) => spot(b).free - spot(a).free)[0]; const q = spot(S.grip); sp.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; } }
   if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(...at(s.c, colX(s.c) + wOf(s.c) / 2, levelY(s.r) + H, Z)), w = p.offsetWidth, h = p.offsetHeight; p.style.transform = `translate(${Math.max(10, Math.min(innerWidth - w - 10, q.x - w / 2)) | 0}px,${Math.max(desk.matches ? 104 : rect.y - 8, q.y - h - 12) | 0}px)`; }
   const D3 = $('#dims'); if (!S.dims) { if (D3.firstChild) D3.innerHTML = ''; return; }
-  const { w, h, side } = D.size(S.d), [x0, , , x1, y1] = S.b, right = photo ? stage.cam.position.x > (x0 + x1) / 2 : stage.view.yaw < 0; let o = '';
+  const { w, h, side, sides } = D.size(S.d), [x0, , , x1, y1] = S.b, right = photo ? stage.cam.position.x > (x0 + x1) / 2 : stage.view.yaw < 0; let o = '';
   const line = (a, b, t, up) => { const p = stage.project(...a), q = stage.project(...b), dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * 6, ny = dx / l * 6, mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2; if (l < 24) return;
-    o += `<path d="M${p.x} ${p.y}L${q.x} ${q.y}" class="dl"/><path d="M${p.x - nx} ${p.y - ny}l${nx * 2} ${ny * 2}M${q.x - nx} ${q.y - ny}l${nx * 2} ${ny * 2}" class="dt"/><text class="tag" x="${mx + (up ? 0 : 12)}" y="${my - (up ? 15 : 0)}" ${up ? '' : 'style="text-anchor:start"'}>${t}<tspan class="cm"> cm</tspan></text>`; };
+    o += `<path d="M${p.x} ${p.y}L${q.x} ${q.y}" class="dl"/><path d="M${p.x - nx} ${p.y - ny}l${nx * 2} ${ny * 2}M${q.x - nx} ${q.y - ny}l${nx * 2} ${ny * 2}" class="dt"/><text class="tag" x="${up ? Math.max(36, Math.min(innerWidth - 36, mx)) : Math.max(10, Math.min(innerWidth - 62, mx + 12))}" y="${my - (up ? 15 : 0)}" ${up ? '' : 'style="text-anchor:start"'}>${t}<tspan class="cm"> cm</tspan></text>`; };
   const yT = y1 + .10, back = right ? -Z : Z; line([x0, yT, back], [x1, yT, back], w, true);
-  if (side) { line([x0 - .10, .02, .19], [x0 - .10, y1 - .012, .19], h); line([x1, yT, -Z], [x1, yT, Z + S.L], side, true); }
+  if (side) { const X = sides[1] ? x0 - .10 : x1 + .10; line([X, .02, .19 + (sides[1] ? S.wings[0] : 0)], [X, y1 - .012, .19 + (sides[1] ? S.wings[0] : 0)], h); [x0, x1].forEach((x, i) => { if (sides[i]) line([x, yT, -Z], [x, yT, Z + S.wings[i]], sides[i], true); }); }
   else { const X = right ? x1 + .10 : x0 - .10; line([X, .02, .19], [X, y1 - .012, .19], h); const E = right ? x0 : x1; line([E, yT, -Z], [E, yT, Z], 40, true); } D3.innerHTML = o;
 }
 function loop(t) {

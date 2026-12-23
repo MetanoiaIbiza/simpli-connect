@@ -20,7 +20,7 @@ export async function createEngine(bytes) {
       const rows = gridRows(d);
       x.grid_begin(d.cols.length, rows.length, x0);
       d.cols.forEach((c, i) => x.grid_col(i, c.w === 80 ? 1 : 0));
-      const k = d.cols.findIndex(c => c.k); if (k >= 0) x.grid_corner(k);
+      x.grid_corner(d.cols.findIndex(c => c.k === 'l'), d.cols.findIndex(c => c.k === true));
       rows.forEach((low, r) => x.grid_row(r, low ? 1 : 0));
       d.cols.forEach((c, i) => {
         c.cells.forEach((m, r) => x.grid_cell(r, i, c.k ? 1 : m.t, m.c, m.m));
