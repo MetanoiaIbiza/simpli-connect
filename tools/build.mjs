@@ -4,7 +4,8 @@ import { build } from 'esbuild'; import { cpSync, existsSync, mkdirSync, readFil
 // node tools/build.mjs datei.html schreibt stattdessen eine einzelne Datei ohne Film, zum Weitergeben und für unterwegs.
 const single = process.argv[2] && resolve(process.argv[2]); process.chdir(new URL('..', import.meta.url).pathname);
 mkdirSync('site', { recursive: true }); cpSync('intro/player/intro', 'site/intro', { recursive: true, filter: f => !/\.gitignore$/.test(f) }); const FILMS = JSON.stringify(Object.fromEntries(['quer', 'hoch'].map(n => [n, !single && existsSync(`site/intro/intro-${n}.mp4`)])));
-const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
+const GAMES = String(!single && existsSync('site/spiele/index.html')); // Die Spiele (site/spiele) sind eine eigene Seite ohne Bauschritt, eine einzelne Datei hat keinen Link dorthin
+const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS, GAMES }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
 const [js, css] = await Promise.all([build({ ...o, entryPoints: ['src/web/main.js'], format: 'iife', banner: { js: '"use strict";' }, legalComments: 'none' }), build({ ...o, entryPoints: ['src/web/styles.css'] })]);
 const html = readFileSync('src/web/index.html', 'utf8').replace('/*CSS*/', () => css.outputFiles[0].text).replace('/*JS*/', () => js.outputFiles[0].text.replaceAll('</script', '<\\/script'));
 if (!single) cpSync('src/host/_headers', 'site/_headers'); // Antwort-Kopfzeilen für Cloudflare

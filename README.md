@@ -13,6 +13,7 @@ simpli connect konfigurator
 - „Shop“ zeigt 41 fertige Möbel, 16 Module und 21 Einzelteile als 3D-Kacheln mit Preis. Eine Farbe färbt die ganze Wand. Ein Möbel fliegt aus seiner Kachel auf die Bühne und lässt sich dort umbauen, „Shop“ bringt es zurück. Plus legt es in den Warenkorb, zusammen mit dem eigenen Entwurf. Die Adresse `#shop` öffnet den Shop direkt.
 - „Im Raum“ stellt das Möbel in echter Größe in eines von sechs Zimmern: Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, je bei Tag und bei Nacht. Raum, Fenster und Einrichtung richten sich nach dem Möbel, auch bei Ecke, U-Form und hohen Regalen. Die Wahl bleibt gemerkt.
 - „Dein Zimmer“: Ein Foto vom eigenen Zimmer öffnen oder aufnehmen. Perspektive, Brennweite und Licht werden aus dem Bild gelesen, das Möbel steht maßstäblich darin. Ist die Wand im Foto zu erkennen, gleitet das Möbel davor, wirft Schatten darauf und lässt sich daran entlang schieben; an einer Seitenwand dreht es sich mit dem Rücken zur Wand. Ein Finger schiebt, zwei Finger drehen und skalieren, Tippen neben das Möbel zeigt nur das Bild. Das Foto bleibt auf dem Gerät. Die Größe beruht auf der Kamerahöhe (1,45 m), sie lässt sich unter „Anpassen“ ändern.
+- „Spiele“ (Kopf, auf dem Handy untere Leiste) öffnet die Unterseite `/spiele/` mit zwei Spielen aus echten Simpli-Teilen: Simpli Sprint (Lauf durch einen endlosen Regal-Korridor, mit Kamera, Tasten oder Wischen) und Simpli 4D (Module im Schacht stapeln, die vierte Dimension ist die Zeit: bremsen und zurückspulen). `/spiele/#sprint` und `/spiele/#4d` öffnen ein Spiel direkt. Das Kamerabild bleibt auf dem Gerät.
 - Tastatur: Pfeile blättern, Enter baut an, Strg+Z zurück, M schaltet den Ton.
 
 ## Aufbau
@@ -22,6 +23,7 @@ simpli connect konfigurator
 | `src/blender` | Blender-Skript, das die Original-Bauteile (GLB) aufbereitet, und die Schatten einbackt |
 | `src/web` | Oberfläche, Licht, Karussell, Hologramm, Neigen, Klang, Fotobühne (three.js). Räume: `rooms.js` baut und beleuchtet das Zimmer, `styles.js` beschreibt die sechs Stile, `textures.js` rechnet Holz, Beton, Putz, Terrazzo und Teppich, `plants.js` lässt die Pflanzen wachsen. Shop: `shop.js` zeichnet die Kacheln nacheinander auf dieselbe Leinwand, `shop-data.js` enthält das Sortiment, `shop-parts.js` baut die Einzelteile. `sharp.js` passt die Schärfe an langsame Geräte an |
 | `intro` | Logo-Film: Abspieler mit Übergang in die Seite, Blender-Quellen, Ton (siehe `intro/README.md`) |
+| `site/spiele` | Die beiden Spiele, eine eigene Seite aus einfachen Modulen ohne Bauschritt: Änderungen direkt dort. `app` Spiellogik, `daten` gebackenes Regal, Stimmen und Körpererkennung, `lib` three.js und MediaPipe (Lizenzen in `LIZENZEN.txt`) |
 | `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026) |
 
 ## Bauen
