@@ -95,7 +95,8 @@ body.drop::after{content:"Foto hier ablegen";position:fixed;inset:18px;z-index:1
 body.kino :is(#ptools,#tuneBox){opacity:0;pointer-events:none;transform:translateX(70px)}body.kino #rooms{opacity:0;pointer-events:none;transform:var(--away,translateY(-40px))}
 body.room #bullet,body.room #tilt{display:none}body.room #chip{padding-right:15px}body.room:not(.photo) #chip{opacity:0;pointer-events:none}
 /* Fenster */
-dialog{border:0;padding:0;background:none;color:inherit;max-width:none;max-height:none;margin:auto}dialog::backdrop{background:rgba(4,5,8,.55)}
+/* overflow: Sonst blitzt unter Windows ein Rollbalken auf, während das Fenster hereingleitet. Gerollt wird in #dlgIn. */
+dialog{border:0;padding:0;background:none;color:inherit;max-width:none;max-height:none;margin:auto;overflow:visible}dialog::backdrop{background:rgba(4,5,8,.55)}
 #dlgIn{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 40px);overflow:auto;background:#14161d;border:1px solid var(--line);border-radius:28px;padding:24px;user-select:text;-webkit-user-select:text}body.day #dlgIn{background:#fbfaf7}
 dialog[open] #dlgIn{animation:up .4s cubic-bezier(.2,1.1,.3,1)}@keyframes up{from{transform:translateY(40px);opacity:0}}
 #dlgIn h2{font:800 21px/1.2 Archivo,sans-serif;font-stretch:118%;margin:0 44px 16px 0;text-wrap:balance}#dlgIn .x{position:absolute;right:16px;top:14px}#dlgIn{position:relative}#dlgIn p{color:var(--mu);line-height:1.5;margin:10px 0}
