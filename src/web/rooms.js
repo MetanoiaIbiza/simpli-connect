@@ -373,7 +373,7 @@ export function createRooms(ctx) {
   let wait = null, cols = null;
   /** Quader des Möbels für das Licht: [x0, x1, z0, z1, Höhe, [r, g, b]]. Sie gelten erst, wenn das neue Modul sitzt. */
   const tall = new Array(CASTS).fill(0); let loft = false;
-  /** Zerlegt schweben die Teile einzeln: Der Kasten des Möbels hält dann kein Licht mehr auf */
+  /** Zerlegt schweben die Teile einzeln: Der Kasten des Möbels hält dann kein Licht mehr auf. Ebenso mit Strahlen: Die Karte zeigt das leere Zimmer, den Schatten rechnen sie genau */
   const air = on => { if (on === loft) return; loft = on; tall.forEach((y, i) => { G.by.value[i] = on ? 0 : y; }); stir(6); };
   const solids = (list, all) => { wait = list; wait.all = all; }, land = () => { if (!wait) return; const l = wait; wait = null; cols = l.all; let same = true; G.bx.value.forEach((v, i) => { const b = l[i], y = b ? b[4] : 0; if (tall[i] !== y || b && (v.x !== b[0] || v.y !== b[1] || v.z !== b[2] || v.w !== b[3] || Math.abs(G.bc.value[i].r - b[5][0]) + Math.abs(G.bc.value[i].g - b[5][1]) + Math.abs(G.bc.value[i].b - b[5][2]) > .01)) same = false; if (b) { v.set(b[0], b[1], b[2], b[3]); G.bc.value[i].setRGB(...b[5]); } tall[i] = y; G.by.value[i] = loft ? 0 : y; }); if (!same) stir(6); };
   /** Programme im Leerlauf bauen, damit der erste Blick ins Zimmer nicht stockt */
