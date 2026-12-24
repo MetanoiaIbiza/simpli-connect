@@ -1,4 +1,4 @@
-// 3D-Karussell: drei Reihen (80er, 40er, Eckstücke), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
+// 3D-Karussell: vier Reihen (80er, 40er, Eckstücke, 20er-Aufsatz), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
 // Das mittlere Modul zeigt kurz, wie es aufgeht, und lässt sich mit dem Finger ans Möbel ziehen.
 import { damp } from './scene.js';
 import { COLORS } from './design.js';
@@ -6,29 +6,32 @@ const POSES = 10, ARM = .185; // so weit rechts der Mitte eines Eckstücks sitzt
 export function createCarousel(stage) {
   const { THREE, carScene, M } = stage; let rows = [], todo = [], look = 0, color = 3, tick = 0; const pos = [], target = [], arm = new THREE.Color('#74777e'), cur = new THREE.Color(COLORS[color].hex), want = cur.clone();
   /** held 0..1: am Finger · snap 0..1: am Magneten · fade: Rest des Karussells ausgeblendet */
-  let row = 0; const c = { rowPos: 0, rowGo: 0, take: 0, fade: 0, tfade: 0, drag: null, held: 0, snap: 0, dock: null, mirror: false, enter: 1, airy: 0, inside: 0,
+  let row = 0; const c = { rowPos: 0, rowGo: 0, take: 0, fade: 0, tfade: 0, drag: null, held: 0, snap: 0, dock: null, mirror: false, slim: false, enter: 1, airy: 0, inside: 0,
     get pos() { return pos[row]; }, set pos(v) { pos[row] = v; }, get target() { return target[row]; }, set target(v) { target[row] = v; },
     get row() { return row; }, set row(v) { if (v === 2) while (todo.length) rows[2].push(make(todo.shift(), look)); row = v; } };
   const SHINY = new Set(['paint', 'chrome', 'steel', 'inlay']), quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { half_: { value: new THREE.Vector2() }, k: { value: 0 }, fall: { value: 9 } },
     vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k,fall; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(0.,0.,0.,k*exp(-max(d,0.)*fall)*smoothstep(.45,.15,d)); }' });
   const make = (q, m) => {
-    const { type, w, nook } = q, wide = w === 80, g = stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m), node = new THREE.Group(), body = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
+    const { type, w, nook, low } = q, wide = w === 80, shapes = low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
     const fill = (src, into, a, low) => { for (const k of Object.keys(M)) if (src[k] && !(low && !SHINY.has(k))) {
       const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : M[k].color.clone(), a, low, env: M[k].envMapIntensity });
       const me = new THREE.Mesh(src[k], mt); me.frustumCulled = false; into.add(me);
     } };
-    if (g.arm) { fill(g.arm, side, true); body.add(side); } fill(g, body); g.fronts.forEach(f => { const h = new THREE.Group(); fill(f, h); body.add(h); fronts.push({ poses: f.poses, on: [h] }); }); node.add(body);
+    /** Den Aufsatz gibt es breit und schmal, je nach Spalte. Beide Formen liegen bereit. */
+    const form = (into, ...a) => { if (!low) return fill(g, into, ...a); shapes.forEach((s, i) => { const h = new THREE.Group(); h.visible = !i; fill(s, h, ...a); into.add(h); twins.push({ h, slim: !!i }); }); };
+    if (g.arm) { fill(g.arm, side, true); body.add(side); } form(body); g.fronts.forEach(f => { const h = new THREE.Group(); fill(f, h); body.add(h); fronts.push({ poses: f.poses, on: [h] }); }); node.add(body);
     if (!g.bb) { g.bb = new THREE.Box3(); for (const k of Object.keys(M)) if (g[k]) { g[k].computeBoundingBox(); g.bb.union(g[k].boundingBox); } }
     /** Spiegelbild und weicher Schatten unter dem Modul, erst wenn es nach vorn kommt */
-    const ground = () => { const low = new THREE.Group(), y = g.bb.min.y; low.scale.y = -1; low.position.y = 2 * y; fill(g, low, false, true); g.fronts.forEach((f, i) => { const h = new THREE.Group(); fill(f, h, false, true); low.add(h); fronts[i].on.push(h); }); for (const m of mats) if (m.low) m.mt.userData.sink.value.set(y, 1);
-      const s = new THREE.Mesh(quad, shadeM.clone()), a = g.bb.getSize(new THREE.Vector3()); s.material.uniforms.half_.value.set(a.x / 2 - .02, a.z / 2 - .02); s.position.set((g.bb.min.x + g.bb.max.x) / 2, y, (g.bb.min.z + g.bb.max.z) / 2); s.scale.set(a.x + .9, 1, a.z + .9); s.frustumCulled = false; node.add(low, s); return { low, s }; };
-    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, body, side, ground, mats, fronts, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
+    const ground = () => { const low = new THREE.Group(), y = g.bb.min.y; low.scale.y = -1; low.position.y = 2 * y; form(low, false, true); g.fronts.forEach((f, i) => { const h = new THREE.Group(); fill(f, h, false, true); low.add(h); fronts[i].on.push(h); }); for (const m of mats) if (m.low) m.mt.userData.sink.value.set(y, 1);
+      const s = new THREE.Mesh(quad, shadeM.clone()), a = g.bb.getSize(new THREE.Vector3()); s.material.uniforms.half_.value.set(a.x / 2 - .02, a.z / 2 - .02); s.position.set((g.bb.min.x + g.bb.max.x) / 2, y, (g.bb.min.z + g.bb.max.z) / 2); s.scale.set(a.x + .9, 1, a.z + .9); s.frustumCulled = false; node.add(low, s); return { low, s, w: a.x }; };
+    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, body, side, ground, mats, fronts, twins, thin: 0, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
   };
-  c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [...lists[2]]; rows = [lists[0].map(q => make(q, m)), lists[1].map(q => make(q, m)), []]; lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden
+  c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [...lists[2]]; rows = lists.map((l, r) => r === 2 ? [] : l.map(q => make(q, m))); lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden
   c.list = () => rows[row]; c.color = i => { want.set(COLORS[i].hex); };
   c.index = () => { const n = rows[row].length; return ((Math.round(c.target) % n) + n) % n; };
-  c.go = i => { const n = rows[row].length, a = c.index(); let d = i - a; if (d > n / 2) d -= n; if (d < -n / 2) d += n; c.target = Math.round(c.target) + d; };
+  /** Steht in der Reihe nur ein Modul, federt es beim Blättern kurz und bleibt */
+  c.solo = () => rows[row].length < 2; c.go = i => { const n = rows[row].length, a = c.index(); let d = i - a; if (d > n / 2) d -= n; if (d < -n / 2) d += n; c.target = Math.round(c.target) + d; };
   /** Front des mittleren Moduls noch einmal zeigen */
   c.peek = () => { const it = rows[row][c.index()]; it.wait = 0; it.was = 1; };
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(), scl = new THREE.Vector3(), P = new THREE.Vector3(), F = new THREE.Vector3(), camQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), YT = [null, new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2), new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2)];
@@ -60,6 +63,10 @@ export function createCarousel(stage) {
       if (it.nook) { // Eckstück von der offenen Seite, für die linke Ecke gespiegelt; am Finger zieht sich das angedeutete Nachbarfach ein
         it.mir = damp(it.mir, c.mirror ? -1 : 1, 15, dt); const g = it.mir < 0 ? Math.min(-.04, it.mir) : Math.max(.04, it.mir), k = Math.max(0, 1 - held * 1.5); e.set(.46, g * .62 + sway, 0, 'XYZ'); it.node.scale.x = g; it.side.visible = k > .02; it.side.scale.x = Math.max(.02, k); it.side.position.x = ARM * (1 - k);
       } else e.set(.32, -.56 + sway, 0, 'XYZ');
+      if (it.low) { // beim Wechsel zwischen breiter und schmaler Spalte zieht sich der Aufsatz zusammen
+        const t = it.thin = damp(it.thin, c.slim ? 1 : 0, 15, dt), f = 1 - t * .493; for (const q of it.twins) { q.h.visible = q.slim === t >= .5; q.h.scale.x = q.slim ? f / .507 : f; }
+        if (it.earth) { const { s, w } = it.earth; s.material.uniforms.half_.value.x = w * f / 2 - .02; s.scale.x = w * f + .9; }
+      }
       it.node.quaternion.setFromEuler(e);
       if (held > .001) { // am Finger: echte Größe in der Entfernung des Möbels, neigt sich mit der Bewegung
         const T = c.drag || c.last || { x: X, y: Y }, z = stage.view.dist; c.last = T; F.set((T.x / W * 2 - 1 - cx) * z / P0, (1 - T.y / H * 2 - cy) * z / P1, -z); let k = 1; q2.copy(camQ);

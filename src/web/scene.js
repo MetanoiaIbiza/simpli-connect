@@ -99,7 +99,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Karussell-Modul: alle Teile zu wenigen Meshes verschmolzen */
   const cache = new Map();
   function moduleGeometry(type, wide, m) {
-    const id = [type, wide, m].join(); if (cache.has(id)) return cache.get(id); // wide: 1 = 80er, dazu 2 = Eckstück
+    const id = [type, wide, m].join(); if (cache.has(id)) return cache.get(id); // wide: 1 = 80er, dazu 2 = Eckstück oder 4 = nur 20 cm hoch
     const X = new THREE.Matrix4(), grab = which => { const n = thumb(type, wide, 0, m, which, 0), by = {};
     engine.meshes.forEach(({ name, k, matrix, color, ext }) => { for (let i = 0; i < engine.count[k]; i++) {
       const g = new THREE.BufferGeometry(), s = geo[name], n = s.attributes.position.count; for (const a of ['position','normal','uv']) g.setAttribute(a, s.attributes[a].clone()); g.setIndex(s.index.clone());
@@ -197,7 +197,7 @@ export async function createStage(canvas, engine, assets, tier) {
 
   /** Alle freien Landeplätze zeigen, solange ein Modul am Finger hängt */
   const pads = Array.from({ length: 14 }, () => cage(.34)); pads.forEach(p => { p.children[1].material.opacity = .035; });
-  const zones = l => pads.forEach((p, i) => { const b = l[i]; p.visible = !!b; if (b) { p.position.set(b.x, b.y, b.z); p.rotation.y = b.turn ? -Math.PI / 2 : 0; p.scale.set(b.w - .02, .36, .36); } });
+  const zones = l => pads.forEach((p, i) => { const b = l[i]; p.visible = !!b; if (b) { p.position.set(b.x, b.y, b.z); p.rotation.y = b.turn ? -Math.PI / 2 : 0; p.scale.set(b.w - .02, b.h - .02, .36); } });
 
   // ---------- Funken ----------
   const SN = 420, sp = new Float32Array(SN * 3), sv = new Float32Array(SN * 3), sl = new Float32Array(SN), sg = new THREE.BufferGeometry(); let si = 0;

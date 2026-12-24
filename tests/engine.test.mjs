@@ -1,12 +1,15 @@
 // Zählt der C++-Kern dieselben Teile wie die Original-Stückliste? 400 zufällige Möbel.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { createEngine, PARTS } from '../src/web/engine.js';
-import { valid, bom, encode, decode, carouselTypes, START, canExt, size } from '../src/web/design.js';
+import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size } from '../src/web/design.js';
 let s = 11; const rnd = n => (s = (s * 48271) % 2147483647) % n;
 export function random() {
   const low = !rnd(3), cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
-  return { cols, ext: low && !!rnd(4) }; // den 20er-Aufsatz tragen nur 40 und 80 cm
+  return low ? crown({ cols }) : { cols }; // den 20er-Aufsatz tragen nur 40 und 80 cm
 }
+/** Setzt bis zu drei 20er-Aufsätze auf Spalten, die einen tragen dürfen */
+const crown = d => { for (let n = rnd(4); n > 0; n--) { const l = lowSpots(d); if (l.length) d.cols[l[rnd(l.length)]].cells.push({ t: LOW, c: rnd(7), m: rnd(3) ? 0 : 1 + rnd(3) }); } return d; };
+const bare = d => { d.cols.forEach(c => { if (lifted(c)) c.cells.pop(); }); return d; };
 const engine = await createEngine(readFileSync(new URL('../src/assets/engine.wasm', import.meta.url)));
 const usage = (items, label) => items.reduce((n, i) => n + (i.usage.find(u => u.label === label)?.quantity ?? 0), 0);
 const pieces = d => { const items = bom(d).items; const u = l => usage(items, l);
@@ -23,8 +26,8 @@ test('3D-Teile = Stückliste, auch nach laufendem Umbau', () => {
 const field = k => ({ w: 40, k, cells: Array.from({ length: 1 + rnd(5) }, () => ({ t: 4, c: rnd(7), m: 0 })) });
 /** Zufälliges Eckmöbel: side 0 links, 1 rechts, 2 beides */
 function nook(side) {
-  const d = random(); d.ext = false; const n = d.cols.length, l = side !== 1, r = side !== 0; if (n < 2 + (side === 2)) return null;
-  const a = l ? 1 + rnd(n - 1 - (side === 2)) : 0, b = r ? a + 1 + rnd(n - a - 1) : n; if (r) d.cols.splice(b, 0, field(true)); if (l) d.cols.splice(a, 0, field('l')); return valid(d) ? d : null;
+  const d = bare(random()), n = d.cols.length, l = side !== 1, r = side !== 0; if (n < 2 + (side === 2)) return null;
+  const a = l ? 1 + rnd(n - 1 - (side === 2)) : 0, b = r ? a + 1 + rnd(n - a - 1) : n; if (r) d.cols.splice(b, 0, field(true)); if (l) d.cols.splice(a, 0, field('l')); return valid(d) ? rnd(2) ? crown(d) : d : null; // jedes zweite darf Aufsätze tragen
 }
 const MESH = Object.fromEntries(engine.meshes.map(m => [m.name, m.k]));
 /** Sofort aufbauen und warten, bis die Teile des vorigen Möbels verschwunden sind */
@@ -45,7 +48,7 @@ test('Linke Ecke ist das Spiegelbild der rechten: gleicher Preis, gleiche Lage d
   } assert.ok(n >= 60, `nur ${n}`);
 });
 test('Eckstück fliegt ein und sitzt danach genau wie neu aufgebaut', () => {
-  const row = { cols: [{ w: 80, cells: [{ t: 4, c: 3, m: 0 }, { t: 9, c: 3, m: 0 }] }], ext: false }, wing = { w: 80, cells: [{ t: 9, c: 2, m: 0 }] }, k = side => ({ w: 40, k: side, cells: [0, 1].map(() => ({ t: 4, c: 2, m: 0 })) });
+  const row = { cols: [{ w: 80, cells: [{ t: 4, c: 3, m: 0 }, { t: 9, c: 3, m: 0 }] }] }, wing = { w: 80, cells: [{ t: 9, c: 2, m: 0 }] }, k = side => ({ w: 40, k: side, cells: [0, 1].map(() => ({ t: 4, c: 2, m: 0 })) });
   for (const [d, x0, c, io] of [[{ ...row, cols: [row.cols[0], k(true), wing] }, 0, 2, 1], [{ ...row, cols: [wing, k('l'), row.cols[0]] }, -1.13, 0, 2]]) {
     engine.setGrid(row, 0); engine.x.rebuild(3, 0, 0); engine.x.update(.03, 8); engine.io.set([.2, -1, 3, 0, 0, 0, 1, .4, io]); engine.setGrid(d, x0); engine.x.rebuild(0, 0, c); let left = 1, t = 0; while (left && t < 9) { left = engine.x.update(1 / 60, 8); t += 1 / 60; } assert.equal(left, 0, 'kommt nicht an'); for (let i = 0; i < 90; i++) engine.x.update(1 / 60, 8);
     const list = () => engine.meshes.flatMap(q => Array.from({ length: engine.count[q.k] }, (_, i) => [q.name, ...[12, 13, 14].map(j => Math.round(q.matrix[i * 16 + j] * 200) + 0)].join(' '))).sort(), flown = list(); engine.setGrid(d, x0); engine.x.rebuild(3, 0, 0); for (let i = 0; i < 20; i++) engine.x.update(.03, 8); assert.deepEqual(flown, list(), encode(d)); assert.deepEqual(drawn(), pieces(d));
@@ -75,17 +78,17 @@ function loose() {
   return null;
 }
 test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
-  const X = engine.x, wide = q => q.w === 80 ? .75 : .38; let d = random(), x0 = 0, seen = 0, step = 0; d.ext = false; X.set_open(0, 0, 0); X.jump_hover(0); X.set_targets(0, 0); engine.setGrid(d, x0); X.rebuild(1, 0, 0);
+  const X = engine.x, wide = q => q.w === 80 ? .75 : .38; let d = random(), x0 = 0, seen = 0, step = 0; X.set_open(0, 0, 0); X.jump_hover(0); X.set_targets(0, 0); engine.setGrid(d, x0); X.rebuild(1, 0, 0);
   const run = (sec, what) => { for (let t = 0; t < sec; t += 1 / 60) { X.update(1 / 60, 8); step++; const e = loose(); assert.equal(e, null, `Schritt ${step}, nach ${what}, ${encode(d)}: ${e}`); seen += engine.count[LAD[0].k]; } };
   for (let i = 0; i < 260; i++) {
     const op = rnd(9), m = () => ({ t: 4, c: rnd(7), m: 0 }); let what = '';
     if (op > 3 && op < 8 && d.cols.some(c => c.k)) continue; // Eckmöbel nur laden, aufstocken, zerlegen
     if (op === 0) { d = rnd(3) ? random() : nook(rnd(3)) ?? random(); x0 = 0; engine.setGrid(d, x0); X.rebuild(1 + rnd(2), 0, 0); what = 'Laden'; }
-    else if (op < 4) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 5) continue; const r = d.cols[c].cells.push(m()) - 1; d.ext &&= canExt(d); if (!valid(d)) { d.cols[c].cells.pop(); continue; } engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'oben anbauen'; }
+    else if (op < 4) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 5) continue; const r = stack(d.cols[c], m()); tidy(d); if (!valid(d)) { d.cols[c].cells.pop(); continue; } engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'oben anbauen'; }
     else if (op === 4 && d.cols.length < 8) { d.cols.push({ w: rnd(2) ? 80 : 40, cells: [m()] }); engine.io.set([.3, -.6, 2.2, 0, .1, 0, .995, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, d.cols.length - 1); what = 'rechts anbauen'; }
     else if (op === 5 && d.cols.length < 8) { d.cols.unshift({ w: rnd(2) ? 80 : 40, cells: [m()] }); x0 -= wide(d.cols[0]); engine.io.set([-.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, 0); what = 'links anbauen'; }
-    else if (op === 6) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 1) d.cols[c].cells.pop(); else if (d.cols.length > 1) { const xr = d.cols.slice(0, c + 1).reduce((n, q) => n + wide(q), x0), w = wide(d.cols[c]); d.cols.splice(c, 1); if (c) X.shift_right_of(xr - .002, -w); else x0 += w; } engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'wegnehmen'; }
-    else if (op === 7) { if (!canExt(d)) continue; d.ext = !d.ext; engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Aufsatz'; }
+    else if (op === 6) { const c = rnd(d.cols.length); if (own(d.cols[c]) > 1) { d.cols[c].cells.splice(own(d.cols[c]) - 1, 1); tidy(d); } else if (d.cols.length > 1) { const xr = d.cols.slice(0, c + 1).reduce((n, q) => n + wide(q), x0), w = wide(d.cols[c]); d.cols.splice(c, 1); tidy(d); if (c) X.shift_right_of(xr - .002, -w); else x0 += w; } engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'wegnehmen'; }
+    else if (op === 7) { const l = lowSpots(d), on = d.cols.filter(lifted); if (on.length && (!l.length || rnd(2))) { on[rnd(on.length)].cells.pop(); engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Aufsatz weg'; } else if (l.length) { const c = l[rnd(l.length)], r = d.cols[c].cells.push({ t: LOW, c: rnd(7), m: 0 }) - 1; engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'Aufsatz'; } else continue; }
     else { X.set_targets(rnd(2), 0); X.nudge(x0, .3, .4, .05); what = 'Zerlegen'; }
     run(rnd(3) ? rnd(100) / 100 : 3.2, what); // mal mitten im Flug weiter, mal ausschwingen lassen
   }
@@ -96,9 +99,9 @@ test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
 const KIT = { SIM001: 2, SIM060: 3, SIM002: 4, SIM100: 5, SIM003: 6, SIM004: 8, SIM005: 10, SIM001A: 22 };
 const ordered = d => { const l = bom(d).items; return Object.fromEntries(Object.keys(KIT).map(id => [id, l.filter(q => q.id === id).reduce((n, q) => n + q.quantity, 0)])); }, built = () => Object.fromEntries(Object.entries(KIT).map(([id, k]) => [id, engine.x.count_kit(k)]));
 test('Jede Leiter hat die Größe aus der Stückliste, auch mitten im Umbau', () => {
-  const seen = new Set(), tall = () => { const d = random(); for (const c of d.cols) for (let n = rnd(4); n > 0 && c.cells.length < 8; n--) c.cells.push({ t: 4, c: rnd(7), m: 0 }); d.ext &&= canExt(d); return d; };
+  const seen = new Set(), high = () => { const d = random(); if (rnd(2)) return d; for (const c of d.cols) for (let n = rnd(4); n > 0 && c.cells.length < 8; n--) stack(c, { t: 4, c: rnd(7), m: 0 }); tidy(d); return d; };
   for (let i = 0; i < 500; i++) {
-    const d = rnd(4) ? tall() : nook(rnd(3)) ?? tall(); if (!valid(d)) continue; engine.setGrid(d, 0); engine.x.rebuild(1 + rnd(3), 0, 0); for (let k = rnd(50); k > 0; k--) engine.x.update(1 / 30, 8);
+    const d = rnd(4) ? high() : nook(rnd(3)) ?? high(); assert.ok(valid(d), encode(d)); engine.setGrid(d, 0); engine.x.rebuild(1 + rnd(3), 0, 0); for (let k = rnd(50); k > 0; k--) engine.x.update(1 / 30, 8);
     const want = ordered(d); assert.deepEqual(built(), want, encode(d)); for (const id in want) if (want[id]) seen.add(id);
   } assert.deepEqual([...seen].sort(), Object.keys(KIT).sort(), 'jede Größe kam vor');
 });
@@ -116,31 +119,61 @@ function clearance() {
 }
 test('Beim Aufstocken und Abnehmen wird die ganze Leiter getauscht, die alte steht, bis die neue da ist, und beide berühren sich nicht', () => {
   const X = engine.x, bases = () => Array.from({ length: engine.count[LAD[0].k] }, (_, i) => pt(LAD[0].matrix, i, 0, 0, 0)), cell = () => ({ t: 4, c: 3, m: 0 }); X.set_targets(0, 0);
-  const d = { cols: [2, 1].map(n => ({ w: 80, cells: Array.from({ length: n }, cell) })), ext: false }, stack = d.cols[0].cells; settle(d); let before = ordered(d);
+  const d = { cols: [2, 1].map(n => ({ w: 80, cells: Array.from({ length: n }, cell) })) }, q = d.cols[0]; settle(d); let before = ordered(d);
   const step = (mode, r, what) => { engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, 0); X.rebuild(mode, r, 0); let left = 1, t = 0; const bare = [0, 0];
     while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; const e = loose(), air = clearance(); assert.equal(e, null, `${what}: ${e}`); assert.ok(air > 0, `${what}: Leitern stoßen nach ${t.toFixed(2)} s zusammen, ${(air * 100).toFixed(1)} cm`); const l = bases(); [0, .75].forEach((x, i) => { if (!l.some(p => Math.hypot(p[0] - x, p[2]) < .02 && p[1] < .06)) bare[i] += 1 / 60; }); }
     assert.equal(left, 0, what); assert.ok(Math.max(...bare) < .95, `${what}: ${Math.max(...bare).toFixed(2)} s ohne Leiter`); const now = ordered(d); assert.deepEqual(built(), now, what); assert.notDeepEqual(now, before, what); before = now; };
-  const up = () => { stack.push(cell()); d.ext &&= canExt(d); step(0, stack.length - 1, `auf ${size(d).h} cm`); }, down = () => { stack.pop(); step(2, 0, `zurück auf ${size(d).h} cm`); }, ext = () => { d.ext = !d.ext; step(2, 0, `Aufsatz ${d.ext ? 'auf' : 'weg, wieder'} ${size(d).h} cm`); };
+  const up = () => { const r = stack(q, cell()); tidy(d); step(0, r, `auf ${size(d).h} cm`); }, down = () => { q.cells.splice(own(q) - 1, 1); tidy(d); step(2, 0, `zurück auf ${size(d).h} cm`); }, ext = () => { if (lifted(q)) { q.cells.pop(); step(2, 0, `Aufsatz weg, wieder ${size(d).h} cm`); } else { assert.ok(fitsLow(d, 0)); step(0, q.cells.push({ t: LOW, c: 3, m: 0 }) - 1, `Aufsatz auf ${size(d).h} cm`); } };
   for (let n = 3; n <= 7; n++) up(); for (let n = 6; n >= 2; n--) down();
   // 20er-Aufsatz: Aus 80 wird die ganze 100, aus 40 die ganze 60. Kommt ein Fach auf 60, sind es 100, auf 100 sind es 120 ohne Aufsatz.
   const at = (h, ...l) => { assert.equal(size(d).h, h); for (const id of l) assert.ok(before[id], `${h} cm: ${id} fehlt`); assert.equal(before.SIM060 > 0, h === 60); assert.equal(before.SIM100 > 0, h === 100); };
-  ext(); at(100, 'SIM100'); ext(); at(80, 'SIM002'); down(); at(40, 'SIM001'); ext(); at(60, 'SIM060'); up(); at(100, 'SIM100'); up(); at(120, 'SIM003'); assert.equal(d.ext, false); down(); at(80, 'SIM002'); ext(); down(); at(60, 'SIM060'); ext(); at(40, 'SIM001');
+  ext(); at(100, 'SIM100'); ext(); at(80, 'SIM002'); down(); at(40, 'SIM001'); ext(); at(60, 'SIM060'); up(); at(100, 'SIM100'); up(); at(120, 'SIM003'); assert.equal(lifted(q), false); down(); at(80, 'SIM002'); ext(); down(); at(60, 'SIM060'); ext(); at(40, 'SIM001');
 });
 test('Einen 20er-Aufsatz gibt es nur auf 40 und 80 cm, nie ein 20er-Aufbaumodul', () => {
   for (const w of [80, 40]) for (let n = 1; n <= 10; n++) {
-    const cells = Array.from({ length: n }, () => ({ t: 4, c: 3, m: 0 })), d = { cols: [{ w, cells }], ext: true }, ok = n < 3; assert.equal(canExt(d), ok, `${n * 40} cm`); assert.equal(valid(d), ok, `${n * 40} cm`);
-    const open = decode(`${w === 80 ? 'A' : 'B'}${'430'.repeat(n)}X`), l = ordered(open), tall = Math.max(0, n - 5); assert.equal(open.ext, ok); assert.equal(size(open).h, n * 40 + (ok ? 20 : 0)); // alte Links öffnen ohne Aufsatz
-    const id = ok ? ['SIM060', 'SIM100'][n - 1] : ['SIM003', 'SIM004', 'SIM005'][Math.min(n, 5) - 3]; for (const k in l) assert.equal(l[k], k === id ? 2 : k === 'SIM001A' ? 2 * tall : 0, `${n * 40} cm, ${k}`);
+    const code = `${w === 80 ? 'A' : 'B'}${'430'.repeat(n)}`, d = decode(code), ok = n < 3; assert.equal(fitsLow(d, 0), ok, `${n * 40} cm`); d.cols[0].cells.push({ t: LOW, c: 3, m: 0 }); assert.equal(valid(d), ok, `${n * 40} cm`);
+    const open = decode(code + 'X'), l = ordered(open), over = Math.max(0, n - 5); assert.equal(lifted(open.cols[0]), ok); assert.equal(size(open).h, n * 40 + (ok ? 20 : 0)); // alte Links öffnen ohne Aufsatz
+    const id = ok ? ['SIM060', 'SIM100'][n - 1] : ['SIM003', 'SIM004', 'SIM005'][Math.min(n, 5) - 3]; for (const k in l) assert.equal(l[k], k === id ? 2 : k === 'SIM001A' ? 2 * over : 0, `${n * 40} cm, ${k}`);
   }
-  for (let i = 0; i < 400; i++) { const d = rnd(4) ? random() : nook(rnd(3)) ?? random(); assert.ok(!bom(d).items.some(q => q.id === 'SIM001B'), encode(d)); assert.ok(!d.ext || [60, 100].includes(size(d).h), encode(d)); }
-  assert.equal(decode('A430430C430430A430430X').ext, false, 'an der Ecke nie');
+  for (let i = 0; i < 400; i++) { const d = rnd(4) ? random() : nook(rnd(3)) ?? random(); assert.ok(!bom(d).items.some(q => q.id === 'SIM001B'), encode(d)); for (const c of d.cols) assert.ok(!lifted(c) || [60, 100].includes(tall(c)), encode(d)); }
+  assert.equal(encode(decode('A430430C430430A430430X')), 'A430430e30C430430A430430', 'Eckfeld und erste Spalte des Flügels tragen nie einen');
+});
+/** Möbel aus lauter 80er-Rahmen mit diesen Spaltenhöhen in cm */
+const skyline = l => ({ cols: l.map(h => ({ w: 80, cells: [...Array.from({ length: h / 40 | 0 }, () => ({ t: 4, c: 3, m: 0 })), ...(h % 40 ? [{ t: LOW, c: 3, m: 0 }] : [])] })) });
+test('Leitern mit 60 und 100 cm stehen nur neben gleich großen oder kleineren Spalten, nie neben einer größeren', () => {
+  let yes = 0, no = 0; const H = [40, 60, 80, 100, 120, 160]; // alle Möbel mit ein bis vier Spalten
+  for (let n = 1; n <= 4; n++) for (let i = 0; i < H.length ** n; i++) {
+    const l = Array.from({ length: n }, (_, k) => H[Math.floor(i / H.length ** k) % H.length]), d = skyline(l), ladder = Array.from({ length: n + 1 }, (_, b) => Math.max(l[b - 1] ?? 0, l[b] ?? 0));
+    const ok = l.every((h, c) => h % 40 === 0 || ladder[c] === h && ladder[c + 1] === h); // ein Aufsatz braucht links und rechts seine Sonderleiter
+    assert.equal(valid(d), ok, l.join(' ')); if (!ok) { no++; const e = tidy(d); assert.ok(e.length && valid(d), l.join(' ')); assert.deepEqual(d.cols.map(own), l.map(h => h / 40 | 0), 'die Module bleiben stehen'); continue; }
+    yes++; assert.deepEqual(tidy(d), []); const want = ordered(d); for (const [id, h] of [['SIM001', 40], ['SIM060', 60], ['SIM002', 80], ['SIM100', 100], ['SIM003', 120], ['SIM004', 160]]) assert.equal(want[id], ladder.filter(q => q === h).length, `${l.join(' ')}: ${id}`);
+    if (rnd(6) === 0) { settle(d); assert.deepEqual(built(), want, l.join(' ')); assert.deepEqual(drawn(), pieces(d), l.join(' ')); }
+  } assert.ok(yes > 250 && no > 500, `${yes} ${no}`);
+  for (const [l, ok] of [[[80, 100, 80], 1], [[100, 80, 100], 1], [[40, 60, 40], 1], [[100, 40], 1], [[100, 80, 80, 120], 1], [[60, 80], 0], [[60, 100], 0], [[100, 120], 0], [[120, 100, 120], 0], [[100, 80, 120], 1], [[60, 40, 80], 1], [[40, 60, 80], 0], [[60, 40, 60], 1]]) assert.equal(valid(skyline(l)), !!ok, l.join(' '));
+});
+test('Screenshot vom 24.12.: Neben 1,20 m passt kein Aufsatz, steht ganz links nur ein 40er-Modul, passt er genau dort', () => {
+  const eck = l => { const d = skyline(l); d.cols.splice(l.length - 2, 0, { w: 40, k: true, cells: [0, 1, 2].map(() => ({ t: 4, c: 5, m: 0 })) }); return d; };
+  const d = eck([120, 40, 120, 120, 160, 120, 120, 120, 120]); assert.ok(valid(d)); assert.deepEqual(lowSpots(d), []);
+  const e = eck([40, 40, 120, 120, 160, 120, 120, 120, 120]), was = ordered(e); assert.deepEqual(lowSpots(e), [0]); e.cols[0].cells.push({ t: LOW, c: 0, m: 0 });
+  assert.deepEqual(ordered(e), { ...was, SIM001: 0, SIM060: 2 }, 'zwei 40er-Leitern werden zu zwei 60ern'); assert.deepEqual(lowSpots(e), []); settle(e); assert.deepEqual(built(), ordered(e)); assert.deepEqual(drawn(), pieces(e));
+});
+test('Aufsatz am Eckmöbel: nie auf dem Eckfeld und nie auf der ersten Spalte eines Flügels', () => {
+  for (const [code, spots] of [['A430C430A430', [0]], ['A430C430A430A430', [0, 3]], ['A430D430A430', [2]], ['A430A430D430A430C430A430A430', [0, 3, 6]], ['A430C430430A430430A430', []], ['A430430C430430A430A430', [0, 3]]]) assert.deepEqual(lowSpots(decode(code)), spots, code);
+});
+test('Aufsatz nur in der Mitte: Zwei Leitern werden getauscht, die äußeren bleiben stehen', () => {
+  const d = skyline([80, 80, 80]), X = engine.x; settle(d); assert.deepEqual(lowSpots(d), [0, 1, 2]); const stands = x => Array.from({ length: engine.count[LAD[0].k] }, (_, i) => pt(LAD[0].matrix, i, 0, 0, 0)).some(p => gap(p, [x, .0473, 0]) < .015); // beim Anbauen rückt alles kurz ein paar Millimeter auseinander
+  const r = d.cols[1].cells.push({ t: LOW, c: 1, m: 0 }) - 1; engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, 0); X.rebuild(0, r, 1); assert.deepEqual(built(), { ...ordered(skyline([80])), SIM002: 2, SIM100: 2 });
+  let left = 1, t = 0; while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; const e = loose(), air = clearance(); assert.equal(e, null, `${e}`); assert.ok(air > 0, `Leitern stoßen nach ${t.toFixed(2)} s zusammen`); for (const x of [0, 2.25]) assert.ok(stands(x), `Leiter bei ${x} m steht nach ${t.toFixed(2)} s nicht mehr`); } assert.equal(left, 0);
+  for (let i = 0; i < 60; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d)); X.bounds(); assert.ok(Math.abs(engine.io[4] - 1.03) < .04, `${engine.io[4]} m hoch`);
+  // Anklicken trifft den Aufsatz nur dort, wo er sitzt
+  assert.equal(X.pick(1.125, .90, 3, 0, 0, -1), 2 << 5 | 1); for (const x of [.375, 1.875]) assert.ok(X.pick(x, .90, 3, 0, 0, -1) < 0, 'neben dem Aufsatz ist nichts');
 });
 
 test('Schraubenlöcher: vertieft ist immer die freie Seite, vorn ist keine Leiter gelocht', () => {
   const [base] = LAD; engine.x.set_targets(0, 0);
   for (let i = 0; i < 60; i++) {
-    const d = random(); d.ext = false; engine.setGrid(d, 0); engine.x.rebuild(3, 0, 0); for (let k = 0; k < 60; k++) engine.x.update(1 / 30, 8);
-    const h = [0, ...d.cols.map(c => c.cells.length), 0], w = d.cols.map(c => c.w === 80 ? .75 : .38);
+    const d = random(); engine.setGrid(d, 0); engine.x.rebuild(3, 0, 0); for (let k = 0; k < 60; k++) engine.x.update(1 / 30, 8);
+    const h = [0, ...d.cols.map(tall), 0], w = d.cols.map(c => c.w === 80 ? .75 : .38);
     for (let k = 0; k < engine.count[base.k]; k++) {
       const o = pt(base.matrix, k, 0, 0, 0), e = pt(base.matrix, k, 1, 0, 0), side = e[0] - o[0]; // die vertiefte Seite zeigt im Bauteil nach +x
       assert.ok(Math.abs(e[2] - o[2]) < 1e-3, 'Löcher zeigen nie nach vorn oder hinten');

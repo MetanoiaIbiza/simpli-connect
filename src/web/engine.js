@@ -1,5 +1,5 @@
 // Brücke zum C++-Kern
-import { COLORS, corners } from './design.js';
+import { COLORS, LOW, lifted, corners } from './design.js';
 export const MESHES = ['shelf80','back80','shelf40','back40','side','front','fhalf','door','body','wall','wallh',
   'gshelf80','gback80','gshelf40','gback40','gside',
   'tube80','tube40','seg40','seg20','base','cap','plug','conn','cin','cout','head','thread',
@@ -7,7 +7,9 @@ export const MESHES = ['shelf80','back80','shelf40','back40','side','front','fha
   'plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI','foot'];
 export const PARTS = ['base','seg40','seg20','cap','tube80','tube40','shelf80','shelf40','back80','back40','side','wall','flap','flapup','drawh','drawf','door'];
 /** Raster der echten Bauteile in Metern: Spaltenbreiten, Ebene, halbe Tiefe, Achse der untersten Rohre */
-export const W80 = .75, W40 = .38, H = .38, Z = .19, Y0 = .0473;
+export const W80 = .75, W40 = .38, H = .38, H20 = .20, Z = .19, Y0 = .0473;
+/** Höhe eines Fachs und einer ganzen Spalte in Metern. Ein 20er-Aufsatz ist niedriger. */
+export const high = m => m.t === LOW ? H20 : H, rise = c => c.cells.length * H - (lifted(c) ? H - H20 : 0);
 
 export async function createEngine(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -18,15 +20,10 @@ export async function createEngine(bytes) {
     meshes: MESHES.map((name, k) => ({ name, k, matrix: view(x.mem_mtx(k), N * 16), color: view(x.mem_col(k), N * 3), ext: view(x.mem_ext(k), N * 4), vel: view(x.mem_vel(k), N * 3) })),
     /** Raster aus dem Entwurf in den Kern schreiben */
     setGrid(d, x0) {
-      const rows = gridRows(d);
-      x.grid_begin(d.cols.length, rows.length, x0);
+      x.grid_begin(d.cols.length, Math.max(0, ...d.cols.map(c => c.cells.length)), x0);
       d.cols.forEach((c, i) => x.grid_col(i, c.w === 80 ? 1 : 0));
       x.grid_corner(d.cols.findIndex(c => c.k === 'l'), d.cols.findIndex(c => c.k === true));
-      rows.forEach((low, r) => x.grid_row(r, low ? 1 : 0));
-      d.cols.forEach((c, i) => {
-        c.cells.forEach((m, r) => x.grid_cell(r, i, c.k ? 1 : m.t, m.c, m.m));
-        if (d.ext && c.cells.length === rows.length - 1) { const m = c.cells.at(-1); x.grid_cell(rows.length - 1, i, 1, m.c, m.m); }
-      });
+      d.cols.forEach((c, i) => c.cells.forEach((m, r) => { const low = m.t === LOW; x.grid_cell(r, i, c.k || low ? 1 : m.t, m.c, m.m, low ? 1 : 0); }));
     },
   };
   return e;
@@ -40,10 +37,5 @@ export const outer = e => { e.x.bounds(); return [e.io[3] - e.io[0] + .0236, e.i
 /** Umrisse der Spalten auf dem Boden, von links nach rechts und um die Ecken herum: [x0, x1, z0, z1, Höhe, Spalte] */
 export function solids(d, x0) {
   const [l, r] = corners(d), wide = q => q.w === 80 ? W80 : W40, X = c => d.cols.slice(0, c).reduce((n, q) => n + wide(q), x0), at = (c, x, z) => r >= 0 && c > r ? [X(r + 1) - Z - z, Z + x - X(r + 1)] : c < l ? [X(l) + Z + z, Z + X(l) - x] : [x, z];
-  const seq = d.cols.map((_, c) => c), n = Math.max(0, l); return [...(n ? seq.slice(0, n + 1).reverse() : []), ...seq.slice(n)].map(c => { const q = d.cols[c], a = at(c, X(c), -Z), b = at(c, X(c) + wide(q), Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), Y0 + q.cells.length * H, c]; });
-}
-/** Ebenen von unten nach oben; true = 20-cm-Aufsatz, nur auf 40 und 80 cm (canExt in design.js) */
-export function gridRows(d) {
-  const n = Math.max(0, ...d.cols.map(c => c.cells.length));
-  return [...Array(n).fill(false), ...(d.ext ? [true] : [])];
+  const seq = d.cols.map((_, c) => c), n = Math.max(0, l); return [...(n ? seq.slice(0, n + 1).reverse() : []), ...seq.slice(n)].map(c => { const q = d.cols[c], a = at(c, X(c), -Z), b = at(c, X(c) + wide(q), Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), Y0 + rise(q), c]; });
 }

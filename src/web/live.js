@@ -122,7 +122,7 @@ export async function startLive({ wasm, geo, ao: shade }, d, { open = [], calm =
     const press = (n, v) => q$(`[data-l=${n}]`).setAttribute('aria-pressed', v), hue = (a, k) => a.forEach((v, i) => { const h = U.hue.value; h.setComponent(i, h.getComponent(i) + (v - h.getComponent(i)) * k); });
     function found() { set('aim'); say('Ziel auf die Stelle, an der es stehen soll.'); buzz(12); stand.visible = true; ghost.g.visible = true; real.g.visible = false; build = 0; U.rise.value = calm ? 1 : 0; fade = 1; shown = 0; }
     /** Leere Bühne für den nächsten Aufbau, damit wieder alle Teile einfliegen */
-    function blank() { core.setGrid({ cols: [], ext: 0 }, x0); core.x.rebuild(3, 0, 0); core.x.update(9, 9); core.x.update(9, 9); core.setGrid(d, x0); }
+    function blank() { core.setGrid({ cols: [] }, x0); core.x.rebuild(3, 0, 0); core.x.update(9, 9); core.x.update(9, 9); core.setGrid(d, x0); }
     function place() {
       if (phase !== 'aim') return; set('stand'); audio.unlock(); audio.whoosh(true, .16); buzz(22); Object.assign(aim, docked || aim); blank(); core.x.rebuild(calm ? 3 : 1, 0, 0); core.x.clear_open(); doors.clear(); all = apart = dimsOn = false; for (const n of ['open', 'apart', 'dims']) press(n, false); core.x.set_targets(0, 0); real.g.visible = true; build = 1e-4; F.wave.value = 0; fade = calm ? 0 : .5; pin = true;
       say('Mit einem Finger schieben, mit zwei Fingern drehen.', 6); tip = list.length ? 'Tippe auf eine Front, dann öffnet sie sich.' : ''; for (const [r, c] of open) toggle(r, c, true);

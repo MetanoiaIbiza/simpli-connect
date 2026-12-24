@@ -1,15 +1,15 @@
 // Das Modell für die Kamera: Stimmen die Maße in Metern, steht es auf dem Boden, fehlt nichts?
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { freeze } from '../src/web/model.js'; import { readParts, mirrored, mat } from '../src/web/parts.js'; import { createEngine, palette, centre, W80, W40, H, Z, Y0 } from '../src/web/engine.js'; import * as D from '../src/web/design.js';
+import { freeze } from '../src/web/model.js'; import { readParts, mirrored, mat } from '../src/web/parts.js'; import { createEngine, palette, centre, rise, W80, W40, Z, Y0 } from '../src/web/engine.js'; import * as D from '../src/web/design.js';
 let s = 7; const rnd = n => (s = (s * 48271) % 2147483647) % n;
-const random = () => { const low = !rnd(3); return { cols: Array.from({ length: 1 + rnd(4) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 4) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = D.carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; }), ext: low && !!rnd(4) }; }; // den 20er-Aufsatz tragen nur 40 und 80 cm
+const random = () => { const low = !rnd(3), d = { cols: Array.from({ length: 1 + rnd(4) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 4) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = D.carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; }) }; for (let n = low ? rnd(4) : 0; n > 0; n--) { const l = D.lowSpots(d); if (l.length) d.cols[l[rnd(l.length)]].cells.push({ t: D.LOW, c: rnd(7), m: rnd(3) ? 0 : 1 + rnd(3) }); } return d; }; // 20er-Aufsätze nur, wo sie passen
 const file = n => readFileSync(new URL('../src/assets/' + n, import.meta.url)), wasm = file('engine.wasm'), geo = readParts(new Uint8Array(file('parts.bin'))); geo.plater = mirrored(geo.plate);
 const box = f => { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const { geometry: g } of f.groups) { const p = g.attributes.position.array; for (let i = 0; i < p.length; i++) { const c = i % 3; if (p[i] < lo[c]) lo[c] = p[i]; if (p[i] > hi[c]) hi[c] = p[i]; } } return { lo, hi }; };
 const near = (a, b, e, why) => assert.ok(Math.abs(a - b) <= e, `${why}: ${a.toFixed(4)} statt ${b.toFixed(4)}`);
-const wide = c => c.w === 80 ? W80 : W40, tall = d => Y0 + D.height(d) * H + (d.ext ? .20 : 0), tube = .019;
+const wide = c => c.w === 80 ? W80 : W40, tall = d => Y0 + Math.max(...d.cols.map(rise)), tube = .019;
 
 test('Gerade Möbel: echte Breite, Höhe und Tiefe, Füße auf dem Boden, Standfläche mittig', async () => {
-  for (const code of ['A530A530', 'A530530A530530', 'Bd30', 'A530530530530530B430430430430430', 'A730830A411413X', 'A930D430430A430430A530530']) {
+  for (const code of ['A530A530', 'A530530A530530', 'Bd30', 'A530530530530530B430430430430430', 'A730830A411413X', 'A530530A530530e30A530530', 'B430e30A430', 'A930D430430A430430A530530']) {
     const d = D.decode(code), f = await freeze({ wasm, geo }, d), { lo, hi } = box(f), bent = D.bent(d); assert.ok(d, code);
     near(lo[1], 0, .003, code + ' Füße'); near(hi[1], tall(d) + .018, .012, code + ' Höhe'); if (bent) continue;
     const w = d.cols.reduce((n, c) => n + wide(c), 0) + tube; near(hi[0] - lo[0], w, .008, code + ' Breite'); near(hi[0] + lo[0], 0, .006, code + ' Mitte'); near(lo[2], -Z - .0095, .006, code + ' Rückseite'); near(hi[2], Z + .02, .025, code + ' Vorderseite');
@@ -25,7 +25,7 @@ test('Alle Netze sind vollständig, Schattenflächen liegen im Bild, jede Farbe 
 test('Vorhandene Teile bleiben alle im Modell; nur ein riesiges Möbel verliert Kleinteile, nie Flächen', async () => {
   const count = async d => { const e = await createEngine(wasm); palette(e); e.setGrid(d, centre(d)); e.x.rebuild(3, 0, 0); e.x.update(9, 9); return e.meshes.reduce((n, { name, k }) => n + (name === 'thread' ? 0 : e.count[k] * geo[name].index.count), 0); };
   const corners = f => f.groups.reduce((n, g) => n + g.geometry.index.count, 0), d = D.decode('A530530A730830'); assert.equal(corners(await freeze({ wasm, geo }, d)), await count(d));
-  const big = { cols: Array.from({ length: 6 }, () => ({ w: 80, cells: Array.from({ length: 6 }, () => ({ t: 4, c: 3, m: 0 })) })), ext: false }, f = await freeze({ wasm, geo }, big, [], 150000), full = await freeze({ wasm, geo }, big, [], 1e9);
+  const big = { cols: Array.from({ length: 6 }, () => ({ w: 80, cells: Array.from({ length: 6 }, () => ({ t: 4, c: 3, m: 0 })) })) }, f = await freeze({ wasm, geo }, big, [], 150000), full = await freeze({ wasm, geo }, big, [], 1e9);
   assert.ok(corners(f) < corners(full)); const area = q => q.groups.find(g => g.kind === 'paint').geometry.index.count; assert.equal(area(f), area(full));
 });
 test('Geöffnete Fächer sind auch im Modell offen', async () => {

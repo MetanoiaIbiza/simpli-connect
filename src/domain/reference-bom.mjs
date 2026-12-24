@@ -13,6 +13,47 @@ const record = value => value !== null && typeof value === 'object' && !Array.is
 const fail = (message, field) => { throw new ConfigValidationError(message, field); };
 const money = value => Math.round((value + Number.EPSILON) * 100) / 100;
 
+function topLook(cell, field) {
+  if (!record(cell) || !referenceColors.includes(cell.color)) fail('Unbekannte oder fehlende Modulfarbe.', field);
+  if (cell.material === 'glass' ? !['black', 'satin', 'clear'].includes(cell.glassFinish) : cell.material !== 'metal') fail('Ungültiges Material für den 20-cm-Aufsatz.', field);
+  return { color: cell.color, material: cell.material, ...(cell.material === 'glass' ? { glassFinish: cell.glassFinish } : {}) };
+}
+/** Ein Aufsatz ist ein offenes Fach auf der Deckfläche darunter: Er braucht nur seine eigene Deckfläche. */
+const topPanel = (cell, size) => cell.material === 'glass' ? getFlaechensetGlasArtNr(size, cell.glassFinish) : getFlaechensetArtNr(size, cell.color);
+
+/**
+ * Ergänzung der 3D-Website: ein 20-cm-Aufsatz je Spalte statt über die ganze Breite. top20 nennt je Spalte Farbe und Material, null heißt keiner.
+ * Aus 40 wird dort die ganze Leiter 60, aus 80 die ganze 100, und zwar links und rechts der Spalte. Der Nachbar ist also gleich hoch oder niedriger.
+ */
+function parseTop20(input, grid) {
+  const { top20, columns } = input;
+  if (!Array.isArray(top20) || top20.length !== columns) fail('20-cm-Aufsätze je Spalte sind unvollständig.', 'top20');
+  if (input.rowHeights.includes(20)) fail('20-cm-Aufsätze gibt es entweder je Spalte oder als ganze Reihe.', 'top20');
+  const height = col => 40 * grid.filter(row => occupied(row[col])).length + (top20[col] ? 20 : 0);
+  const ladders = Array.from({ length: columns + 1 }, (_, b) => Math.max(b ? height(b - 1) : 0, b < columns ? height(b) : 0));
+  return top20.map((cell, col) => {
+    if (cell === null) return null;
+    const field = `top20.${col}`, look = topLook(cell, field);
+    if (![60, 100].includes(height(col))) fail('Einen 20-cm-Aufsatz tragen nur Spalten mit 40 oder 80 cm Höhe.', field);
+    if (ladders[col] !== height(col) || ladders[col + 1] !== height(col)) fail('Leitern mit 60 oder 100 cm stehen nie an einem höheren Nachbarn.', field);
+    return look;
+  });
+}
+
+/** Dasselbe für Eckmöbel: runs[i].columns[j].top20. Die Spalte braucht zwei eigene Leitern, am Eckfeld hängt der Flügel ohne eigene. */
+function cornerTops(input, config, supports) {
+  const tops = [], special = new Set();
+  config.runs?.forEach((run, i) => run.columns.forEach((column, j) => {
+    const cell = input.runs[i].columns[j].top20, field = `runs.${i}.columns.${j}.top20`, levels = column.cells.length, sides = [`${i}:${j}`, `${i}:${j + 1}`];
+    if (cell === undefined || cell === null) return;
+    tops.push({ width: column.width, cell: topLook(cell, field) });
+    if (levels > 2) fail('Einen 20-cm-Aufsatz tragen nur Spalten mit 40 oder 80 cm Höhe.', field);
+    if (sides.some(key => supports[key] !== levels)) fail('Leitern mit 60 oder 100 cm stehen nie an einem höheren Nachbarn.', field);
+    sides.forEach(key => special.add(key));
+  }));
+  return { tops, special };
+}
+
 /** Bottom row is grid[0]. Returns a detached, validated configuration. */
 export function parseReferenceGridConfig(input) {
   if (!record(input)) fail('Referenzkonfiguration fehlt oder ist ungültig.', 'config');
@@ -60,7 +101,9 @@ export function parseReferenceGridConfig(input) {
       if (occupied(grid[row][col]) && !occupied(grid[row - 1][col])) fail('Das Modul benötigt Unterstützung direkt darunter.', `grid.${row}.${col}`);
     }
   }
+  const top20 = input.top20 === undefined ? undefined : parseTop20(input, grid);
   return {
+    ...(top20 ? { top20 } : {}),
     columns, rows, columnWidths: [...input.columnWidths], rowHeights: [...input.rowHeights], grid,
     material: input.material, ...(input.material === 'glass' ? { glassFinish: input.glassFinish } : {}), footType: input.footType,
   };
@@ -128,14 +171,15 @@ export function calculateReferenceBom(input) {
     const levels = Math.max(columnTops.get(boundary - 1) ?? 0, columnTops.get(boundary) ?? 0);
     if (!levels) continue;
     feet += 2;
-    const top20Count = config.rowHeights.slice(0, levels).filter(height => height === 20).length;
-    const baseHeight = (levels - top20Count) * 40;
+    const rows20 = config.rowHeights.slice(0, levels).filter(height => height === 20).length;
+    const top20Count = rows20 + Number([boundary - 1, boundary].some(col => config.top20?.[col] && columnTops.get(col) === levels));
+    const baseHeight = (levels - rows20) * 40;
     const replacesBase = top20Count > 0 && (baseHeight === 40 || baseHeight === 80);
     add(getLeiterArtNr(replacesBase ? baseHeight + 20 : Math.min(baseHeight, 200)).artNr, 1, 'Regalleitern');
     if (baseHeight > 200) add('SIM001A', (baseHeight - 200) / 40, 'Regalleiter-Erweiterungen');
     if (top20Count > Number(replacesBase)) add('SIM001B', top20Count - Number(replacesBase), 'Regalleiter-Erweiterungen 20 cm');
   }
-  for (const [col, levels] of columnTops) add(config.columnWidths[col] === 38 ? 'SIM006' : 'SIM007', (levels + 1) * 2, 'Verbindungsstangen');
+  for (const [col, levels] of columnTops) add(config.columnWidths[col] === 38 ? 'SIM006' : 'SIM007', (levels + 1 + Number(Boolean(config.top20?.[col]))) * 2, 'Verbindungsstangen');
 
   for (const { row, col, cell } of activeCells) {
     const size = config.columnWidths[col] === 38 ? 40 : 80;
@@ -167,6 +211,8 @@ export function calculateReferenceBom(input) {
       if (cell.type === 'mit-klapptuer-oben') add('SIM033', 2, 'Gasdruckdämpfer für obere Klappen');
     }
   }
+
+  config.top20?.forEach((cell, col) => { if (cell) add(topPanel(cell, config.columnWidths[col] === 38 ? 40 : 80), 1, 'Böden und Deckflächen'); });
 
   // Black standard feet belong to each ladder, not to a separate sale or pick
   // position. Only explicitly selected replacement feet enter the BOM.
@@ -251,9 +297,14 @@ export function calculateCornerBom(input) {
     entry.pieces += pieces; entry.usage.set(label, (entry.usage.get(label) ?? 0) + pieces);
     requirements.set(product.artNr, entry);
   };
-  for (const levels of geometry.ladderHeights) {
-    add(getLeiterArtNr(Math.min(40 * levels, 200)).artNr, 1, 'Regalleitern');
+  const { tops, special } = cornerTops(input, config, geometry.supportHeights);
+  for (const [key, levels] of Object.entries(geometry.supportHeights ?? geometry.ladderHeights)) {
+    add(getLeiterArtNr(special.has(key) ? 40 * levels + 20 : Math.min(40 * levels, 200)).artNr, 1, 'Regalleitern');
     if (levels > 5) add('SIM001A', levels - 5, 'Regalleiter-Erweiterungen');
+  }
+  for (const { width, cell } of tops) {
+    add(width === 38 ? 'SIM006' : 'SIM007', 2, 'Verbindungsstangen');
+    add(topPanel(cell, width === 38 ? 40 : 80), 1, 'Böden und Deckflächen');
   }
   for (const column of columns) {
     add(column.width === 38 ? 'SIM006' : 'SIM007', 2 * (column.cells.length + 1), 'Verbindungsstangen');

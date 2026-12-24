@@ -82,7 +82,7 @@ static const float W80 = .75f, W40 = .38f, WC = W40, PZ = .19f, FZ = .19f, Y0 = 
 static const float PULL = .285f, PULL_U = .27f, PULL_L = .15f;       // Auszug der Schubladen
 static const int MAXC = 16, MAXR = 10, MAXP = 3200, MAXI = 1000;
 
-struct Cell { u8 type, color, mat; };               // mat: 0 Metall, 1 satiniert, 2 klar, 3 schwarz
+struct Cell { u8 type, color, mat, low; };          // mat: 0 Metall, 1 satiniert, 2 klar, 3 schwarz. low: 20er-Aufsatz, immer das oberste Fach seiner Spalte
 struct Slot { u8 type, color, mat, row, col, sub, ao, wing; V3 p; Q q; u8 kit, unit; }; // kit: Größe der Leiter, unit: 0 Leiter, ab 1 die Aufsätze darüber
 enum State { REST, FLY, LEAVE };
 struct Part {
@@ -97,7 +97,7 @@ struct Part {
   Q hq2; float flip;                                // Seitenwand dreht sich um, sobald ein Nachbar andockt
   V3 arm, in, out; u8 kit, spare; bool lead, swap;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), meldet das Andocken, löst eine andere ab
 };
-struct Grid { int cols, rows; float w[MAXC], h[MAXR]; Cell c[MAXR][MAXC]; float x0; int cl = -1, cr = -1; }; // cl, cr: linkes und rechtes Eckfeld
+struct Grid { int cols, rows; float w[MAXC]; Cell c[MAXR][MAXC]; float x0; int cl = -1, cr = -1; }; // cl, cr: linkes und rechtes Eckfeld
 
 static Grid G;
 static Part parts[MAXP]; static int nparts;
@@ -118,7 +118,11 @@ static bool hasSides(const Cell &c) { return c.type != OPEN_BARE && c.type != OP
 static bool hasBack(const Cell &c) { return c.type != OPEN_BARE && c.type != OPEN_SIDES; }
 static const Cell *at(const Grid &g, int r, int c) { return r >= 0 && c >= 0 && r < g.rows && c < g.cols && g.c[r][c].type ? &g.c[r][c] : 0; }
 static int top(const Grid &g, int c) { int n = 0; if (c >= 0 && c < g.cols) for (int r = 0; r < g.rows; r++) if (g.c[r][c].type) n = r + 1; return n; }
-static float levelY(const Grid &g, int r) { float y = Y0; for (int i = 0; i < r; i++) y += g.h[i]; return y; }
+static float cellH(const Cell &c) { return c.low ? LOW : HIGH; }
+/** Höhe der Ebene r in Spalte c. Jede Spalte hat ihre eigene: Unter einem Aufsatz stehen nur ganze Fächer, über ihm nichts mehr. */
+static float levelY(const Grid &g, int r, int c) { const Cell *k = at(g, r - 1, c); return Y0 + r * HIGH - (k && k->low ? HIGH - LOW : 0); }
+/** Höhe einer Spalte in Schritten von 20 cm */
+static int tall(const Grid &g, int c) { int n = top(g, c); return n * 2 - (n && g.c[n - 1][c].low); }
 static float colX(const Grid &g, int c) { float x = g.x0; for (int i = 0; i < c; i++) x += g.w[i]; return x; }
 
 // Eckmöbel: Gerechnet wird in einer geraden Reihe. Spalten jenseits eines Eckfelds laufen um 90 Grad gedreht nach vorn,
@@ -149,14 +153,14 @@ static const int EXT40 = 22;
 static void layout(const Grid &g) {
   nslots = 0; for (Rungs &l : rungs) l = {0, 0, 0, 0};
   for (int b = 0; b <= g.cols; b++) {                // eine Leiter je Naht, geteilt mit dem Nachbarn
-    int a = top(g, b - 1), d = top(g, b), n = a > d ? a : d; if (!n) continue;
+    int a = tall(g, b - 1), d = tall(g, b), size = a > d ? a : d, hc = a > d ? b - 1 : b, n = top(g, hc); if (!size) continue; // Höhen in Schritten von 20 cm, hc: die höhere Spalte
     // Die Löcher gehen quer durch die Leiter. Vertieft ist die Seite, von der die Schraube kommt, also die freie. Hat sie zwei gleich hohe Nachbarn (sub = 1), passt beides.
     int l = b == g.cl ? 0 : a, r1 = g.cr >= 0 && b == g.cr + 1 ? 0 : d; Q q = l < r1 ? QY : QI;
     float x = colX(g, b); int from = nslots;
-    // Welche Leiter hierher gehört, sagt die Stückliste (reference-bom.mjs): eine ganze bis 200 cm, darüber 40er-Aufbaumodule. Mit der 20er-Ebene wird aus 40 die ganze Leiter 60 und aus 80 die ganze 100, höher gibt es sie nicht (canExt in design.js).
-    int low = 0; for (int r = 0; r < n; r++) low += g.h[r] < .3f; int high = n - low, whole = high > 5 ? 5 : high; bool plus = low && (high == 1 || high == 2); int own = high ? whole + plus : n;
-    auto rung = [&](u8 t, int r, int u) { slot(t, {x, levelY(g, r), 0}, q, r, b, 0, l == r1); Slot &s = slots[nslots - 1]; s.unit = (u8)u; s.kit = (u8)(!u ? whole * 2 + plus : EXT40); };
-    rung(P_BASE, 0, 0); for (int r = 0; r < n; r++) rung(g.h[r] < .3f ? P_SEG20 : P_SEG40, r, r < own ? 0 : r - own + 1); rung(P_CAP, n, n > own ? n - own : 0);
+    // Welche Leiter hierher gehört, sagt die Stückliste (reference-bom.mjs): eine ganze bis 200 cm, darüber 40er-Aufbaumodule. Trägt die Spalte einen 20er-Aufsatz, wird aus 40 die ganze Leiter 60 und aus 80 die ganze 100. Wo er sitzen darf, regelt fitsLow in design.js.
+    int high = size / 2, whole = high > 5 ? 5 : high, plus = size & 1, own = whole + plus;
+    auto rung = [&](u8 t, int r, int u) { slot(t, {x, levelY(g, r, hc), 0}, q, r, b, 0, l == r1); Slot &s = slots[nslots - 1]; s.unit = (u8)u; s.kit = (u8)(!u ? whole * 2 + plus : EXT40); };
+    rung(P_BASE, 0, 0); for (int r = 0; r < n; r++) rung(r < high ? P_SEG40 : P_SEG20, r, r < own ? 0 : r - own + 1); rung(P_CAP, n, n > own ? n - own : 0);
     bool nook = (g.cr >= 0 && b == g.cr) || (g.cl >= 0 && b == g.cl + 1); rungs[b] = {(short)from, (short)(nslots - from), (signed char)(nook ? ABOVE : l && r1 ? AHEAD : SIDEWAYS), (signed char)(l ? 1 : -1)};
     if (g.cr >= 0 && b > g.cr + 1) bend(g, from, 1); else if (b < g.cl) bend(g, from, 2);
   }
@@ -166,12 +170,13 @@ static void layout(const Grid &g) {
     bool after = g.cr >= 0 && c == g.cr + 1, before = g.cl >= 0 && c == g.cl - 1; // erste Spalte eines Flügels, sie hängt am Eckfeld
     int nl = c && !after && c != g.cl ? top(g, c - 1) : 0, nr = c + 1 < g.cols && !before && c != g.cr ? top(g, c + 1) : 0;
     for (int r = 0; r <= n; r++) {                   // Rohre: außen eine Schraube, zum Nachbarn ein gemeinsamer Bolzen, an der Ecke runde Verbinder
-      int hw = (after ? ROUND : nl && r <= nl ? STUD : SCREW_L) | (before ? ROUND_R : nr && r <= nr ? 0 : SCREW_R);
-      for (int s = -1; s <= 1; s += 2) slot(wide ? P_TUBE80 : P_TUBE40, {x, levelY(g, r), s * PZ}, QI, r, c, 0, s > 0, hw);
+      float y = levelY(g, r, c); auto meets = [&](int m, int o) { return m && r <= m && absf(levelY(g, r, o) - y) < .001f; }; // hat der Nachbar auf dieser Höhe auch ein Rohr?
+      int hw = (after ? ROUND : meets(nl, c - 1) ? STUD : SCREW_L) | (before ? ROUND_R : meets(nr, c + 1) ? 0 : SCREW_R);
+      for (int s = -1; s <= 1; s += 2) slot(wide ? P_TUBE80 : P_TUBE40, {x, y, s * PZ}, QI, r, c, 0, s > 0, hw);
     }
     for (int r = 0; r < n; r++) {
       const Cell *k = at(g, r, c); if (!k) continue;
-      float y = levelY(g, r), h = g.h[r], ym = y + h / 2;
+      float y = levelY(g, r, c), h = cellH(*k), ym = y + h / 2;
       if (!at(g, r - 1, c)) slot(wide ? P_SHELF80 : P_SHELF40, {x, y, 0}, QI, r, c, k, 0, 1);
       slot(wide ? P_SHELF80 : P_SHELF40, {x, y + h, 0}, QI, r, c, k, 1, at(g, r + 1, c) ? 3 : 2);
       if (hasBack(*k)) slot(wide ? P_BACK80 : P_BACK40, {x, ym, -PZ}, QI, r, c, k);
@@ -204,7 +209,7 @@ static void layout(const Grid &g) {
 /** Hauptreihe samt Eckfeldern von x0 bis x1, l und r: Länge der Flügel */
 struct Plan { float x0, x1, l, r; };
 static Plan plan(const Grid &g) { float a = colX(g, g.cl > 0 ? g.cl : 0), b = colX(g, g.cr >= 0 ? g.cr + 1 : g.cols); return {a, b, a - g.x0, colX(g, g.cols) - b}; }
-static V3 center(const Grid &g) { int n = 0; for (int c = 0; c < g.cols; c++) { int t = top(g, c); if (t > n) n = t; } Plan p = plan(g); return {(p.x0 + p.x1) / 2, levelY(g, n) / 2, maxf(p.l, p.r) / 2}; }
+static V3 center(const Grid &g) { float y = Y0; for (int c = 0; c < g.cols; c++) y = maxf(y, levelY(g, top(g, c), c)); Plan p = plan(g); return {(p.x0 + p.x1) / 2, y / 2, maxf(p.l, p.r) / 2}; }
 
 /** Richtung, in die ein Teil beim Zerlegen ausweicht (wie in den Referenzfilmen). */
 static V3 outwardLocal(const Part &p) {
@@ -273,13 +278,12 @@ EXPORT(set_palette) void set_palette(int i, float r, float g, float b) { palette
 
 EXPORT(grid_begin) void grid_begin(int cols, int rows, float x0) {
   G.cols = cols; G.rows = rows; G.x0 = x0; G.cl = G.cr = -1;
-  for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) G.c[r][c] = {0, 0, 0};
+  for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) G.c[r][c] = {0, 0, 0, 0};
 }
 EXPORT(grid_col) void grid_col(int c, int wide) { G.w[c] = wide ? W80 : W40; }
 /** Spalten l und r sind Eckfelder, -1 heißt keins: alles links von l und rechts von r läuft um die Ecke. */
 EXPORT(grid_corner) void grid_corner(int l, int r) { G.cl = l; G.cr = r; if (l >= 0) G.w[l] = WC; if (r >= 0) G.w[r] = WC; }
-EXPORT(grid_row) void grid_row(int r, int low) { G.h[r] = low ? LOW : HIGH; }
-EXPORT(grid_cell) void grid_cell(int r, int c, int type, int color, int mat) { G.c[r][c] = {(u8)type, (u8)color, (u8)mat}; }
+EXPORT(grid_cell) void grid_cell(int r, int c, int type, int color, int mat, int low) { G.c[r][c] = {(u8)type, (u8)color, (u8)mat, (u8)low}; }
 
 /** Spalten rücken zusammen oder machen Platz: Teile rechts von x verschieben, sichtbar bleibt es stetig. */
 EXPORT(shift_right_of) void shift_right_of(float x, float dx) {
@@ -334,7 +338,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   }
   V3 cc{0, 0, 0}, O{io[0], io[1], io[2]}; Q oq{io[3], io[4], io[5], io[6]}; float os = io[7];
   if (mode == 0) {
-    int nook = (int)io[8], wg = wing(G, mc); cc = {colX(G, mc) + G.w[mc] / 2, levelY(G, mr) + G.h[mr] / 2, 0};
+    int nook = (int)io[8], wg = wing(G, mc); cc = {colX(G, mc) + G.w[mc] / 2, levelY(G, mr, mc) + cellH(G.c[mr][mc]) / 2, 0};
     if (nook) { cc.x = nook == 1 ? colX(G, G.cr + 1) - (W80 + WC) / 2 : colX(G, G.cl) + (W80 + WC) / 2; cc.z = G.w[mc] / 2; }
     else if (wg) { cc = toWorld(G, cc, wg); oq = mul(oq, wg == 1 ? QWI : QW); }
   }
@@ -361,7 +365,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
     for (int i = l.from, j; i < e; i = j) {
       j = i + 1; if (match[i] >= 0 && !moves) continue; while (j < e && (moves || (match[j] < 0 && slots[j].unit == slots[i].unit))) j++;
       V3 lo = slots[i].p, hi = slots[j < e ? j : j - 1].p; Rig &g = rigs[nrigs]; bool sw = swaps[b] && !slots[i].unit; int way = sw ? l.way : (int)ABOVE; u8 w = slots[i].wing;
-      g = {(lo + hi) * .5f, turn(way == SIDEWAYS ? V3{l.side * .44f, .02f, .38f} : way == AHEAD ? V3{0, .02f, .56f} : V3{0, .62f, 0}, w), turn(way == SIDEWAYS ? V3{l.side * .5f, 0, 0} : way == AHEAD ? V3{0, 0, .9f} : V3{0, .5f, 0}, w), mode ? 1.f : minf(1, G.h[mr] / maxf(.01f, hi.y - lo.y)), (short)i, sw};
+      g = {(lo + hi) * .5f, turn(way == SIDEWAYS ? V3{l.side * .44f, .02f, .38f} : way == AHEAD ? V3{0, .02f, .56f} : V3{0, .62f, 0}, w), turn(way == SIDEWAYS ? V3{l.side * .5f, 0, 0} : way == AHEAD ? V3{0, 0, .9f} : V3{0, .5f, 0}, w), mode ? 1.f : minf(1, cellH(G.c[mr][mc]) / maxf(.01f, hi.y - lo.y)), (short)i, sw};
       for (int k = i; k < j; k++) rigOf[k] = nrigs; nrigs++;
     }
   }
@@ -648,16 +652,16 @@ EXPORT(nudge) void nudge(float x, float y, float z, float f) {
 }
 /**
  * Einzelmodul ohne Bewegung, für das Karussell. Danach stehen die Matrizen in den Ausgabepuffern.
- * kind: 1 breit, 2 Eckstück. Das Eckstück ist ein L aus offenem 80er, Eckfeld und Flügel, der Flügel trägt den Modultyp.
+ * kind: 1 breit, 2 Eckstück, 4 nur 20 cm hoch. Das Eckstück ist ein L aus offenem 80er, Eckfeld und Flügel, der Flügel trägt den Modultyp. Der 20er-Aufsatz hat keine Füße.
  * which 0: alles, 1: ohne Fronten, 2 und 3: nur die erste oder zweite Front, v weit geöffnet, 9: nur das 80er am Eckstück, sonst fehlt es. Rückgabe: Zahl der Fronten.
  */
 EXPORT(thumb) int thumb(int type, int kind, int color, int mat, int which, float v) {
-  static Grid g; bool nook = kind & 2; Cell own{(u8)type, (u8)color, (u8)mat}; int n0 = nook ? 2 : 0; g.rows = 1; g.h[0] = HIGH; g.cols = n0 + 1; g.cl = -1; g.cr = nook ? 1 : -1;
-  g.w[0] = W80; g.w[1] = WC; g.c[0][0] = {OPEN_FULL, (u8)color, 0}; g.c[0][1] = {OPEN_BARE, (u8)color, 0}; g.w[n0] = kind & 1 ? W80 : W40; g.c[0][n0] = own; g.x0 = nook ? -(W80 + WC) / 2 : -g.w[0] / 2;
-  V3 mid{0, Y0 + HIGH / 2, nook ? g.w[2] / 2 : 0}; layout(g); for (int k = 0; k < MESHES; k++) cnt[k] = 0;
+  static Grid g; bool nook = kind & 2; Cell own{(u8)type, (u8)color, (u8)mat, (u8)(kind >> 2 & 1)}; int n0 = nook ? 2 : 0; g.rows = 1; g.cols = n0 + 1; g.cl = -1; g.cr = nook ? 1 : -1;
+  g.w[0] = W80; g.w[1] = WC; g.c[0][0] = {OPEN_FULL, (u8)color, 0, 0}; g.c[0][1] = {OPEN_BARE, (u8)color, 0, 0}; g.w[n0] = kind & 1 ? W80 : W40; g.c[0][n0] = own; g.x0 = nook ? -(W80 + WC) / 2 : -g.w[0] / 2;
+  V3 mid{0, Y0 + cellH(own) / 2, nook ? g.w[2] / 2 : 0}; layout(g); for (int k = 0; k < MESHES; k++) cnt[k] = 0;
   int fronts = 0; curV = {0, 0, 0}; lite = true;
   for (int i = 0; i < nslots; i++) {
-    Slot &s = slots[i]; bool f = isFront(s.type); int n = f ? 2 + fronts++ : nook && s.col == 0 ? 9 : 1; if (which && which != n) continue;
+    Slot &s = slots[i]; bool f = isFront(s.type); int n = f ? 2 + fronts++ : nook && s.col == 0 ? 9 : 1; if ((which && which != n) || (own.low && s.type == P_BASE)) continue;
     Part p = Part(); p.type = s.type; p.mat = s.mat; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing; p.rgb = WHITE; p.cp = s.p - mid; p.cq = s.q; p.cs = 1; seat(p);
     if (f && v > 0) openPose(p, v, p.cp, p.cq); draw(p, 1, 0, true);
   }
@@ -670,7 +674,7 @@ EXPORT(pick) int pick(float ox, float oy, float oz, float dx, float dy, float dz
     int wg = wing(G, c); float O[3] = {ox, oy, oz}, D[3] = {dx, dy, dz}; // Strahl in die gerade Reihe zurückdrehen
     if (wg == 1) { float xs = colX(G, G.cr + 1); O[0] = xs + oz - PZ; O[2] = xs - WC / 2 - ox; D[0] = dz; D[2] = -dx; }
     if (wg == 2) { float xs = colX(G, G.cl); O[0] = xs + PZ - oz; O[2] = ox - xs - WC / 2; D[0] = -dz; D[2] = dx; }
-    float ex = openV[r][c] > .2f ? .22f : 0, lo[3] = {colX(G, c), levelY(G, r), -PZ}, hi[3] = {lo[0] + G.w[c], lo[1] + G.h[r], PZ + .01f + ex + hoverV * .3f}, a = 0, b = 1e9f;
+    float ex = openV[r][c] > .2f ? .22f : 0, lo[3] = {colX(G, c), levelY(G, r, c), -PZ}, hi[3] = {lo[0] + G.w[c], lo[1] + cellH(G.c[r][c]), PZ + .01f + ex + hoverV * .3f}, a = 0, b = 1e9f;
     for (int k = 0; k < 3; k++) { float inv = 1 / (absf(D[k]) < 1e-7f ? 1e-7f : D[k]), t0 = (lo[k] - O[k]) * inv, t1 = (hi[k] - O[k]) * inv; if (t0 > t1) { float t = t0; t0 = t1; t1 = t; } a = maxf(a, t0); b = minf(b, t1); }
     if (a <= b && a < best) { best = a; hit = r * 32 + c; }
   }
