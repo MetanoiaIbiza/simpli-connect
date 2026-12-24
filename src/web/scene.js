@@ -380,7 +380,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(), hazeC = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
   const mirrorCam = new THREE.PerspectiveCamera();
   const tintN = new THREE.Color();
-  let want = 'nordic', swapT = 1, prep = 0, since = 0, busy = 0, seen = 0, built = null, waits = false, moving = false;
+  let want = 'nordic', swapT = 1, prep = 0, since = 0, busy = 0, seen = 0, lag = 0, built = null, waits = false, moving = false;
   /** Raumstil wechseln: kurz abblenden, im Dunkeln umziehen, wieder aufblenden */
   function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible || prep) prep = 0, warm(); }
   /** Zimmer im Leerlauf herrichten: Dateien holen (1), Stück für Stück einrichten (2), Programme übersetzen (3), fertig (4). Erst dann geht es hinein, bis dahin bleibt das bisherige Bild. */
@@ -433,7 +433,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** @param s {day, room, lift, dt, time, zoom, car, shutter, tint} */
   function render(s) {
     if (R.getContext().isContextLost()) return; fit(); shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
-    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo) warm(); { const t = performance.now(), gap = Math.min(1e3, t - seen); seen = t; furnishOn(s.room && !s.photo ? Math.max(24, gap / 2) : gap / 8); rays.idle(performance.now() - t); } /* Je langsamer das Gerät, desto größer die Schritte. Wartet jemand, bekommt das Zimmer so viel Zeit wie die Bühne */ waits = !!s.room && !s.photo && (prep < 4 || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || prep === 4 || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = inside() && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm;
+    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo) warm(); { const t = performance.now(), gap = Math.min(1e3, lag, lag = t - seen); /* das kürzere der letzten beiden Bilder: Nach einer Pause, etwa im Shop, ist nur eins lang, das Gerät aber nicht langsam */ seen = t; furnishOn(s.room && !s.photo ? Math.max(24, gap / 2) : gap / 8); rays.idle(performance.now() - t); } /* Je langsamer das Gerät, desto größer die Schritte. Wartet jemand, bekommt das Zimmer so viel Zeit wie die Bühne */ waits = !!s.room && !s.photo && (prep < 4 || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || prep === 4 || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = inside() && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm;
     if (moving && !rm) { moving = false; prep = 1; } // mitten im Umzug hinausgegangen: draußen weitermachen
     if (rm && !s.car) { // Standbild zum Speichern: zeigt das alte Zimmer, oder das neue, wenn der Umzug schon läuft. Es wartet nicht und bleibt hell
       if (moving) { rooms.work(true); moving = false; order(); } if (rooms.style && hullB && !rooms.laid) { rooms.layout(hullB, H > W * 1.05, 1); rooms.lamps(hullB, dayV > .5, now); rooms.peek(cam, 1); } swapT = 1;
