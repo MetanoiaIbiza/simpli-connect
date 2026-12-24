@@ -6,7 +6,8 @@ simpli connect konfigurator
 ## Bedienung
 - Einstieg: Der Logo-Film geht ohne Schnitt in die Szene über, die Kamera fährt mit Dolly-Zoom aus einer Stadt aus Drahtregalen zurück, Bedienung und Module fliegen ein. Ohne Film beginnt die Seite gleich mit der Kamerafahrt. Geteilte Links öffnen direkt das Möbel, bei „Bewegung reduzieren“ entfällt die Fahrt.
 - Leere Bühne: Ein Hologramm zeigt den Platz für das erste Modul. Antippen, Punkt antippen oder Modul hinziehen setzt es genau dorthin. „Weiterbauen“ holt den letzten Entwurf zurück.
-- Modul im Karussell wählen, leuchtenden Punkt antippen: Das Modul fliegt genau dorthin und verbindet sich Teil für Teil.
+- Modul im Karussell wählen, leuchtenden Punkt antippen: Das Modul fliegt genau dorthin und verbindet sich Teil für Teil. Das günstigste Modul steht am Anfang in der Mitte, die nächsten abwechselnd rechts und links davon.
+- Leitern folgen der Stückliste. Kommt ein Fach dazu oder weg, geht die alte Leiter als Ganzes und die passende Größe kommt: 40, 60, 80, 100, 120, 160 oder 200 cm, darüber Aufsätze. In „Zerlegen“ leuchtet beim Antippen einer Leiter genau diese Größe.
 - Tippen auf das mittlere Modul baut rechts an. Mit dem Finger ans Möbel ziehen: Es rastet magnetisch am nächsten Punkt ein.
 - „80“, „40“ und „Ecke“ stehen direkt unter dem Karussell. Eckstücke gehen links, rechts, beidseitig (U-Form) und gestapelt.
 - Tippen auf das Möbel: Öffnen, Tauschen, Entfernen. Ziehen dreht, zwei Finger zoomen, Doppeltippen holt nah heran.
@@ -20,13 +21,13 @@ simpli connect konfigurator
 ## Aufbau
 | Ordner | Inhalt |
 |---|---|
-| `src/engine` | C++-Kern: Teileliste, geteilte Leitern, Ecken, Montageablauf, Federn. `room.cpp` liest Kanten, Fluchtpunkte, Neigung und Wände aus einem Zimmerfoto. Beides wird zu WebAssembly. |
+| `src/engine` | C++-Kern: Teileliste, geteilte Leitern und ihr Tausch, Ecken, Montageablauf, Federn. `room.cpp` liest Kanten, Fluchtpunkte, Neigung und Wände aus einem Zimmerfoto. Beides wird zu WebAssembly. |
 | `src/blender` | Blender-Skript, das die Original-Bauteile (GLB) aufbereitet, und die Schatten einbackt |
 | `src/web` | Oberfläche, Licht, Karussell, Hologramm, Neigen, Klang, Fotobühne (three.js). Räume: `rooms.js` baut und beleuchtet das Zimmer, `styles.js` beschreibt die sechs Stile, `stock.js` lädt die Fotoscans. `textures.js` und `plants.js` rechnen feine Struktur, Terrazzo und die einfacheren Zimmer ohne Fotoscans. Shop: `shop.js` zeichnet die Kacheln nacheinander auf dieselbe Leinwand, `shop-data.js` enthält das Sortiment, `shop-parts.js` baut die Einzelteile. `sharp.js` passt die Schärfe an langsame Geräte an. Live-Kamera: `camera.js` wählt den Weg je Gerät, `live.js` ist die Kamera auf Android (WebXR), `model.js` schreibt die Modell-Datei für iPhone und iPad (USDZ), `qr.js` den QR-Code |
 | `src/zimmer` | Skripte, die aus freien Fotoscans (CC0) die Dateien in `src/assets/zimmer` machen. Quellen und Urheber: `src/zimmer/QUELLEN.md` |
 | `intro` | Logo-Film: Abspieler mit Übergang in die Seite, Blender-Quellen, Ton (siehe `intro/README.md`) |
 | `site/spiele` | Die drei Spiele, eine eigene Seite aus einfachen Modulen ohne Bauschritt: Änderungen direkt dort. `app` Spiellogik (Snake: `schlange.js` Spiel und Bild, `glieder.js` Bauteile und Biegen im Grafikchip, `snake.js` Bedienung), `daten` gebackenes Regal, Stimmen und Körpererkennung, `lib` three.js und MediaPipe (Lizenzen in `LIZENZEN.txt`) |
-| `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026) |
+| `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026). Die Modulfarben in `src/web/design.js` sind die Materialfarben aus den Original-Dateien. |
 
 ## Bauen
 ```sh

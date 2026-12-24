@@ -83,7 +83,7 @@ static const float PULL = .285f, PULL_U = .27f, PULL_L = .15f;       // Auszug d
 static const int MAXC = 16, MAXR = 10, MAXP = 3200, MAXI = 1000;
 
 struct Cell { u8 type, color, mat; };               // mat: 0 Metall, 1 satiniert, 2 klar, 3 schwarz
-struct Slot { u8 type, color, mat, row, col, sub, ao, wing; V3 p; Q q; };
+struct Slot { u8 type, color, mat, row, col, sub, ao, wing; V3 p; Q q; u8 kit, unit; }; // kit: Größe der Leiter, unit: 0 Leiter, ab 1 die Aufsätze darüber
 enum State { REST, FLY, LEAVE };
 struct Part {
   bool alive; u8 type, color, mat, row, col, sub, ao, wing, state, group;
@@ -95,7 +95,7 @@ struct Part {
   V3 pp; bool seen;                                 // Lage im letzten Bild, für die Bewegungsunschärfe
   float ex, sep, fix, sl, sr;                       // zerlegt, Kleinteile abgehoben, Fortschritt des Verschraubens, Schraube links und rechts
   Q hq2; float flip;                                // Seitenwand dreht sich um, sobald ein Nachbar andockt
-  V3 arm; bool lead, spare;                         // Leiter: Abstand zum Drehpunkt ihres Flugs, meldet das Andocken, Kappe unter einem anfliegenden Aufsatz
+  V3 arm, in, out; u8 kit, spare; bool lead, swap;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), meldet das Andocken, löst eine andere ab
 };
 struct Grid { int cols, rows; float w[MAXC], h[MAXR]; Cell c[MAXR][MAXC]; float x0; int cl = -1, cr = -1; }; // cl, cr: linkes und rechtes Eckfeld
 
@@ -140,19 +140,24 @@ static void slot(u8 t, V3 p, Q q, int r, int c, const Cell *cell = 0, int sub = 
   if (nslots < MAXP) slots[nslots++] = {t, cell ? cell->color : (u8)0, cell ? cell->mat : (u8)0, (u8)r, (u8)c, (u8)sub, (u8)ao, 0, p, q};
 }
 
-static struct Rungs { short from, n; } rungs[MAXC + 2]; // Leiter je Naht: ihre Stücke in slots, von unten nach oben
+enum Way { AHEAD, SIDEWAYS, ABOVE };                 // Weg einer Leiter an ihren Platz: zwischen zwei Modulen von vorn, außen von der Seite, innen an der Ecke von oben
+static struct Rungs { short from, n; signed char way, side; } rungs[MAXC + 2]; // Leiter je Naht: ihre Stücke in slots, von unten nach oben. side: freie Seite, -1 links, 1 rechts
+/** Größen in Schritten von 20 cm. Ganze Leitern sind 2, 3, 4, 5, 6, 8 und 10, dazu kommen zwei Aufsätze. */
+static const int EXT20 = 21, EXT40 = 22;
 
 /** Raster nach Bauteilen. Stückzahlen entsprechen der Original-Stückliste (Test: tests/engine.test.mjs). */
 static void layout(const Grid &g) {
-  nslots = 0; for (Rungs &l : rungs) l = {0, 0};
+  nslots = 0; for (Rungs &l : rungs) l = {0, 0, 0, 0};
   for (int b = 0; b <= g.cols; b++) {                // eine Leiter je Naht, geteilt mit dem Nachbarn
     int a = top(g, b - 1), d = top(g, b), n = a > d ? a : d; if (!n) continue;
     // Die Löcher gehen quer durch die Leiter. Vertieft ist die Seite, von der die Schraube kommt, also die freie. Hat sie zwei gleich hohe Nachbarn (sub = 1), passt beides.
     int l = b == g.cl ? 0 : a, r1 = g.cr >= 0 && b == g.cr + 1 ? 0 : d; Q q = l < r1 ? QY : QI;
     float x = colX(g, b); int from = nslots;
-    slot(P_BASE, {x, Y0, 0}, q, 0, b, 0, l == r1);
-    for (int r = 0; r < n; r++) slot(g.h[r] < .3f ? P_SEG20 : P_SEG40, {x, levelY(g, r), 0}, q, r, b, 0, l == r1);
-    slot(P_CAP, {x, levelY(g, n), 0}, q, n, b, 0, l == r1); rungs[b] = {(short)from, (short)(nslots - from)};
+    // Welche Leiter hierher gehört, sagt die Stückliste (reference-bom.mjs): eine ganze bis 200 cm. Aus 40 und 80 wird mit der 20er-Ebene 60 und 100, sonst kommt ein Aufsatz oben drauf.
+    int low = 0; for (int r = 0; r < n; r++) low += g.h[r] < .3f; int high = n - low, whole = high > 5 ? 5 : high; bool plus = low && (high == 1 || high == 2); int own = high ? whole + plus : n;
+    auto rung = [&](u8 t, int r, int u) { slot(t, {x, levelY(g, r), 0}, q, r, b, 0, l == r1); Slot &s = slots[nslots - 1]; s.unit = (u8)u; s.kit = (u8)(!u ? whole * 2 + plus : g.h[own + u - 1] < .3f ? EXT20 : EXT40); };
+    rung(P_BASE, 0, 0); for (int r = 0; r < n; r++) rung(g.h[r] < .3f ? P_SEG20 : P_SEG40, r, r < own ? 0 : r - own + 1); rung(P_CAP, n, n > own ? n - own : 0);
+    bool nook = (g.cr >= 0 && b == g.cr) || (g.cl >= 0 && b == g.cl + 1); rungs[b] = {(short)from, (short)(nslots - from), (signed char)(nook ? ABOVE : l && r1 ? AHEAD : SIDEWAYS), (signed char)(l ? 1 : -1)};
     if (g.cr >= 0 && b > g.cr + 1) bend(g, from, 1); else if (b < g.cl) bend(g, from, 2);
   }
   for (int c = 0; c < g.cols; c++) {
@@ -219,12 +224,24 @@ static V3 paint(int c) { return {palette[c & 7][0], palette[c & 7][1], palette[c
 static void ev(int kind, V3 p, float a) { if (nevents < 256) { float *e = events[nevents++]; e[0] = kind; e[1] = p.x; e[2] = p.y; e[3] = p.z; e[4] = a; } }
 
 static inline bool ladder(u8 type) { return type <= P_CAP; }
+/** Leiterstücke, die nicht mehr zum Aufbau zählen, aber noch da sind: die alte Kappe unter einem anfliegenden Aufsatz, und die alte Leiter, bis die passende kommt */
+enum Spare { NEEDED, OLD_CAP, OLD_LADDER };
+/** Der Stapel, zu dem ein Leiterstück gehört: die Leiter einer Naht samt Aufsätzen, eine alte Leiter ist ein eigener. */
+static int stack(const Part &p) { return p.col + (p.spare == OLD_LADDER ? 64 : 0); }
 /** Hängen zwei Leiterstücke gerade starr zusammen? Beide stehen, oder beide fliegen im selben Verband. */
 static bool joined(const Part &a, const Part &b) {
-  return ladder(a.type) && ladder(b.type) && a.col == b.col && a.state == b.state && (a.state == REST || (a.t == b.t && a.ts == b.ts && len(a.p0 - b.p0) < 1e-4f));
+  return ladder(a.type) && ladder(b.type) && stack(a) == stack(b) && a.state == b.state && (a.state == REST || (a.t == b.t && a.ts == b.ts && len(a.p0 - b.p0) < 1e-4f));
 }
 /** Steht das Stück, oder ist es auf dem letzten Zentimeter? */
 static bool seated(const Part &p) { return p.state == REST || (p.state == FLY && p.t >= p.ts + p.td * .74f); }
+/** So lange vor dem Andocken der neuen Leiter geht die alte. */
+static const float AWAY = .42f;
+/** Steht die Leiter, oder ist ihr Platz schon frei für sie? Ein Aufsatz muss dafür sitzen. */
+static bool stands(const Part &p) { return p.kit < EXT20 && p.state == FLY ? p.t > p.ts - AWAY : seated(p); }
+/** Eine Leiter oder ein Aufsatz geht als Ganzes um den Drehpunkt hub. */
+static void depart(const short *unit, int n, V3 hub, V3 d, Q turnBy, float t) {
+  for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; q.arm = q.cp - hub; q.state = LEAVE; q.spare = NEEDED; q.t = t; q.p0 = hub; q.q0 = q.cq; q.s0 = q.cs; q.p1 = hub + d; q.q1 = mul(turnBy, q.cq); }
+}
 /** Vertiefungen auf die andere Seite, sonst ist die Leiter gleich. */
 static void flip(Part &p, Q q) { p.cq = mul(p.cq, QY); p.q0 = mul(p.q0, QY); p.q1 = mul(p.q1, QY); p.hq = q; }
 /** Nach einem Stoß schwingt eine Leiter als Ganzes: Ihre Stücke teilen sich Auslenkung und Tempo, ein anfliegender Aufsatz schwingt mit. */
@@ -283,13 +300,13 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   for (int i = 0; i < nslots; i++) if (!ladder(slots[i].type)) for (int j = 0; j < nparts; j++)
     if (!used[j] && fits(parts[j], slots[i]) && len(parts[j].home - slots[i].p) < .003f && (slots[i].type == P_SIDE ? parts[j].sub == slots[i].sub : same(parts[j].hq, slots[i].q))) { match[i] = j; used[j] = true; break; }
   auto rung = [](const Part &p, const Rungs &l, bool place) { for (int i = l.from; i < l.from + l.n; i++) if (p.type == slots[i].type && (place ? len(p.home - slots[i].p) < .003f : p.row == slots[i].row)) return i; return -1; };
-  static short keep[MAXC + 2]; for (int b = 0; b < MAXC + 2; b++) { // Rücken zwei Leitern an dieselbe Stelle, bleibt eine ganz, die andere geht ganz. keep: ihre alte Naht
+  static short keep[MAXC + 2]; for (int b = 0; b < MAXC + 2; b++) { // Es bleibt nur, wo schon die passende Größe steht, und immer eine ganze. keep: ihr Stapel
     const Rungs &l = rungs[b]; keep[b] = -1; if (!l.n) continue; const Slot &s = slots[l.from]; float best = 0;
-    for (int j = 0; j < nparts; j++) { const Part &f = parts[j]; if (used[j] || rung(f, l, true) != l.from || !(same(f.hq, s.q) || same(f.hq, mul(s.q, QY)))) continue;
-      float w = 1 - minf(len(f.off) + (f.state == FLY ? .5f : 0), .9f); for (int m = 0; m < nparts; m++) w += !used[m] && parts[m].col == f.col && rung(parts[m], l, true) >= 0;
-      if (w > best) { best = w; keep[b] = f.col; } }
+    for (int j = 0; j < nparts; j++) { const Part &f = parts[j]; if (used[j] || rung(f, l, true) != l.from || f.kit != s.kit || !(same(f.hq, s.q) || same(f.hq, mul(s.q, QY)))) continue;
+      float w = 1 - minf(len(f.off) + (f.state == FLY ? .5f : 0), .9f); for (int m = 0; m < nparts; m++) w += !used[m] && stack(parts[m]) == stack(f) && rung(parts[m], l, true) >= 0;
+      if (w > best) { best = w; keep[b] = stack(f); } }
     if (keep[b] < 0) continue;
-    for (int m = 0; m < nparts; m++) if (!used[m] && parts[m].col == keep[b]) { int i = rung(parts[m], l, true); if (i >= 0 && match[i] < 0) { match[i] = m; used[m] = true; } }
+    for (int m = 0; m < nparts; m++) if (!used[m] && stack(parts[m]) == keep[b]) { int i = rung(parts[m], l, true); if (i >= 0 && match[i] < 0) { match[i] = m; used[m] = true; } }
     if (s.sub) { Q q = parts[match[l.from]].hq; for (int i = l.from; i < l.from + l.n; i++) slots[i].q = q; } // passt sie beidseitig, bleibt sie, wie sie steht
   }
   if (mode != 3) for (int i = 0; i < nslots; i++) if (match[i] < 0 && !ladder(slots[i].type)) { // Wanderteile: gleiche Sorte, kürzester Weg
@@ -300,10 +317,20 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   if (mode != 3) for (Rungs &l : rungs) {            // Leitern wandern nur am Stück: gleiche Höhe, kürzester Weg
     if (!l.n || match[l.from] >= 0) continue; float best = 1.7f; int foot = -1; V3 to = slots[l.from].p;
     for (int j = 0; j < nparts; j++) if (!used[j] && parts[j].type == P_BASE && len(parts[j].home - to) < best) {
-      int all = 0, hit = 0; for (int m = 0; m < nparts; m++) { const Part &q = parts[m]; if (!q.alive || q.state == LEAVE || !ladder(q.type) || q.col != parts[j].col) continue; all++; hit += !used[m] && !q.spare && joined(q, parts[j]) && rung(q, l, false) >= 0; }
+      int all = 0, hit = 0; for (int m = 0; m < nparts; m++) { const Part &q = parts[m]; if (!q.alive || q.state == LEAVE || !ladder(q.type) || stack(q) != stack(parts[j])) continue; all++; hit += !used[m] && !q.spare && joined(q, parts[j]) && rung(q, l, false) >= 0; }
       if (all == l.n && hit == l.n) { best = len(parts[j].home - to); foot = j; }
     }
     if (foot >= 0) for (int m = 0; m < nparts; m++) if (!used[m] && joined(parts[m], parts[foot])) { match[rung(parts[m], l, false)] = m; used[m] = true; parts[m].group = 200; }
+  }
+  static bool swaps[MAXC + 2];                       // Kommt an eine Naht eine andere Größe, bleibt die alte Leiter stehen, bis die passende neben ihr schwebt
+  for (int b = 0; b < MAXC + 2; b++) {
+    const Rungs &l = rungs[b]; swaps[b] = false; if (!l.n || mode == 1 || mode == 3) continue;
+    const Slot &s = slots[l.from]; const Part *next = match[l.from] < 0 || parts[match[l.from]].group == 200 ? 0 : &parts[match[l.from]]; if (next && (next->state != FLY || next->t > next->ts - AWAY)) continue;
+    int foot = -1; for (int j = 0; j < nparts; j++) { const Part &f = parts[j]; if (!used[j] && f.type == P_BASE && len(f.home - s.p) < .003f && stands(f) && (foot < 0 || f.spare == OLD_LADDER)) foot = j; }
+    if (foot < 0) continue; swaps[b] = true; static short unit[MAXR * 2]; int n = 0, old = stack(parts[foot]); V3 out = l.way == SIDEWAYS ? V3{l.side * .42f, .40f, -.12f} : l.way == AHEAD ? V3{0, .66f, 0} : V3{0, .08f, -.55f};
+    for (int m = 0; m < nparts && n < MAXR * 2; m++) if (!used[m] && ladder(parts[m].type) && stack(parts[m]) == old && stands(parts[m])) { unit[n++] = m; used[m] = true; }
+    for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; if (q.spare == OLD_CAP) for (int m = 0; m < n; m++) { const Part &e = parts[unit[m]]; if (e.type != P_CAP && e.kit >= EXT20 && len(e.home - q.home) < .003f) q.alive = false; } } // unter einem Aufsatz, der schon sitzt
+    for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; q.spare = OLD_LADDER; q.col = b; q.wing = s.wing; q.out = turn(out, s.wing); }
   }
   V3 cc{0, 0, 0}, O{io[0], io[1], io[2]}; Q oq{io[3], io[4], io[5], io[6]}; float os = io[7];
   if (mode == 0) {
@@ -314,72 +341,78 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   V3 mid = center(G);
   short capped[MAXC + 2]; for (short &c : capped) c = -1; // oberstes Stück, unter dem noch eine alte Kappe sitzt
   for (int i = 0; i < nslots; i++) if (slots[i].type == P_SEG40 || slots[i].type == P_SEG20) // Kommt eine Leiter oben drauf, bleibt die alte Kappe, bis der Aufsatz sitzt
-    for (int j = 0; j < nparts; j++) if (!used[j] && parts[j].type == P_CAP && parts[j].col == keep[slots[i].col] && len(slots[i].p - parts[j].home) < .003f) { Part &p = parts[j]; p.spare = used[j] = true; capped[slots[i].col] = i; p.col = slots[i].col; p.wing = slots[i].wing; if (!same(p.hq, slots[i].q)) flip(p, slots[i].q); }
+    for (int j = 0; j < nparts; j++) if (!used[j] && parts[j].type == P_CAP && stack(parts[j]) == keep[slots[i].col] && len(slots[i].p - parts[j].home) < .003f) { Part &p = parts[j]; p.spare = OLD_CAP; used[j] = true; capped[slots[i].col] = i; p.col = slots[i].col; p.wing = slots[i].wing; if (!same(p.hq, slots[i].q)) flip(p, slots[i].q); }
   for (int j = 0; j < nparts; j++) if (parts[j].alive && !used[j] && parts[j].state != LEAVE) { // Ausflug
     Part &p = parts[j]; if (ladder(p.type)) {        // die ganze Leiter, oder der ganze Aufsatz nach oben weg
-      static short unit[MAXR + 8]; int n = 0; bool foot = false, seen = false; V3 hub{0, 0, 0}; for (int m = j; m < nparts && n < MAXR + 8; m++) if (parts[m].alive && !used[m] && parts[m].state != LEAVE && (joined(parts[m], p) || (ladder(parts[m].type) && parts[m].col == p.col && seated(parts[m]) && seated(p)))) { unit[n++] = m; hub = hub + parts[m].cp; foot |= parts[m].type == P_BASE; seen |= parts[m].seen; }
+      static short unit[MAXR + 8]; int n = 0; bool foot = false, seen = false; V3 hub{0, 0, 0}; for (int m = j; m < nparts && n < MAXR + 8; m++) if (parts[m].alive && !used[m] && parts[m].state != LEAVE && (joined(parts[m], p) || (ladder(parts[m].type) && stack(parts[m]) == stack(p) && seated(parts[m]) && seated(p)))) { unit[n++] = m; hub = hub + parts[m].cp; foot |= parts[m].type == P_BASE; seen |= parts[m].seen; }
       if (!seen) { for (int k = 0; k < n; k++) parts[unit[k]].alive = false; continue; }
-      hub = hub * (1.f / n); V3 d = foot ? (hub - mid) * .5f + V3{rs() * .1f, .25f + rnd() * .3f, .1f} : V3{(hub.x - mid.x) * .1f, .34f + rnd() * .14f, .05f}; Q r = axis({rs(), rs(), rs()}, foot ? .35f : .12f); float t = -rnd() * .08f;
-      for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; q.arm = q.cp - hub; q.state = LEAVE; q.spare = false; q.t = t; q.p0 = hub; q.q0 = q.cq; q.s0 = q.cs; q.p1 = hub + d; q.q1 = mul(r, q.cq); }
-      continue;
+      hub = hub * (1.f / n); V3 d = foot ? (hub - mid) * .5f + V3{rs() * .1f, .25f + rnd() * .3f, .1f} : V3{(hub.x - mid.x) * .1f, .34f + rnd() * .14f, .05f}; Q r = axis({rs(), rs(), rs()}, foot ? .35f : .12f);
+      depart(unit, n, hub, d, r, -rnd() * .08f); continue;
     }
     if (!p.seen) { p.alive = false; continue; }      // war noch in keinem Bild
     V3 o = outward(p); V3 d = o * 1.1f + (p.home - mid) * .5f + V3{rs() * .1f, .25f + rnd() * .3f, .1f};
     p.state = LEAVE; p.t = -rnd() * .08f; p.p0 = p.cp; p.q0 = p.cq; p.s0 = p.cs; p.p1 = p.cp + d; p.q1 = mul(axis({rs(), rs(), rs()}, 1.2f), p.cq);
   }
   float jitter[MAXC + 2]; V3 jv[MAXC + 2]; for (int b = 0; b < MAXC + 2; b++) { jitter[b] = rnd(); jv[b] = {rs(), rnd(), rs()}; }
-  struct Rig { V3 hub; float wait; short host, first; } rig[MAXC + 2]; // was an einer Leiter neu ist, kommt als ein Stück: Drehpunkt in der Mitte
-  for (int b = 0; b < MAXC + 2; b++) if (rungs[b].n) {
-    int f = rungs[b].from, n = rungs[b].n, u = 0; while (u < n && match[f + u] >= 0 && parts[match[f + u]].group != 200) u++;
-    rig[b] = {(slots[f + (u < n ? u : 0)].p + slots[f + n - 1].p) * .5f, 0, -1, (short)(f + u)};
-    if (u && u < n) { const Part &q = parts[rig[b].host = match[f + u - 1]]; if (q.state == FLY) rig[b].wait = q.ts + q.td - q.t; } // host: Ende der Leiter, auf die das Neue kommt
+  // Was neu ist, kommt in ganzen Stücken: jede Leiter und jeder Aufsatz ist ein Verband mit eigenem Drehpunkt in der Mitte. Wandert ein Stapel, bleibt er zusammen.
+  struct Rig { V3 hub, cloud, in; float fit; short first; bool swap; }; static Rig rigs[(MAXC + 2) * (MAXR + 1)]; static short rigOf[MAXP], at[MAXP]; int nrigs = 0;
+  for (int b = 0; b < MAXC + 2; b++) {
+    const Rungs &l = rungs[b]; int e = l.from + l.n; bool moves = l.n && match[l.from] >= 0 && parts[match[l.from]].group == 200;
+    for (int i = l.from, j; i < e; i = j) {
+      j = i + 1; if (match[i] >= 0 && !moves) continue; while (j < e && (moves || (match[j] < 0 && slots[j].unit == slots[i].unit))) j++;
+      V3 lo = slots[i].p, hi = slots[j < e ? j : j - 1].p; Rig &g = rigs[nrigs]; bool sw = swaps[b] && !slots[i].unit; int way = sw ? l.way : (int)ABOVE; u8 w = slots[i].wing;
+      g = {(lo + hi) * .5f, turn(way == SIDEWAYS ? V3{l.side * .44f, .02f, .38f} : way == AHEAD ? V3{0, .02f, .56f} : V3{0, .62f, 0}, w), turn(way == SIDEWAYS ? V3{l.side * .5f, 0, 0} : way == AHEAD ? V3{0, 0, .9f} : V3{0, .5f, 0}, w), mode ? 1.f : minf(1, G.h[mr] / maxf(.01f, hi.y - lo.y)), (short)i, sw};
+      for (int k = i; k < j; k++) rigOf[k] = nrigs; nrigs++;
+    }
   }
   int free = 0; auto fresh = [&]() { while (free < MAXP && parts[free].alive) free++; if (free >= MAXP) return false; if (free >= nparts) nparts = free + 1; parts[free] = Part(); parts[free].alive = true; return true; };
   auto cap = [](Part &p, const Slot &s, const Part &q) { // Kappe auf dem Ende q einer Leiter: Sie gehört sofort dazu und macht jede Bewegung mit
-    p.type = P_CAP; p.row = s.row; p.col = s.col; p.sub = s.sub; p.wing = s.wing; p.home = s.p; p.hq = s.q; p.cq = q.cq; p.cs = q.cs; p.cp = q.cp + rot(mul(q.cq, conj(q.hq)), s.p - q.home) * q.cs; p.rgb = paint(0);
+    p.type = P_CAP; p.row = s.row; p.col = s.col; p.sub = s.sub; p.wing = s.wing; p.kit = q.kit; p.in = q.in; p.home = s.p; p.hq = s.q; p.cq = q.cq; p.cs = q.cs; p.cp = q.cp + rot(mul(q.cq, conj(q.hq)), s.p - q.home) * q.cs; p.rgb = paint(0);
     p.state = q.state; p.t = q.t; p.tc = q.tc; p.ts = q.ts; p.td = q.td; p.p0 = q.p0; p.p1 = q.p1; p.q0 = q.q0; p.q1 = q.q1; p.s0 = q.s0; p.off = q.off; p.vel = q.vel; p.seedv = q.seedv; p.arm = q.arm + (s.p - q.home); seat(p);
   };
   for (int i = 0; i < nslots; i++) {
-    Slot &s = slots[i]; bool lad = ladder(s.type); float ord = ORDER[s.type]; Rig &g = rig[lad ? s.col : 0]; V3 aim = lad ? g.hub : s.p; // aim: Ziel des Drehpunkts
+    Slot &s = slots[i]; bool lad = ladder(s.type), flies = lad && (match[i] < 0 || parts[match[i]].group == 200); float ord = ORDER[s.type]; const Rig &g = rigs[flies ? rigOf[i] : 0]; V3 aim = flies ? g.hub : s.p; // aim: Ziel des Drehpunkts
     if (match[i] >= 0) {
-      Part &p = parts[match[i]]; bool travel = p.group == 200; p.group = 0; p.spare = false;
+      Part &p = parts[at[i] = match[i]]; bool travel = p.group == 200; p.group = 0; p.spare = NEEDED; p.kit = s.kit;
       if (lad && same(p.hq, mul(s.q, QY))) flip(p, s.q);
       p.color = s.color; p.mat = s.mat; p.row = s.row; p.col = s.col; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing;
       if (travel) {
-        p.home = s.p; p.hq = s.q; p.flip = 0; float up = lad ? .55f : .06f; V3 at = p.cp;
-        if (lad) { p.arm = s.p - aim; p.lead = i == g.first; p.seedv = jitter[s.col]; at = p.cp - rot(mul(p.cq, conj(s.q)), p.arm) * p.cs; }
-        V3 m = mix(at, aim, .5f) + V3{0, up, lad ? 0 : (s.type == P_BACK80 || s.type == P_BACK40 ? -.5f : .42f)};
-        launch(p, at, p.cq, p.cs, m, mul(axis({rs(), rs(), rs()}, lad ? 0 : .5f), s.q), .45f, mode == 0 ? .75f + ord * .13f : .40f + ord * .05f, .45f);
+        p.home = s.p; p.hq = s.q; p.flip = 0; float up = lad ? .55f : .06f; V3 now = p.cp;
+        if (lad) { p.arm = s.p - aim; p.in = g.in; p.swap = g.swap; p.lead = i == g.first; p.seedv = jitter[s.col]; now = p.cp - rot(mul(p.cq, conj(s.q)), p.arm) * p.cs; }
+        V3 m = g.swap && lad ? aim + g.cloud : mix(now, aim, .5f) + V3{0, up, lad ? 0 : (s.type == P_BACK80 || s.type == P_BACK40 ? -.5f : .42f)};
+        launch(p, now, p.cq, p.cs, m, mul(axis({rs(), rs(), rs()}, lad ? 0 : .5f), s.q), .45f, mode == 0 ? .75f + ord * .13f : .40f + ord * .05f, .45f);
       } else {
         p.home = s.p; if (mode == 3) { p.hq = s.q; p.flip = 0; } else if (!same(p.flip > 0 ? p.hq2 : p.hq, s.q)) { p.hq2 = s.q; p.flip = same(p.hq, s.q) ? 0 : mode == 0 ? 1.75f : .25f; }
       }
       continue;
     }
     if (!fresh()) break;
-    if (lad && i == g.first && g.host >= 0 && mode != 3) {
-      if (s.type == P_CAP) { cap(parts[free], s, parts[g.host]); continue; }
-      if (capped[s.col] != i) { cap(parts[free], s, parts[g.host]); parts[free].spare = true; if (!fresh()) break; } // bis der neue Aufsatz sitzt
+    if (lad && i == g.first && s.type != P_BASE && mode != 3) { // Darunter steht schon eine Leiter, oder sie ist auch gerade unterwegs
+      if (s.type == P_CAP) { cap(parts[free], s, parts[at[i - 1]]); at[i] = free; continue; }
+      if (capped[s.col] != i) { cap(parts[free], s, parts[at[i - 1]]); parts[free].spare = OLD_CAP; if (!fresh()) break; } // bis der neue Aufsatz sitzt
     }
-    Part &p = parts[free]; p.type = s.type; p.color = s.color; p.mat = s.mat; p.row = s.row; p.col = s.col; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing;
+    at[i] = free; Part &p = parts[free]; p.kit = s.kit; p.type = s.type; p.color = s.color; p.mat = s.mat; p.row = s.row; p.col = s.col; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing;
     p.home = s.p; p.hq = s.q; p.rgb = paint(s.color); p.seedv = rnd(); p.cs = 1; p.cp = s.p; p.cq = s.q;
-    float j = lad ? jitter[s.col] : p.seedv; V3 o = outward(p); if (lad) { p.seedv = j; p.arm = s.p - aim; p.lead = i == g.first; }
+    float j = lad ? jitter[s.col] : p.seedv; V3 o = outward(p); if (lad) { p.seedv = j; p.arm = s.p - aim; p.in = g.in; p.swap = g.swap; p.lead = i == g.first; }
     V3 jj = lad ? jv[s.col] : V3{rs(), rs(), rs()};
     V3 ref = mode == 0 ? cc : mid;
     V3 rel = s.p - ref; if (lad) { rel.y = 0; o = {rel.x > 0 ? .30f : -.30f, .04f, 0}; if (p.wing) o = {0, .04f, rel.z > 0 ? .30f : -.30f}; }
-    V3 cloud = aim + V3{rel.x * .45f, rel.y * .45f, rel.z * .45f} + o * .56f + jj * .025f + V3{0, .10f, 0};
+    V3 cloud = aim + (lad && g.swap ? g.cloud : V3{rel.x * .45f, rel.y * .45f, rel.z * .45f} + o * .56f + V3{0, .10f, 0}) + jj * .025f;
     Q cq = mul(axis(jj, (lad ? .05f : ord < 1 ? .05f : .16f) * (.5f + j)), s.q);
     if (mode == 3) { p.state = REST; seat(p); continue; }
     if (mode == 0) {
-      launch(p, O + rot(oq, aim - cc) * os, mul(oq, s.q), os, cloud, cq, .58f + j * .16f, .92f + ord * .15f + j * .07f, .40f);
+      V3 rim = aim - cc; float fit = 1; if (lad) { rim.y = 0; fit = g.fit; } // im Karussell ist das Modul eine Ebene hoch, größere Leitern wachsen beim Losfliegen auf ihr Maß
+      launch(p, O + rot(oq, rim) * os, mul(oq, s.q), os * fit, cloud, cq, .58f + j * .16f, .92f + ord * .15f + j * .07f, .40f);
     } else {
       // Einflug von außerhalb des Bildes, waagerecht nach der Seite des Bauteils
       float far = mode == 1 ? 3.4f : 1.2f, sd = rel.x + (j - .5f) * .5f > 0 ? 1.f : -1.f;
       V3 from = cloud + V3{sd * far * (ord < 1 ? 1.2f : 1) * (.8f + .4f * j), .12f + jj.y * .25f + (lad ? .5f : 0), (jj.z * .3f + .15f) * far * .5f};
+      if (lad && g.swap) from = cloud + V3{g.cloud.x * 2, .10f, g.cloud.z * 1.5f}; // die passende kommt gleich von der Seite, auf der sie andockt
       Q fq = mul(axis({jj.x * .4f, 1, jj.z * .3f}, sd * (lad ? .25f : .7f)), s.q);
       if (mode == 1) launch(p, from, fq, 1.f, cloud, cq, .65f + ord * .16f + j * .22f, 1.40f + ord * .20f + j * .12f + (lad ? 0 : s.row * .05f), .5f);
       else launch(p, from, fq, .3f, cloud, cq, .40f + j * .1f, .42f + ord * .07f + j * .05f, .34f);
     }
-    if (lad) p.ts = maxf(p.ts, g.wait - p.td + .08f); // ein Aufsatz wartet, bis die Leiter darunter steht
+    if (lad && s.unit) { const Part &h = parts[at[g.first - 1]]; if (h.state == FLY) p.ts = maxf(p.ts, h.ts + h.td - h.t - p.td + (h.t > 0 ? .08f : .24f)); } // ein Aufsatz wartet, bis die Leiter darunter steht
   }
   if (mode == 0) for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].state == REST) { // Das Möbel macht Platz
     V3 d = parts[i].home - cc; float l = len(d) + .15f, f = .55f / (l * l + .35f); V3 o = outward(parts[i]);
@@ -391,7 +424,7 @@ EXPORT(set_targets) void set_targets(float explode, float hover) { explodeT = ex
 /** Zerlegen: wie weit die Teile seitlich und nach oben auseinanderfahren. Hochkant ist eher Platz in der Höhe. */
 static float spreadX = 1, spreadY = 1;
 EXPORT(set_spread) void set_spread(float x, float y) { spreadX = x; spreadY = y; }
-/** Eine Teilesorte leuchten lassen. mask: Bit je PartType, color und mat: -1 für alle, v: Stärke */
+/** Eine Teilesorte leuchten lassen. mask: Bit je PartType, color und mat: -1 für alle, bei Leitern ist color die Größe, v: Stärke */
 static unsigned markMask = 0; static int markColor = -1, markMat = -1; static float markV = 0;
 EXPORT(mark) void mark(int mask, int color, int mat, float v) { markMask = (unsigned)mask; markColor = color; markMat = mat; markV = v; }
 EXPORT(jump_hover) void jump_hover(float v) { hoverT = hoverV = v; for (int i = 0; i < nparts; i++) parts[i].hk = v; }
@@ -515,19 +548,26 @@ EXPORT(update) int update(float dt, float colorRate) {
   static bool see[MAXR][MAXC]; float apart = maxf(explodeV, hoverV), rest = 1 - smooth(apart * 6); bool all = apart > 0 || explodeT > 0 || hoverT > 0;
   for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) see[r][c] = all || openV[r][c] > .0005f;
   for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].state == FLY && isFront(parts[i].type)) see[parts[i].row][parts[i].col] = true;
+  static bool loose[MAXC + 2]; for (bool &l : loose) l = false; // Naht, an der gerade getauscht wird: Dort sind die Schrauben heraus
+  for (int i = 0; i < nparts; i++) { // Schwebt die passende Leiter neben ihrem Platz, macht die alte Platz
+    const Part &f = parts[i]; if (!f.alive || f.type != P_BASE || f.state == LEAVE) continue; if (f.swap && !seated(f)) loose[f.col] = true;
+    if (f.spare != OLD_LADDER) continue; float left = 0; for (int j = 0; j < nparts; j++) { const Part &q = parts[j]; if (q.alive && q.type == P_BASE && q.state == FLY && !q.spare && len(q.home - f.home) < .003f) left = q.ts - q.t; } if (left > AWAY) continue;
+    static short unit[MAXR + 8]; int n = 0, old = stack(f); V3 hub{0, 0, 0}, d = f.out; for (int j = 0; j < nparts && n < MAXR + 8; j++) { const Part &q = parts[j]; if (q.alive && ladder(q.type) && q.state != LEAVE && stack(q) == old) { unit[n++] = j; hub = hub + q.cp; } }
+    depart(unit, n, hub * (1.f / n), d, axis({d.z, 0, -d.x}, .5f * len(V3{d.x, 0, d.z}) * minf(1, 3.f / n)), 0); // hohe Leitern neigen sich weniger, damit sie die neue nicht streifen
+  }
   for (int i = 0; i < nparts; i++) {
     Part &p = parts[i]; if (!p.alive) continue;
     // Farbe läuft als Welle durchs Möbel
     V3 want = paint(p.color); float wave = 1 - expneg(dt * colorRate);
     if (p.cdelay > 0) p.cdelay -= dt; else p.rgb = mix(p.rgb, want, wave);
-    p.glow *= expneg(dt * 5.f); if (markV > 0 && (markMask >> p.type & 1) && (markColor < 0 || p.color == markColor) && (markMat < 0 || p.mat == markMat)) p.glow = maxf(p.glow, markV);
+    p.glow *= expneg(dt * 5.f); if (markV > 0 && (markMask >> p.type & 1) && (markColor < 0 || (ladder(p.type) ? p.kit : p.color) == markColor) && (markMat < 0 || p.mat == markMat)) p.glow = maxf(p.glow, markV);
     if (p.state == LEAVE) {
       p.t += dt; float u = clamp01(p.t / .55f), e = u * u * (3 - 2 * u);
       float k = 1 - u * u * u; p.cq = nlerp(p.q0, p.q1, e); p.cp = mix(p.p0, p.p1, e) + rot(mul(p.cq, conj(p.q0)), p.arm) * k; p.cs = p.s0 * k; flying++;
       if (u >= 1) { p.alive = false; continue; }
       p.sep = maxf(p.sep, e); p.sl = minf(p.sl, 1 - e); p.sr = minf(p.sr, 1 - e); track(p, dt); draw(p, 1 - e, 0, true); continue;
     }
-    if (p.spare) {                                   // Der Aufsatz schiebt sich über die alte Kappe
+    if (p.spare == OLD_CAP) {                        // Der Aufsatz schiebt sich über die alte Kappe
       bool open = false; for (int j = 0; j < nparts && !open; j++) { const Part &q = parts[j]; open = q.alive && q.state == FLY && (q.type == P_SEG40 || q.type == P_SEG20) && !seated(q) && len(q.home - p.home) < .003f; }
       if (!open) { p.alive = false; continue; }
     }
@@ -542,7 +582,7 @@ EXPORT(update) int update(float dt, float colorRate) {
       if (p.fix < 1) { p.fix = minf(1, p.fix + dt / .42f); flying++; }
       p.sep = rail ? 1 - smooth(p.fix * 2.2f) : 0;
       if (rail) for (int k = 0; k < 2; k++) {
-        float &t = k ? p.sr : p.sl, want = (p.ao & (k ? SCREW_R : SCREW_L)) && p.fix > .4f ? 1 : 0; if (t == want) continue;
+        float &t = k ? p.sr : p.sl, want = (p.ao & (k ? SCREW_R : SCREW_L)) && p.fix > .4f && !loose[p.col + k] ? 1 : 0; if (t == want) continue;
         if (want > t && t == 0) ev(7, p.home + rot(p.hq, {(k ? .5f : -.5f) * (p.type == P_TUBE80 ? W80 : W40), 0, 0}), .5f);
         t += maxf(-dt / .5f, minf(dt / .5f, want - t)); flying++;
       }
@@ -576,7 +616,7 @@ EXPORT(update) int update(float dt, float colorRate) {
         V3 A = mix(p.p0, m, u), Bq = mix(m, cl, u); p.cp = mix(A, Bq, u); p.cq = nlerp(p.q0, cq, u); p.cs = p.s0 + (1 - p.s0) * u; shade = 1 - u;
       } else {
         float u = clamp01((p.t - p.ts) / p.td), e = u * u * (3 - 2 * u); e = e * .35f + (1 - (1 - u) * (1 - u) * (1 - u)) * .65f;
-        V3 in = o; if (ladder(p.type)) in = {0, .5f, 0}; if (rail) in = W({p.seedv > .5f ? .9f : -.9f, 0, 0}); // Rohre schieben sich seitlich ein
+        V3 in = ladder(p.type) ? p.in : o; if (rail) in = W({p.seedv > .5f ? .9f : -.9f, 0, 0}); // Rohre schieben sich seitlich ein
         V3 dock = aim + in * .26f, A = mix(cl, dock, e), Bq = mix(dock, aim, e);
         p.cp = mix(A, Bq, e); p.cq = nlerp(cq, q, smooth(u * 1.15f)); shade *= u;
         if (u >= 1) {                                // eingerastet, eine Leiter meldet sich dabei nur einmal
@@ -640,6 +680,8 @@ EXPORT(pick) int pick(float ox, float oy, float oz, float dx, float dy, float dz
 EXPORT(bounds) void bounds() {
   V3 m = center(G); Plan p = plan(G); io[0] = p.x0; io[3] = p.x1; io[1] = 0; io[4] = m.y * 2 + .0183f; io[2] = -PZ; io[5] = PZ + .03f + maxf(p.l, p.r); io[6] = p.l; io[7] = p.r;
 }
+/** Zahl der Leitern oder Aufsätze einer Größe, für den Abgleich mit der Stückliste. */
+EXPORT(count_kit) int count_kit(int kit) { int n = 0; for (int i = 0; i < nparts; i++) { const Part &p = parts[i]; n += p.alive && p.state != LEAVE && !p.spare && p.kit == kit && (kit >= EXT20 ? p.type == P_SEG20 || p.type == P_SEG40 : p.type == P_BASE); } return n; }
 /** Zahl der sichtbaren Teile je Sorte, für den Abgleich mit der Stückliste. */
 EXPORT(count_type) int count_type(int t) { int n = 0; for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].state != LEAVE && !parts[i].spare && parts[i].type == t) n++; return n; }
 

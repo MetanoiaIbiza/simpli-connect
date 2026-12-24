@@ -1,9 +1,10 @@
 // Entwurf: Datenmodell, Regeln, Preis. Die Preisrechnung ist unverändert euer Original (src/domain).
 import { calculateReferenceBom, calculateCornerBom } from '../domain/reference-bom.mjs';
 
+/** Farbwerte aus den Original-Dateien des Herstellers (Materialfarben der Teile), dieselben wie im Logo-Film */
 export const COLORS = [
-  { key: 'weiss', name: 'Weiß', hex: '#f4f4ef' }, { key: 'grau', name: 'Schwarzgrau', hex: '#2b2c2f' }, { key: 'blau', name: 'Blau', hex: '#2b4bd0' },
-  { key: 'gelb', name: 'Gelb', hex: '#eac443' }, { key: 'gruen', name: 'Grün', hex: '#3f8757' }, { key: 'orange', name: 'Orange', hex: '#e08237' }, { key: 'rot', name: 'Rot', hex: '#c93f34' },
+  { key: 'weiss', name: 'Weiß', hex: '#f0ede2' }, { key: 'grau', name: 'Schwarzgrau', hex: '#3e3e3c' }, { key: 'blau', name: 'Blau', hex: '#00baf6' },
+  { key: 'gelb', name: 'Gelb', hex: '#f5df00' }, { key: 'gruen', name: 'Grün', hex: '#009e23' }, { key: 'orange', name: 'Orange', hex: '#f86b00' }, { key: 'rot', name: 'Rot', hex: '#eb2b18' },
 ];
 export const MATERIALS = [
   { name: 'Metall', material: 'metal' }, { name: 'Satiniert', material: 'glass', glassFinish: 'satin' },
@@ -18,11 +19,17 @@ export const TYPES = [null,
   { key: 'abschliessbare-tueren', name: 'Abschließbar', many: 'Türen' }, { key: 'abschliessbar-rechts', name: 'Abschließbar', many: 'Türen' }];
 export const hasFront = t => t >= 5;
 const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
-export const carouselTypes = (w, m) => LIST[m ? 'glass' : 'metal'][w];
+const rings = new Map(), one = (t, m, w) => ({ w, cells: [{ t, c: 3, m }] });
+/** Reihenfolge im Karussell nach Preis: Das günstigste Modul steht beim Start in der Mitte, die nächsten abwechselnd rechts und links davon. Zu sehen sind am Anfang also die fünf günstigsten. */
+function ring(key, list, cols) {
+  if (!rings.has(key)) { const o = [], n = list.length; list.map(q => [bom({ cols: cols(q), ext: false }).totalPrice, q]).sort((a, b) => a[0] - b[0]).forEach(([, q], i) => { o[i % 2 ? (i + 1) / 2 : (n - i / 2) % n] = q; }); rings.set(key, o); }
+  return rings.get(key);
+}
+export const carouselTypes = (w, m) => ring(`${w} ${m}`, LIST[m ? 'glass' : 'metal'][w], t => [one(t, m, w)]);
 /** Eckstücke: Eckfeld plus Flügel. Der Name sagt, was der Flügel kann. */
 const NOOKS = { metal: [[4, 80, 'Offene Ecke'], [9, 80, 'Ecke mit Türen'], [5, 80, 'Ecke mit Klappe'], [7, 80, 'Ecke, Doppelschublade'], [8, 80, 'Ecke mit Schublade'], [6, 80, 'Ecke, Klappe oben'], [12, 80, 'Ecke, abschließbar'], [4, 40, 'Kleine Ecke'], [11, 40, 'Kleine Ecke mit Tür']], // Türanschlag vorn, damit sie nicht vor der anderen Front aufgeht
   glass: [[4, 80, 'Offene Ecke'], [3, 80, 'Ecke ohne Rückwand'], [2, 80, 'Ecke ohne Seiten'], [4, 40, 'Kleine Ecke']] };
-export const nookTypes = m => NOOKS[m ? 'glass' : 'metal'];
+export const nookTypes = m => ring(`k ${m}`, NOOKS[m ? 'glass' : 'metal'], ([t, w]) => [one(4, 0, 80), { ...one(4, 0, 40), k: true }, one(t, m, w)]);
 /** Spiegelbild: Tür links wird Tür rechts */
 export const flip = t => t === 10 ? 11 : t === 11 ? 10 : t;
 export const MAX_COLS = 12, MAX_ROWS = 10;

@@ -22,7 +22,7 @@ async function boot() {
     paint: i => { if (S.d.cols.every(q => q.cells.every(m => m.m || m.c === i))) return S.d; remember(); S.d.cols.forEach(q => q.cells.forEach(m => { m.c = i; })); S.color = i; car.color(i); apply(2); return S.d; } });
   S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = D.decode(location.hash); // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
-  build(); match(); fillCar(5); // Klappe, wie im Entwurf
+  build(); match(); fillCar(); // das günstigste zuerst
   addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
   apply(direct ? 3 : 1); if (S.bullet && !calm && !direct && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
   if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01;
@@ -90,11 +90,13 @@ function spread(ph) {
 }
 const BIT = Object.fromEntries(PARTS.map((p, i) => [p, 1 << i])), bits_ = (...l) => l.reduce((n, k) => n | BIT[k], 0);
 /** Artikel der Stückliste und welche Teile im 3D-Modell dazugehören */
-const SORT = [[/^SIM(001B?|00[2-5]|060|100)$/, bits_('base', 'seg40', 'seg20', 'cap')], [/^SIM007/, BIT.tube80], [/^SIM006/, BIT.tube40], [/^SIM(011|013|015)/, bits_('shelf80', 'back80')], [/^SIM(010|012|014)/, bits_('shelf40', 'back40', 'side')], [/^SIM032/, bits_('flap', 'flapup')], [/^SIM033/, BIT.flapup], [/^SIM018$/, bits_('drawh', 'drawf')], [/^SIM018-/, BIT.drawh], [/^SIM025/, BIT.drawf], [/^SIM019/, BIT.door], [/^SIM1000/, BIT.door], [/^SIM023/, BIT.wall]];
+const SORT = [[/^SIM(001[AB]?|00[2-5]|060|100)$/, bits_('base', 'seg40', 'seg20', 'cap')], [/^SIM007/, BIT.tube80], [/^SIM006/, BIT.tube40], [/^SIM(011|013|015)/, bits_('shelf80', 'back80')], [/^SIM(010|012|014)/, bits_('shelf40', 'back40', 'side')], [/^SIM032/, bits_('flap', 'flapup')], [/^SIM033/, BIT.flapup], [/^SIM018$/, bits_('drawh', 'drawf')], [/^SIM018-/, BIT.drawh], [/^SIM025/, BIT.drawf], [/^SIM019/, BIT.door], [/^SIM1000/, BIT.door], [/^SIM023/, BIT.wall]];
+/** Größe einer Leiter im 3D-Modell, in Schritten von 20 cm. 21 und 22 sind die Aufsätze (src/engine/engine.cpp) */
+const RUNGS = { SIM001: 2, SIM060: 3, SIM002: 4, SIM100: 5, SIM003: 6, SIM004: 8, SIM005: 10, SIM001B: 21, SIM001A: 22 };
 const TONE = { white: 0, grey: 1, blue: 2, yellow: 3, green: 4, orange: 5, red: 6 }, GLASS = { SIM012s: 3, SIM013: 3, SIM014: 1, SIM015: 1, SIM014K: 2, SIM015K: 2 };
 let marked = null;
 function listParts() {
-  const items = D.bom(S.d).items.map(q => { const t = TONE[q.id.split('-').pop()], g = GLASS[q.id]; return { ...q, mask: (SORT.find(([r]) => r.test(q.id)) || [0, 0])[1], color: t ?? -1, mat: g ?? (t === undefined ? -1 : 0), look: t !== undefined ? D.COLORS[t].hex : g ? ['', '#cfd8dd', 'linear-gradient(135deg,#e8f1f6,#a9c0cc)', '#15171a'][g] : 'linear-gradient(135deg,#f3f4f6,#8b9097 55%,#dfe2e6)' }; }), n = k => (k % 1 ? `${Math.floor(k) || ''}½` : k) + ' ×';
+  const items = D.bom(S.d).items.map(q => { const t = TONE[q.id.split('-').pop()], g = GLASS[q.id]; return { ...q, mask: (SORT.find(([r]) => r.test(q.id)) || [0, 0])[1], color: t ?? RUNGS[q.id] ?? -1, mat: g ?? (t === undefined ? -1 : 0), look: t !== undefined ? D.COLORS[t].hex : g ? ['', '#cfd8dd', 'linear-gradient(135deg,#e8f1f6,#a9c0cc)', '#15171a'][g] : 'linear-gradient(135deg,#f3f4f6,#8b9097 55%,#dfe2e6)' }; }), n = k => (k % 1 ? `${Math.floor(k) || ''}½` : k) + ' ×';
   const row = $('#parts .row'), key = items.map(q => q.id).join(), left = key === S.partKey ? row.scrollLeft : 0; S.partKey = key; S.items = items; if (marked && !items.some(q => q.id === marked)) marked = null;
   row.innerHTML = items.map(q => { const t = q.mask ? 'button' : 'span'; return `<${t}${q.mask ? ` data-part="${q.id}" aria-pressed="${q.id === marked}"` : ''}><i style="--c:${q.look}"></i><b>${n(q.quantity)} ${esc(q.name)}</b><small>${euro(q.total)}</small></${t}>`; }).join(''); row.scrollLeft = left; say();
 }

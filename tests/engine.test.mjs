@@ -92,6 +92,40 @@ test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
   assert.ok(seen > 5000); X.set_targets(0, 0); for (let i = 0; i < 400; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d));
 });
 
+// ---------- Welche Leiter steht wo: 40, 60, 80, 100, 120, 160, 200, darüber Aufsätze ----------
+const KIT = { SIM001: 2, SIM060: 3, SIM002: 4, SIM100: 5, SIM003: 6, SIM004: 8, SIM005: 10, SIM001B: 21, SIM001A: 22 };
+const ordered = d => { const l = bom(d).items; return Object.fromEntries(Object.keys(KIT).map(id => [id, l.filter(q => q.id === id).reduce((n, q) => n + q.quantity, 0)])); }, built = () => Object.fromEntries(Object.entries(KIT).map(([id, k]) => [id, engine.x.count_kit(k)]));
+test('Jede Leiter hat die Größe aus der Stückliste, auch mitten im Umbau', () => {
+  const seen = new Set(), tall = () => { const d = random(); for (const c of d.cols) for (let n = rnd(4); n > 0 && c.cells.length < 8; n--) c.cells.push({ t: 4, c: rnd(7), m: 0 }); return d; };
+  for (let i = 0; i < 500; i++) {
+    const d = rnd(4) ? tall() : nook(rnd(3)) ?? tall(); if (!valid(d)) continue; engine.setGrid(d, 0); engine.x.rebuild(1 + rnd(3), 0, 0); for (let k = rnd(50); k > 0; k--) engine.x.update(1 / 30, 8);
+    const want = ordered(d); assert.deepEqual(built(), want, encode(d)); for (const id in want) if (want[id]) seen.add(id);
+  } assert.deepEqual([...seen].sort(), Object.keys(KIT).sort(), 'jede Größe kam vor');
+});
+/** Abstand zweier Strecken */
+function between([p, q], [r, s]) {
+  const d = q.map((v, i) => v - p[i]), e = s.map((v, i) => v - r[i]), w = p.map((v, i) => v - r[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], in01 = v => Math.max(0, Math.min(1, v)), A = dot(d, d), B = dot(d, e), C = dot(e, e), D = dot(d, w), E = dot(e, w), den = A * C - B * B;
+  let u = den > 1e-9 ? in01((B * E - C * D) / den) : 0, v = (B * u + E) / C; if (v < 0 || v > 1) { v = in01(v); u = in01((B * v - D) / A); } return gap(p.map((x, i) => x + d[i] * u), r.map((x, i) => x + e[i] * v));
+}
+/** Luft zwischen einer Leiter, die geht oder kommt, und allen anderen. Wer unterwegs ist, wird kleiner gezeichnet, unter halber Größe ist die Leiter schon fast weg. */
+function clearance() {
+  const base = LAD[0], moving = Array.from({ length: engine.count[base.k] }, (_, i) => { const o = pt(base.matrix, i, 0, 0, 0); return { o, k: gap(pt(base.matrix, i, 0, 0, 1), o), up: pt(base.matrix, i, 0, 1, 0).map((v, j) => v - o[j]) }; }).filter(q => q.k > .5 && q.k < .999); if (!moving.length) return 1;
+  const goes = a => moving.some(({ o, k, up }) => { const h = gap(a.rods[2][0].map((v, j) => (v + a.rods[2][1][j]) / 2), o) / k; return Math.abs(k - a.k) < 1e-4 && gap(o.map((v, j) => v + up[j] * h), a.rods[2][0].map((v, j) => (v + a.rods[2][1][j]) / 2)) < 3e-3; }); // steht auf diesem Fußstück
+  const l = LAD.slice(1, 3).flatMap(m => Array.from({ length: engine.count[m.k] }, (_, i) => { const at = (y, z) => pt(m.matrix, i, 0, y, z), h = m.name === 'seg40' ? .38 : .2; return { k: gap(at(0, .5), at(0, -.5)), rods: [[at(0, -.19), at(h, -.19)], [at(0, .19), at(h, .19)], [at(0, -.19), at(0, .19)], [at(h, -.19), at(h, .19)]] }; }));
+  let least = 1; for (const a of l) if (goes(a)) for (const b of l) if (b.k > .999) for (const r of a.rods) for (const q of b.rods) least = Math.min(least, between(r, q) - .0095 * (a.k + b.k)); return least;
+}
+test('Beim Aufstocken und Abnehmen wird die ganze Leiter getauscht, die alte steht, bis die neue da ist, und beide berühren sich nicht', () => {
+  const X = engine.x, bases = () => Array.from({ length: engine.count[LAD[0].k] }, (_, i) => pt(LAD[0].matrix, i, 0, 0, 0)), cell = () => ({ t: 4, c: 3, m: 0 }); X.set_targets(0, 0);
+  for (const ext of [false, true]) {
+    const d = { cols: [2, 1].map(n => ({ w: 80, cells: Array.from({ length: n }, cell) })), ext }; settle(d); let before = ordered(d);
+    const step = (mode, r, what) => { engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, 0); X.rebuild(mode, r, 0); let left = 1, t = 0; const bare = [0, 0];
+      while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; const e = loose(), air = clearance(); assert.equal(e, null, `${what}: ${e}`); assert.ok(air > 0, `${what}: Leitern stoßen nach ${t.toFixed(2)} s zusammen, ${(air * 100).toFixed(1)} cm`); const l = bases(); [0, .75].forEach((x, i) => { if (!l.some(p => Math.hypot(p[0] - x, p[2]) < .02 && p[1] < .06)) bare[i] += 1 / 60; }); }
+      assert.equal(left, 0, what); assert.ok(Math.max(...bare) < .95, `${what}: ${Math.max(...bare).toFixed(2)} s ohne Leiter`); const now = ordered(d); assert.deepEqual(built(), now, what); assert.notDeepEqual(now, before, what); before = now; };
+    for (let n = 3; n <= 7; n++) { d.cols[0].cells.push(cell()); step(0, n - 1, `auf ${n} Fächer${ext ? ' mit Aufsatz' : ''}`); }
+    for (let n = 6; n >= 2; n--) { d.cols[0].cells.pop(); step(2, 0, `zurück auf ${n} Fächer${ext ? ' mit Aufsatz' : ''}`); }
+  }
+});
+
 test('Schraubenlöcher: vertieft ist immer die freie Seite, vorn ist keine Leiter gelocht', () => {
   const [base] = LAD; engine.x.set_targets(0, 0);
   for (let i = 0; i < 60; i++) {
