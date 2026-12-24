@@ -15,4 +15,9 @@ const packed = single ? '<script>window.ZIMMER={' + names.map(n => JSON.stringif
 const notes = ['three', 'uqr', '@fontsource-variable/archivo', '@fontsource-variable/inter'].map(n => `${n}\n\n${readFileSync(`node_modules/${n}/LICENSE`, 'utf8').trim()}`).join('\n\n\n').replaceAll('-->', '- ->'); // Lizenzen der eingebauten Bibliotheken und Schriften gehören in jede Kopie der Seite
 const html = readFileSync('src/web/index.html', 'utf8').replace(/<script[^>]*>\s*\/\*JS\*\//, m => packed + m).replace('/*CSS*/', () => css.outputFiles[0].text).replace('/*JS*/', () => js.outputFiles[0].text.replaceAll('</script', '<\\/script')).replace('</body>', () => `<!--\nVerwendete Bibliotheken und Schriften\n\n${notes}\n-->\n</body>`);
 if (!single) cpSync('src/host/_headers', 'site/_headers'); // Antwort-Kopfzeilen für Cloudflare
+// Die Spiele haben keinen eigenen Bauschritt, bekommen von hier aber die Original-Bauteile samt Kern, damit Snake dieselben Module zeigt wie der Konfigurator
+if (!single) {
+  const kit = await build({ ...o, entryPoints: ['src/web/spielteile.js'], format: 'esm', alias: { three: './three.js' }, external: ['./three.js'], plugins: [{ name: 'ohne-preise', setup: b => b.onResolve({ filter: /reference-bom/ }, a => ({ path: resolve(a.resolveDir, a.path), sideEffects: false })) }], banner: { js: '// Gebaut von tools/build.mjs aus src/web/spielteile.js, nicht von Hand ändern' } });
+  writeFileSync('site/spiele/lib/konfigurator.js', kit.outputFiles[0].text); for (const [from, to] of [['parts.bin', 'teile.bin'], ['engine.wasm', 'kern.wasm'], ['ao.webp', 'schatten.webp']]) cpSync(`src/assets/${from}`, `site/spiele/daten/${to}`);
+}
 const out = single || 'site/index.html'; writeFileSync(out, html); console.log(`${out} ${(html.length / 1024).toFixed(0)} KB, Film ${FILMS}`);

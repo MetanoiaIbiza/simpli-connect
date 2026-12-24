@@ -37,7 +37,7 @@ const seitlich = () => schmal() ? versatz(0, 0.23) : versatz(0.17, 0);
 
 // ---------- Seiten ----------
 function zeige(name) {
-  seite = name;
+  seite = name; snake?.raus();
   if (name === 'start') { spielt(false); koerper.halt(); ton.demoAn = false; wechsle(null); lauf.schau(); seitlich(); oben.innerHTML = `<div class="tafel auswahl"><h2 class="breit">${t('titel')}</h2>${front('w1', t('sprint'), t('sprintText'), { farbe: 'gelb', zeichen: 'schlagen' })}${front('w2', t('vier'), t('vierText'), { farbe: 'blau', zeichen: 'spulen' })}${front('w3', t('snake'), t('snText'), { farbe: 'gruen', zeichen: 'schlange' })}${$('.info') ? `<button class="leise" id="wel">${t('eltern')}</button>` : ''}</div>`; if ($('#wel')) $('#wel').onclick = () => $('.info:not([hidden]) [data-eltern]').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#w1').onclick = () => { ton.wecken(); zeige('sprint'); }; $('#w2').onclick = () => { ton.wecken(); zeige('vier'); }; $('#w3').onclick = () => { ton.wecken(); zeige('snake'); }; }
   if (name === 'sprint') { spielt(false); wechsle(null); if (!lauf.demo) lauf.schau(); koerper.halt(); seitlich(); sprintTafel(); }
   if (name === 'vier') vierTafel();
@@ -67,7 +67,7 @@ async function kameraAn() {
   ton.wecken(); oben.innerHTML = `<div class="kamera"><div><h2 class="breit" id="kt">${t('kLaedt')}</h2><canvas id="spiegel" width="640" height="480"></canvas><div class="balken"><i id="kb"></i></div><button class="leise" id="kzu" style="text-align:center">${t('ohne')}</button></div></div>`;
   $('#kzu').onclick = () => { koerper.halt(); ohneKamera(); };
   if (!Koerper.moeglich()) return kameraNein();
-  let laeuft = true; const vorschau = () => { const c = $('#spiegel'); if (!laeuft || !c) return; if (!koerper.an) zeichneKoerper(c, koerper.video, null); requestAnimationFrame(vorschau); }; vorschau();
+  if (nachKamera === 'snake') await ladeSnake(); let laeuft = true; const vorschau = () => { const c = $('#spiegel'); if (!laeuft || !c) return; if (!koerper.an) zeichneKoerper(c, koerper.video, null); requestAnimationFrame(vorschau); }; vorschau();
   // In Claude lädt die Seite nach dem Erlauben neu. Der Merker bringt einen danach gleich wieder hierher.
   if (istArtefakt) speicher.schreib('simpli-kamera', `${Date.now()}|${nachKamera}`);
   try { await koerper.start(); } catch (e) { console.warn('Kamera:', e); if (istArtefakt && e.name === 'NotAllowedError') await new Promise(f => setTimeout(f, 1500)); laeuft = false; return kameraNein(e); }
@@ -85,15 +85,15 @@ async function kameraAn() {
     if (a >= 1) { ab(); ton.spiel('einrasten', { laut: 0.7 }); proben(); }
   });
 }
-function ohneKamera() { wahl.modus = 'tasten'; nachKamera === 'vier' ? vierLos() : sprintLos(); }
-function kameraNein() {
-  koerper.halt(); oben.innerHTML = `<div class="mitte"><h2 class="breit">${t('kNein')}</h2><p>${t(istArtefakt ? 'kArtefakt' : 'kNeinText')}</p><div class="knoepfe">${front('kohne', t('ohne'), '', { farbe: 'gelb', knapp: true })}${front('knoch', t('erneut'), '', { farbe: 'dunkel', knapp: true })}</div></div>`;
-  $('#kohne').onclick = ohneKamera; $('#knoch').onclick = kameraAn;
+function ohneKamera() { wahl.modus = 'tasten'; nachKamera === 'snake' ? snake.ohne() : nachKamera === 'vier' ? vierLos() : sprintLos(); }
+function kameraNein(e, fuer = nachKamera, erneut = kameraAn) {
+  nachKamera = fuer; koerper.halt(); oben.innerHTML = `<div class="mitte"><h2 class="breit">${t('kNein')}</h2><p>${t(istArtefakt ? 'kArtefakt' : 'kNeinText')}</p><div class="knoepfe">${front('kohne', t('ohne'), '', { farbe: 'gelb', knapp: true })}${front('knoch', t('erneut'), '', { farbe: 'dunkel', knapp: true })}</div></div>`;
+  $('#kohne').onclick = ohneKamera; $('#knoch').onclick = erneut;
 }
 
 // Aufwärmen: jede Bewegung einmal zeigen. Die Figur macht alles nach, man sieht sofort, dass die Kamera versteht.
 function proben() {
-  seite = 'proben'; wahl.modus = 'kamera'; if (nachKamera === 'vier') return vierLos();
+  seite = 'proben'; wahl.modus = 'kamera'; if (nachKamera === 'snake') return snake.koerperProbe(); if (nachKamera === 'vier') return vierLos();
   versatz(0, 0.12); lauf.probe(wahl.farbe); const arten = [['ducken', 'ducken', AKTION.ducken], ['springen', 'springen', AKTION.springen], ['links', 'links', AKTION.ausweichen], ['rechts', 'rechts', AKTION.ausweichen], ['schlagen', 'schlagen', AKTION.schlagen]];
   oben.innerHTML = `<div class="proben"><h2 class="breit" id="pt">${t('probe')}</h2><div class="kacheln">${arten.map(([k, z, f]) => `<div id="p-${k}" style="${f}">${ZEICHEN[z]}${t(k)}</div>`).join('')}</div><button class="front dunkel knapp" id="pdir" style="max-width:300px"><b>${t('direkt')}</b></button></div><canvas id="bildchen" width="320" height="240" style="top:max(16px,env(safe-area-inset-top));bottom:auto"></canvas>`;
   const fertig = new Set(); let los = false; const start = () => { if (los) return; los = true; ab(); ab2(); countdown(() => sprintLos(true)); };
@@ -167,7 +167,8 @@ async function ladeVier() { if (vier) return; const m = await import('./vier.js'
 async function vierLos() { await ladeVier(); vier.los(); }
 
 // ---------- Snake ----------
-let snake; async function snakeTafel() { seite = 'snake'; if (!snake) { const m = await import('./snake.js'); snake = m.verbinde({ $, oben, t, front, segment, binde, zeige, spielt, ton, koerper, buehne, regal, wahl, grob, ZEICHEN, zahl, speicher, teilen, PLANER, anwenden, wechsle, setzeSeite: s => { seite = s; }, setzeSchlange: s => { schlange = s; } }); } if (seite === 'snake') snake.tafel(); }
+let snake; async function ladeSnake() { if (snake) return; const m = await import('./snake.js'); snake = m.verbinde({ $, oben, t, front, segment, binde, zeige, spielt, ton, koerper, zeichneKoerper, kameraFragen, kameraNein, countdown, basis, buehne, wahl, grob, ZEICHEN, zahl, speicher, teilen, PLANER, anwenden, wechsle, seite: () => seite, setzeSeite: s => { seite = s; }, setzeSchlange: s => { schlange = s; } }); }
+async function snakeTafel() { seite = 'snake'; await ladeSnake(); if (seite === 'snake') snake.tafel(); }
 // Spiele mit eigener Bedienung, solange sie laufen
 const spieler = () => ({ vierlauf: vier, snakelauf: snake })[seite];
 let aktiv = null; function wechsle(s) { aktiv = s; const z = s || lauf; if (z && buehne) { buehne.beiGroesse = (w, h) => { lauf.beiGroesse(w, h); stapel?.beiGroesse(w, h); schlange?.beiGroesse(w, h); }; if (buehne.spiegel) { const sp = z.spiegelDaten?.() || { boden: lauf.korridor.bodenM, verstecken: [lauf.korridor.bodenM] }; Object.assign(buehne.spiegel, { dimmen: null, ...sp }); } } }
@@ -203,8 +204,8 @@ function schleife(z) {
     if (!document.createElement('canvas').getContext('webgl2')) { $('#laden p').textContent = t('keinGL'); return; }
     plus(); buehne = new Buehne($('#leinwand')); regal = await ladeRegal(basis, buehne.stufe, plus); lauf = new Lauf(buehne, regal, ton, melde); lauf.vorwaermen(); plus();
     wechsle(null); const wunsch = document.body.dataset.spiel || location.hash.slice(1); zeige(wunsch === 'sprint' ? 'sprint' : 'start'); if (wunsch === '4d' || wunsch === 'snake') zeige(SPRUNG[wunsch]);
-    const [wann, fuer] = (speicher.lies('simpli-kamera') || '').split('|'); if (wann) { speicher.schreib('simpli-kamera', ''); if (Date.now() - wann < 60000) kameraFragen(fuer === 'vier' ? 'vier' : 'sprint'); }
-    if (new URLSearchParams(location.search).has('kamera')) kameraFragen(seite === 'vier' ? 'vier' : 'sprint');
+    const [wann, fuer] = (speicher.lies('simpli-kamera') || '').split('|'); if (wann) { speicher.schreib('simpli-kamera', ''); if (Date.now() - wann < 60000) { if (fuer === 'snake') await ladeSnake(); kameraFragen(['vier', 'snake'].includes(fuer) ? fuer : 'sprint'); } }
+    if (new URLSearchParams(location.search).has('kamera')) { const fuer = ['vier', 'snake'].includes(seite) ? seite : 'sprint'; if (fuer === 'snake') await ladeSnake(); kameraFragen(fuer); }
     lauf.tick(0.016); requestAnimationFrame(z => { letzte = z; schleife(z); $('#laden').classList.add('weg'); setTimeout(() => $('#laden').remove(), 700); });
     window.bereit = 1; window.__sp = { get lauf() { return lauf; }, get stapel() { return stapel; }, buehne, ton, koerper, zeige, wahl, sprintLos, get vier() { return vier; }, get snake() { return snake; }, get schlange() { return schlange; }, get aktiv() { return aktiv; } };
   } catch (e) { console.error(e); $('#laden p').textContent = t('fehlerLaden'); }
