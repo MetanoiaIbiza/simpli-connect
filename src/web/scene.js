@@ -17,9 +17,11 @@ export async function createStage(canvas, engine, assets, tier) {
 
   // ---------- Umgebung: Fotostudio aus Lichtflächen, zweimal (Nacht, Tag) ----------
   let pm = new THREE.PMREMGenerator(R);
-  const env = { night: studio(pm, false), day: studio(pm, true) };
+  /** Zuerst steht hier ein leeres Bild in der Größe des Lichts. Damit lassen sich alle Programme der Bühne schon bestellen, während die Karte noch das übersetzt, mit dem dieses Licht gerechnet wird:
+   *  Windows braucht dafür beim ersten Besuch über eine halbe Sekunde, und so lange wartete sonst alles andere. Das Licht selbst entsteht in prepare(). */
+  const env = { ready: false }, shine = () => { env.night = studio(pm, false); env.day = studio(pm, true); env.ready = true; }; env.night = env.day = new THREE.WebGLRenderTarget(768, 1024).texture; env.day.mapping = THREE.CubeUVReflectionMapping;
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); shotAsk = false; lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; moving = false; if (prep > 2) rooms.g.visible ? prep = 4 : order(); else if (prep) prep = 1; });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); shine(); shotAsk = false; lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; moving = false; if (prep > 2) rooms.g.visible ? prep = 4 : order(); else if (prep) prep = 1; });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -427,11 +429,13 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Die Schattenkarte zeichnet mit eigenen Programmen. Welches sie braucht, hängt davon ab, welche Teile gerade aufeinander folgen: viele auf einmal mit oder ohne eigene Farbe, einzelne mit oder ohne Bild, eine Seite oder beide.
    *  Fehlt eins, übersetzt es die Karte mitten im Bild, und solange sie noch am Zimmer arbeitet, steht alles bis zu einer Drittelsekunde. Deshalb gleich alle. */
   const casters = () => { const all = new THREE.Group(), q = inst[0].geometry, map = new THREE.Texture(); for (const side of [THREE.BackSide, THREE.DoubleSide]) for (const [many, own, pic] of [[1, 1], [1], [], [0, 0, 1]]) { const m = new THREE.MeshDepthMaterial({ side, map: pic ? map : null }), o = many ? new THREE.InstancedMesh(q, m, 1) : new THREE.Mesh(q, m); if (own) o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); all.add(o); } return all; };
+  /** Die beiden Programme, die aus den Lichtflächen das Licht der Bühne rechnen, so wie three sie gleich benutzt */
+  const askLight = () => { pm._setSize(256); pm._allocateTargets(); return make([pm._blurMaterial, pm._ggxMaterial].map(m => new THREE.Mesh(pm._lodMeshes[0].geometry, m)), quadCam, pm._pingPongRenderTarget); };
   /** Vor dem ersten Bild: alle Programme der Bühne auf einmal bestellen. Wartet, bis das erste Bild ohne Stocken kommt, höchstens 8 Sekunden, und mit light auf das verfolgte Licht noch kurz dazu. Dauert das länger, blendet es später ein. */
   async function prepare(day, light = true) {
-    if (R.getContext().isContextLost()) return; fit(); scene.environment = carScene.environment = day ? env.day : env.night; const t = performance.now(), until = (f, ms) => new Promise(ok => { const go = () => R.getContext().isContextLost() || f() || performance.now() - t > ms ? ok() : setTimeout(go, 16); go(); });
-    const l = [make(scene.children.filter(o => !o.isLight && o !== rooms.g && o !== shade && o !== wallG), cam, main, scene), make(casters(), cam, main, scene), make(carScene, carCam), make([skyScene, softP, brightP, sharpP, dofP, aaP, unP], quadCam), make(outP, quadCam, null)], lit = rays.ask(false, cam);
-    if (!rays.off) warmKlein(); await until(() => l.every(f => f()), 8000); if (light) await until(lit, performance.now() - t + 1500);
+    if (R.getContext().isContextLost()) return; fit(); const t = performance.now(), dress = () => { scene.environment = carScene.environment = day ? env.day : env.night; }, until = (f, ms) => new Promise(ok => { const go = () => R.getContext().isContextLost() || f() || performance.now() - t > ms ? ok() : setTimeout(go, 16); go(); });
+    dress(); const sun = env.ready || askLight(), l = [make(scene.children.filter(o => !o.isLight && o !== rooms.g && o !== shade && o !== wallG), cam, main, scene), make(casters(), cam, main, scene), make(carScene, carCam), make([skyScene, softP, brightP, sharpP, dofP, aaP, unP], quadCam), make(outP, quadCam, null)], lit = rays.ask(false, cam);
+    if (!rays.off) warmKlein(); if (!env.ready) { await until(sun, 8000); if (!env.ready && !R.getContext().isContextLost()) shine(); dress(); } await until(() => l.every(f => f()), 8000); if (light) await until(lit, performance.now() - t + 1500);
   }
   /** Kein neues Bild, das letzte bleibt stehen. Haben Vorschaubilder darüber gezeichnet, wird es schwarz */
   let smeared = false; const hold = () => { rays.hold(); if (smeared) { smeared = false; R.setRenderTarget(null); R.setClearColor(0, 1); R.clear(); } };
