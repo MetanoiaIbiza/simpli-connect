@@ -1,7 +1,7 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms, RAY_AT, softShadows } from './rooms.js'; import { createRays } from './strahlen.js'; import { PANELS } from './studiolicht.js'; import beton from '../assets/studioboden.webp'; import { LIFT, Y0 } from './engine.js';
+import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms, RAY_AT, softShadows } from './rooms.js'; import { createRays, GLANZ } from './strahlen.js'; import { PANELS } from './studiolicht.js'; import beton from '../assets/studioboden.webp'; import { LIFT, Y0 } from './engine.js';
 
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 /** So viel größer als echt zeigt das Karussell einen Fuß */
@@ -61,7 +61,7 @@ export async function createStage(canvas, engine, assets, tier) {
       vec3 grit(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h33(i),h33(i+vec3(1,0,0)),f.x),mix(h33(i+vec3(0,1,0)),h33(i+vec3(1,1,0)),f.x),f.y),mix(mix(h33(i+vec3(0,0,1)),h33(i+vec3(1,0,1)),f.x),mix(h33(i+vec3(0,1,1)),h33(i+vec3(1,1,1)),f.x),f.y),f.z); }\n`;
   /** Pulverlack: feines Korn, leichte Welligkeit und ein Hauch Wischspuren. Zu sehen sind sie nur dort, wo sich eine Leuchte spiegelt, so wie auf echtem Lack. Was kleiner als ein Bildpunkt ist, mittelt sich weg. */
   const LACK = `{ float fw=length(fwidth(vLoc)); vec3 kn=grit(vLoc*1100.)*.060/(1.+sq(fw*1100.)*.35)+grit(vLoc*330.)*.022/(1.+sq(fw*330.)*.5)+grit(vLoc*47.)*.0016; vec3 wn=inverseTransformDirection(nonPerturbedNormal,viewMatrix), wv=normalize(cameraPosition-vW), ws=grit(vLoc*4.3)+grit(vLoc*17.)*.5; const vec3 lu=vec3(.3,.55,.15);
-        if(atelier>.5){ float a=dot(panels(vW,reflect(-wv,wn),.216,false),lu), b=dot(panels(vW,reflect(-wv,normalize(wn+kn)),.216-.012*ws.y,false),lu); rS*=clamp((b+.10)/(a+.10),.5,2.); }
+        if(atelier>.5){ float a=dot(panels(vW,reflect(-wv,wn),${(GLANZ * GLANZ * 1.35).toFixed(4)},false),lu), b=dot(panels(vW,reflect(-wv,normalize(wn+kn)),${(GLANZ * GLANZ * 1.35).toFixed(4)}-.010*ws.y,false),lu); rS*=clamp((b+.10)/(a+.10),.5,2.); }
         else rS*=1.+dot(kn,vec3(2.2));
         rS*=1.+.05*ws.x; rE*=1.+dot(kn,vec3(.4,.7,.3)); }`;
   let rooms = null;
@@ -257,6 +257,8 @@ export async function createStage(canvas, engine, assets, tier) {
     vec3 toLin(vec3 c){ return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c)); }
     vec3 toS(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
     vec3 neutral(vec3 c){ float s=.8-.04,d=.05; /* heller Lack bleicht kaum aus, sonst wird Orange zu Lachs (üblich ist .15) */ float x=min(c.r,min(c.g,c.b)); float o=x*.35; c-=min(o,.02); float p=max(c.r,max(c.g,c.b)); if(p<s) return c; float q=1.-s; float n=1.-q*q/(p+q-s); c*=n/p; float g=1.-1./(d*(p-n)+1.); return mix(c,vec3(n),g); }
+    /* Kamera der Bauansicht: Gesättigtes Gelb kippt im Halbschatten nicht ins Grüne, Creme bleibt Creme. Danach eine Filmkurve mit tiefem Schwarz und weichem Weiß */
+    vec3 kino(vec3 c){ float g=max(min(c.r,c.g)-c.b,0.); c.g-=.32*g*g/max(max(c.r,c.g),1e-4); c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.); return pow(c,vec3(1.16)); }
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+(film>0.?0.:time))*43758.5453); } // in der Bauansicht steht das feine Korn still, sonst flimmert es
     void main(){ vec2 d=vUv-.5; vec3 c;
       if(shot>.5){ // Foto unverändert, das Möbel darüber; außerhalb läuft das Foto weich und dunkel weiter
@@ -267,7 +269,7 @@ export async function createStage(canvas, engine, assets, tier) {
       vec3 g=vec3(0.); for(int i=1;i<6;i++) g+=textureLod(b,at,float(i)).rgb*(.34-.04*float(i)); c+=g*amt; c*=dip;
       if(room>.5){ // Weißabgleich wie in einer Kamera: Er richtet sich nach dem Licht auf Wand und Boden. Sonne bleibt warm, Schatten werden neutral
         vec3 m=vec3(1e-4); for(int i=0;i<4;i++){ float f=.375*(float(i)+.5)/4.; m+=textureLod(lm,vec2(.375+f,.22),0.).rgb+.5*textureLod(lm,vec2(f,.22),0.).rgb; } c*=mix(vec3(1.),dot(m,vec3(.2126,.7152,.0722))/m,mix(.42,.80,day))*ev; }
-      c*=1.-dot(d,d)*mix(.55,.12,day); c=neutral(max(c,0.)); c=toS(max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+(room>.5?.02:.10)*day),0.)); if(room>.5) c=mix(c,c*c*(3.-2.*c),.24); /* bei Tag bleicht das helle Licht den Lack aus */ float y=dot(c,vec3(.3,.59,.11)); gl_FragColor=vec4(c+(h(gl_FragCoord.xy)+h(gl_FragCoord.yx+7.3)-1.)*(film>0.&&room<.5?.007+.012*y*(1.-y):.008+.030*room*y*(1.-y)),1.); }`); // Bildrauschen wie auf einem Sensor: in den Mitteltönen am stärksten
+      c*=1.-dot(d,d)*mix(mix(.55,.95,film),.12,day); c=max(c,0.); { float k=film*(1.-day); c=k>.002?mix(neutral(c),kino(c),k):neutral(c); } c=toS(max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+(room>.5?.02:.10)*day),0.)); if(room>.5) c=mix(c,c*c*(3.-2.*c),.24); /* bei Tag bleicht das helle Licht den Lack aus */ float y=dot(c,vec3(.3,.59,.11)); gl_FragColor=vec4(c+(h(gl_FragCoord.xy)+h(gl_FragCoord.yx+7.3)-1.)*(film>0.&&room<.5?.007+.012*y*(1.-y):.008+.030*room*y*(1.-y)),1.); }`); // Bildrauschen wie auf einem Sensor: in den Mitteltönen am stärksten
 
   /** Verlauf hinter dem Karussell, damit die Module auch vor einem hellen Foto gut stehen */
   const scrimP = pass({ y: { value: new THREE.Vector3(0, .1, 0) }, c: { value: new THREE.Color() } }, 'uniform vec3 y,c; void main(){ float a=smoothstep(y.y,y.x,vUv.y)*y.z; gl_FragColor=vec4(c*a,a); }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });

@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js';
 
+/** Rauheit des Lacks im Studio: So weich spiegelt Pulverlack auf den Vorlagenfotos */
+export const GLANZ = .27;
 const V3 = THREE.Vector3, WIDE = 256, MAXP = 2048, ROWS = 32; // Zeilen 0 bis 31: Baum, danach Körper
 
 /** Suchbaum, Zimmer und Umgebung, wie ein Strahl sie sieht. RAUM: Zimmer, sonst Studio. */
@@ -51,7 +53,7 @@ const CORE = `
   vec3 skin(vec3 p,vec3 n,vec3 c,float t,vec3 d){ vec3 e; if(!near(p,n,d,e)) e=tentAt(n,false)*(.28+.72*smoothstep(0.,.8,t))+panelE(p,n)*lit(p+n*.012); return c*e; }
   vec3 rest(vec3 o,vec3 d,bool glass,float ru){ vec3 c=tentAt(d,false); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k),exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)); } return glass?c+panels(o,d,ru,false):c; }
   /* Dasselbe für Chrom: Leuchten gedämpft, das Zelt ringsum heller, sonst wäre er nur schwarz und weiß */
-  vec3 restC(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k)*tentG,exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)*smoothstep(-.01,-.16,d.y)); } return c+min(panels(o,d,ru,true),vec3(9.)); }
+  vec3 restC(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k)*tentG,exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)*smoothstep(-.01,-.16,d.y)); } return c+min(panels(o,d,ru,true),vec3(11.)); }
 #endif
 `;
 const RND = `
@@ -250,12 +252,12 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
       #endif
         a=vec4(normalize(vN)*(gl_FrontFacing?1.:-1.),1./gl_FragCoord.w); b=vec4(vM,k); }` }); gmats.set(id, m); return m; }; let uid = 0;
   const swap = [];
-  const dress = o => { const m = o.material; if (!o.isMesh || !m) return; let g = null; const u = m.userData;
-    if (o.userData.name !== undefined) { const k = mat(o.userData.name); g = k === 'glass' ? null : gmat(k === 'chrome' ? 0 : 1 + M[k].roughness, m.side); }
+  let inRoom = false; const dress = o => { const m = o.material; if (!o.isMesh || !m) return; let g = null; const u = m.userData;
+    if (o.userData.name !== undefined) { const k = mat(o.userData.name); g = k === 'glass' ? null : gmat(k === 'chrome' ? 0 : 1 + (k === 'paint' && !inRoom ? GLANZ : M[k].roughness), m.side); }
     else if (o === floor) g = gmat(2.5, THREE.FrontSide); else if (u.own) g = gmat(m.defines.PLAIN ? 0 : 2, m.side, m.defines.WALL ? 1 : 0);
     else if (u.gone && !m.transparent) { const k = o.userData.ray || 0; g = gmat(k && !m.defines.PLAIN ? 3 + k : 0, m.side, 0, u.gone); } else if (!m.transparent) g = gmat(0, m.side);
     swap.push([o, m, o.visible]); if (g) o.material = g; else o.visible = false; };
-  function outline(cam, room) { swap.length = 0; inst.forEach(dress); if (room) rooms.g.traverse(dress); else dress(floor); const fv = floor.visible, ro = floor.renderOrder; R.setRenderTarget(Gb[0]); R.setClearColor(0, 0); R.clear(); R.render(furniture, cam); if (room) R.render(rooms.g, cam); else { floor.visible = true; R.render(floor, cam); floor.visible = fv; } R.setClearColor(0, 1); for (const [o, m, v] of swap) { o.material = m; o.visible = v; } }
+  function outline(cam, room) { swap.length = 0; inRoom = room; inst.forEach(dress); if (room) rooms.g.traverse(dress); else dress(floor); const fv = floor.visible, ro = floor.renderOrder; R.setRenderTarget(Gb[0]); R.setClearColor(0, 0); R.clear(); R.render(furniture, cam); if (room) R.render(rooms.g, cam); else { floor.visible = true; R.render(floor, cam); floor.visible = fv; } R.setClearColor(0, 1); for (const [o, m, v] of swap) { o.material = m; o.visible = v; } }
 
   // ---------- Chrom ----------
   const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.045); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK; }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });

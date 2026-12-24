@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export const NA = 7;
 /** Leuchten in GLSL. aK: x Helligkeit am Rand, y Licht auf Flächen, z im Lack zu sehen, w im Chrom zu sehen. aN.w: Fläche */
 export const PANELS = `
-  uniform vec3 aP[${NA}],aU[${NA}],aV[${NA}],aC[${NA}]; uniform vec4 aN[${NA}],aK[${NA}]; uniform vec3 tent[3],tentM; uniform float beton,tentG;
+  uniform vec3 aP[${NA}],aU[${NA}],aV[${NA}],aC[${NA}]; uniform vec4 aN[${NA}],aK[${NA}]; uniform vec3 tent[3],tentM; uniform vec3 beton; uniform float tentG;
   float edge1(float u){ u=clamp(u*.5+.5,0.,1.); return u*u*(3.-2.*u); }
   /* Leuchten in Richtung d, um den Winkel ru weichgezeichnet */
   vec3 panels(vec3 o,vec3 d,float ru,bool metal){ vec3 s=vec3(0.); for(int i=0;i<${NA};i++){ float m=metal?aK[i].w:aK[i].z, b=-dot(d,aN[i].xyz); if(m<=0.||b<.02) continue; vec3 l=aP[i]-o; float t=-dot(l,aN[i].xyz)/b; if(t<.02) continue; vec3 q=d*t-l; float uu=dot(aU[i],aU[i]), vv=dot(aV[i],aV[i]); vec2 x=vec2(dot(q,aU[i])/uu,dot(q,aV[i])/vv), w=max(ru*t*vec2(inversesqrt(uu),inversesqrt(vv)),.03);
@@ -20,7 +20,7 @@ export const PANELS = `
 const V = THREE.Vector3, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export function createPanels() {
   const v3 = () => Array.from({ length: NA }, () => new V()), v4 = () => Array.from({ length: NA }, () => new THREE.Vector4());
-  const U = { aP: { value: v3() }, aU: { value: v3() }, aV: { value: v3() }, aC: { value: v3() }, aN: { value: v4() }, aK: { value: v4() }, tent: { value: [new V(), new V(), new V()] }, tentM: { value: new V(1.9, 1.1, .7) }, beton: { value: .1 }, tentG: { value: 1.6 } };
+  const U = { aP: { value: v3() }, aU: { value: v3() }, aV: { value: v3() }, aC: { value: v3() }, aN: { value: v4() }, aK: { value: v4() }, tent: { value: [new V(), new V(), new V()] }, tentM: { value: new V(1.9, 1.1, .7) }, beton: { value: new V() }, tentG: { value: 1.6 } };
   const t = new V(), n = new V(), u = new V(), v = new V(), p = new V(), q = new V(), l = new V(); let hull = null, dayV = 0;
   /** Beleuchtung am Punkt at mit Richtung face durch eine Leuchte mit Leuchtdichte 1 */
   function gain(i, at, face) { let s = 0; const P = U.aP.value[i], A = U.aU.value[i], B = U.aV.value[i], N = U.aN.value[i], k = U.aK.value[i]; for (let x = 0; x < 6; x++) for (let y = 0; y < 4; y++) { const a = (x + .5) / 3 - 1, b = (y + .5) / 2 - 1; l.copy(P).addScaledVector(A, a).addScaledVector(B, b).sub(at); const r2 = l.lengthSq(), c = Math.max(0, face.dot(l)), d = Math.max(0, -(N.x * l.x + N.y * l.y + N.z * l.z)); s += c * d / (r2 * r2) * (1 + (k.x - 1) * Math.min(1, (a * a + b * b) / 2)); } return s / 24 * N.w / Math.PI; }
@@ -32,17 +32,18 @@ export function createPanels() {
   /** b: Hülle des Möbels, yaw: Blickrichtung der Kamera, day: 0 bis 1 */
   function place(b, yaw, pitch, day, dt) {
     const f = [b[0], b[3], b[4], Math.max(.19, b[5] || 0, b[6] || 0)]; hull ||= f; hull = hull.map((x, i) => damp(x, f[i], 5, dt)); dayV = day; const [x0, x1, top, front] = hull, hx = (x0 + x1) / 2, W = (x1 - x0) / 2, s = Math.max(.8, top, Math.min(W, 2) * .75) / .8, mid = top * .55, lerp = (a, c) => a + (c - a) * day;
-    // Hauptlicht: warme Softbox dicht über der Vorderkante. Darum ist das Möbel oben heller als unten
-    set(0, [hx + .10 * s, top + .82 * s, front + 1.25 * s], [hx, mid, front - .1], Math.max(.45, W * .6) * Math.sqrt(s), .19 * s, [1, .925, .80], [.35, 1, .10, lerp(.22, .3)], lerp(.62, .46), [hx, top * .6, front], [0, 0, 1]);
-    set(1, [hx, top + 2.4 * s, -.35], [hx, top, -.05], W + 1.2 * s, .75 * s, [1, .97, .93], [.35, 1, .55, 1], lerp(.40, .40), [hx, top, 0], [0, 1, 0]);
-    set(2, [x0 - 2.6 * s, top * .6 + 1.0 * s, front + 2.2 * s], [x0, mid, front], 1.0 * s, 1.0 * s, [1, .965, .92], [.3, 1, .6, 1], lerp(.13, .16), [x0, mid, 0], [-1, 0, 0]);
-    set(3, [x1 + 2.0 * s, 1.35 * s, -.9 * s], [x1, mid, 0], .30 * s, 1.0 * s, [.90, .95, 1], [.4, 1, .7, .32], lerp(.26, .26), [x1, mid, 0], [1, 0, 0]);
-    set(4, [x0 - 2.5 * s, 1.35 * s, -.6 * s], [x0, mid, 0], .32 * s, 1.0 * s, [.94, .965, 1], [.4, 1, .7, .32], lerp(.17, .2), [x0, mid, 0], [-1, 0, 0]);
-    set(5, [hx, top + .9 * s, -2.9 * s], [hx, mid, -.19], Math.max(1.1, W * .8), .5 * s, [.93, .96, 1], [.4, 1, .5, .6], lerp(.34, .34), [hx, mid, -.19], [0, 0, -1]);
-    // Der helle Verlauf auf den Fronten: eine Leuchte, die nur gespiegelt zu sehen ist. Sie wandert langsamer mit als die Kamera, darum gleitet der Glanz beim Drehen über den Lack
+    // Hauptlicht: große Softbox schräg oben vor dem Möbel. Darum ist es oben heller als unten, und die Rohre bekommen oben eine klare weiße Kante
+    set(0, [hx + .40 * s, top + 1.75 * s, front + 1.45 * s], [hx, mid * .7, front - .1], Math.max(1.1 * s, W * .8), .45 * s, [1, .925, .79], [.22, 1, .55, lerp(1, .5)], lerp(.50, .46), [hx, top * .55, front], [0, 0, 1]);
+    // schmale Leuchte dicht hinter dem Möbel: Sie zeichnet die Oberkante nach
+    set(1, [hx, top + 1.65 * s, -1.45 * s], [hx, top * .9, 0], W + .9 * s, .13 * s, [1, .97, .925], [.35, 1, .5, lerp(1, .5)], lerp(.42, .40), [hx, top, 0], [0, 1, 0]);
+    set(2, [x0 - 3.3 * s, 1.65 * s, front + 1.05 * s], [x0 * .7, mid * .5, front], .72 * s, 1.0 * s, [1, .925, .79], [.3, 1, .7, lerp(1, .6)], lerp(.36, .30), [x0, mid, 0], [-1, 0, 0]);
+    set(3, [x1 + 2.1 * s, 1.2 * s, -.5 * s], [x1, mid, 0], .13 * s, 1.15 * s, [.92, .96, 1], [.35, 1, .7, lerp(1, .6)], lerp(.27, .26), [x1, mid, 0], [1, 0, 0]);
+    set(4, [x0 - 2.1 * s, 1.2 * s, front + 1.4 * s], [x0, mid, 0], .10 * s, 1.15 * s, [1, .95, .88], [.35, 1, .5, lerp(.9, .5)], lerp(.02, .05), [x0, mid, 0], [-1, 0, 0]);
+    set(5, [hx, top + .9 * s, -2.9 * s], [hx, mid, -.19], Math.max(1.1, W * .8), .5 * s, [.90, .95, 1], [.4, 1, .5, .6], lerp(.40, .34), [hx, mid, -.19], [0, 0, -1]);
+    // Der helle Schein auf den Fronten: eine kleine Leuchte wie ein Fenster, die nur gespiegelt zu sehen ist. Sie wandert langsamer mit als die Kamera, darum gleitet der Glanz beim Drehen über den Lack
     const a = Math.max(-1.25, Math.min(1.25, -yaw * .72 + .10)), r = 3.6 * s, y = Math.max(.25, mid - Math.sin(Math.min(pitch, .5)) * r * .55 + .25 * s);
-    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .75 * s, .42 * s, [1, .945, .85], [.15, 0, 1, .10], lerp(11, 5));
-    const T = U.tent.value; T[0].set(.030, .029, .028).lerp(t.set(.42, .415, .40), day); T[1].set(.040, .043, .050).lerp(t.set(.50, .50, .495), day); T[2].set(.085, .088, .095).lerp(t.set(.60, .60, .60), day); U.tentM.value.set(lerp(1.9, .52), lerp(1.1, .56), lerp(.7, .26)); U.tentG.value = lerp(1.6, .62); U.beton.value = lerp(.040, .72);
+    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .36 * s, .34 * s, [1, .94, .83], [.35, 0, 1, .30], lerp(19, 7));
+    const T = U.tent.value; T[0].set(.020, .020, .021).lerp(t.set(.42, .415, .40), day); T[1].set(.022, .025, .031).lerp(t.set(.50, .50, .495), day); T[2].set(.060, .066, .076).lerp(t.set(.60, .60, .60), day); U.tentM.value.set(lerp(1.5, .52), lerp(.9, .56), lerp(.5, .26)); U.tentG.value = lerp(1.2, .62); U.beton.value.set(lerp(.90, 1), lerp(1.02, 1), lerp(1.22, 1)).multiplyScalar(lerp(.055, .72));
   }
   return { U, place, get hull() { return hull; }, reset() { hull = null; } };
 }
