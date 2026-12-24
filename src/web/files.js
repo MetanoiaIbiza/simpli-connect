@@ -74,6 +74,6 @@ export function csv(d) {
   const b = D.bom(d), open = b.totalPrice === null, rows = [['Artikel', 'Bezeichnung', 'Menge', 'Einheit', 'Einzelpreis in EUR', 'Summe in EUR', 'Hinweis'],
     ...b.items.map(i => [i.id, i.name, amount(i.quantity), i.packSize > 1 ? 'Set' : 'Stück', money(i.pricePerUnit), money(i.total), i.manufacturingPieces ? `${i.standardPieces} Standardstangen und ${i.manufacturingPieces} Stangen mit Durchgangsbohrung, in den Sets enthalten` : i.usage.map(u => `${u.label}: ${amount(u.quantity)}`).join(' / ')]),
     ...D.asked(d).map(([name, n]) => ['', name, amount(n), 'Stück', '', '', 'Preis auf Anfrage']),
-    ['', open ? 'Bekannte Teile inkl. 19 % MwSt.' : 'Gesamt inkl. 19 % MwSt.', '', '', '', money(open ? b.knownSubtotal : b.totalPrice), '']];
+    ['', open ? 'Bekannte Teile inkl. 19 % MwSt.' : 'Gesamt inkl. 19 % MwSt., zzgl. Versand', '', '', '', money(open ? b.knownSubtotal : b.totalPrice), '']];
   return '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n') + '\r\n';
 }

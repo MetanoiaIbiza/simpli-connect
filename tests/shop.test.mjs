@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as D from '../src/web/design.js';
 import { hue, shape, pieces, lookup, modules, article, parts, defaults, variants, origin, TABS, goods, pack } from '../src/web/shop-data.js';
+import { delivery, beside, FREE, SHIP } from '../src/web/delivery.js';
 
 const cents = n => Math.round(n * 100) / 100, price = code => cents(D.bom(D.decode(code)).totalPrice);
 
@@ -50,4 +51,11 @@ test('Kacheln liegen ohne Lücke und ohne Überlappung, bei jeder Spaltenzahl un
 test('Im Shop stehen nur Verkaufspreise, nichts aus dem Einkauf', async () => {
   const s = await readFile(new URL('../src/web/shop-data.js', import.meta.url), 'utf8') + await readFile(new URL('../src/domain/catalog.mjs', import.meta.url), 'utf8');
   for (const w of ['supplier', 'purchase', 'einkauf', 'lieferant', 'quotation', 'margin', 'marge']) assert.ok(!s.toLowerCase().includes(w), w);
+});
+
+test('Versand wie im bisherigen Warenkorb: 49 € unter 500 € Warenwert, ab 500 € gratis', () => {
+  assert.deepEqual([FREE, SHIP], [500, 49]);
+  for (const [sum, ship, gap, all] of [[476, 49, 24, 525], [499.99, 49, .01, 548.99], [500, 0, 0, 500], [505.75, 0, 0, 505.75], [99.96, 49, 400.04, 148.96]]) assert.deepEqual(delivery(sum), { goods: sum, ship, gap, all }, `${sum}`);
+  assert.equal(delivery(.1 + .2 + 499.7).ship, 0); assert.equal(delivery(499.995).ship, 0); assert.equal(delivery(499.994).ship, 49); // gerechnet wird mit ganzen Cent
+  assert.deepEqual(beside(476), ['inkl. MwSt.,', 'zzgl. Versand']); assert.deepEqual(beside(500), ['inkl. MwSt.,', 'Versand gratis']);
 });
