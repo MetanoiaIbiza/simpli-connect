@@ -3,7 +3,7 @@
 // zufällige Richtung, bei Lack einer in Spiegelrichtung. Das Ergebnis sammelt sich über die Bilder und wird dort geglättet, wo es noch rauscht.
 // Chrom verfolgt seine Spiegelbilder selbst, in voller Schärfe. Ohne passende Grafikkarte bleibt alles beim Licht aus scene.js und rooms.js.
 import * as THREE from 'three';
-import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js';
+import { tempo } from './tempo.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js';
 
 /** Rauheit des Lacks im Studio: So weich spiegelt Pulverlack auf den Vorlagenfotos */
 export const GLANZ = .26;
@@ -268,26 +268,22 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
 
   // ---------- Ablauf ----------
   /** Stufen: Anteil der Bildpunkte je Richtung, Strahlensätze, Glättungen, höchste Zahl der Bildpunkte */
-  const LEVEL = [[.30, 1, 3, 3.2e5], [.40, 1, 4, 3.2e5], [.50, 1, 4, tier ? 9e5 : 3.2e5], [.50, 2, 4, tier ? 9e5 : 3.6e5], [.72, 1, 4, 1.5e6], [1, 1, 4, 2.4e6]]; let level = tier ? 2 : 1, most = tier ? 5 : 3, off = !able, w = 0, h = 0, fresh = true, last = '', slow = 0, fastest = 99, then = 0, forced = false;
+  const LEVEL = [[.30, 1, 3, 3.2e5], [.40, 1, 4, 3.2e5], [.50, 1, 4, tier ? 9e5 : 3.2e5], [.50, 2, 4, tier ? 9e5 : 3.6e5], [.72, 1, 4, 1.5e6], [1, 1, 4, 2.4e6]]; let level = tier ? 2 : 1, off = !able, w = 0, h = 0, fresh = true, last = '', then = 0, forced = false;
   function size() { const f = LEVEL[level][0], k = Math.min(1, Math.sqrt(LEVEL[level][3] / (res.value.x * res.value.y * f * f))); if (!T) { Gb = [pair(1), pair(1)]; T = pair(); H = [pair(), pair()]; S = [pair(), pair()]; fresh = true; } w = Math.max(8, Math.round(res.value.x * f * k)); h = Math.max(8, Math.round(res.value.y * f * k)); }
   /** Erst beim Beschreiben auf die neue Größe bringen: Das letzte Bild bleibt lesbar, darum rauscht es beim Wechsel der Stufe nicht */
   const fit = t => { if (t.width !== w || t.height !== h) t.setSize(w, h); };
   const eye = (cam, C, B, X, Y) => { const e = cam.projectionMatrix.elements, m = cam.matrixWorld.elements, x0 = (-1 + e[8]) / e[0], y0 = (-1 + e[9]) / e[5]; C.setFromMatrixPosition(cam.matrixWorld); B.set(m[0] * x0 + m[4] * y0 - m[8], m[1] * x0 + m[5] * y0 - m[9], m[2] * x0 + m[6] * y0 - m[10]); X.set(m[0], m[1], m[2]).multiplyScalar(2 / e[0]); Y.set(m[4], m[5], m[6]).multiplyScalar(2 / e[5]); };
-  const prev = m4().value, now = m4().value, before = new Float32Array(16); let calm = 0, fade = 0;
+  const prev = m4().value, now = m4().value, before = new Float32Array(16); let fade = 0;
   /** Hat sich etwas von der Einrichtung bewegt, ist verschwunden oder dazugekommen? */
   const shifted = () => { let any = false; for (const q of props) { const o = q[0], p = o.position, on = o.visible && (o.userData.gone || 0) <= .5, w = q[3] ||= [9, 9, 9, 9, 9, 0], v = [p.x, p.y, p.z, o.rotation.y, o.scale.x, +on]; if (v.some((x, i) => Math.abs(x - w[i]) > .003)) { q[3] = v; any = true; } } return any; };
-  /** Zu langsam? Dann weniger Bildpunkte, zuletzt ganz aus. Bleibt Luft, geht es stufenweise hinauf, bis das Gerät nicht mehr mitkommt. Der Ruckler beim Laden zählt nicht. */
-  let seen = 0, best = 99, spent = 0, stuck = 0; const SLOW = tier ? 25 : 30;
-  function pace(t, rest) { const d = t - then - spent; then = t; spent = 0; if (forced || d <= 0) return;
-    if (d < 110) stuck = 0; else if ((stuck += Math.min(d, 900)) > 2700) { stuck = calm = slow = 0; if (level > 0) level = 0; else off = true; } // fast drei Sekunden am Stück unter neun Bildern je Sekunde: gleich auf die kleinste Stufe, hilft auch das nicht, ganz aus. Ein einzelner Ruckler zählt nicht
-    if (d > 400 || ++seen < 50) return; slow = slow ? slow * .94 + Math.min(d, 70) * .06 : d; if (++calm < 45) return; if (calm > 60) best = Math.min(best, slow);
-    if (slow > SLOW || calm < 200 && level > 0 && climbed === level && slow > Math.max(best * 1.22, 14)) { calm = slow = 0; if (climbed === level) most = level - 1; if (level > 0) level--; else off = true; }
-    else if (calm > 110 && rest && level < most && slow < 19) { calm = slow = 0; climbed = ++level; } }
-  let climbed = -1;
+  /** Zu langsam? Dann weniger Bildpunkte, zuletzt aus. Hilft das nicht, kommt die alte Stufe zurück (tempo.js). Die ersten Bilder nach dem Übersetzen und nach einem Größenwechsel zählen nicht. */
+  const speed = tempo({ level, max: tier ? 5 : 3, slow: tier ? 25 : 30 }), begun = [false, false]; let spent = 0, out = false, sized = 0;
+  function pace(t, i, rest) { const d = then ? t - then - spent : 0, n = res.value.x * res.value.y; then = t; spent = 0; if (forced) return 0; if (!begun[i]) { begun[i] = true; speed.settle(1, 1500); } if (n !== sized) { sized = n; speed.settle(); }
+    const l = speed.feed(d, t, rest); out = l < 0; if (!out) level = l; return d / 1e3; }
   /** Vor dem Hauptbild aufrufen. Gibt zurück, ob verfolgtes Licht bereitsteht.
    *  s: { ok, room, day, style, env, hull, rest: Möbel in Ruhe, dt, slow: Tempo der Teile } */
   function step(cam, s) {
-    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = 0; return false; } size(); const i = +s.room; if (wait < 2) { if (!wait) soon(s.room, cam); return false; } ask(s.room, cam); if (!ready[i]) return false; pace(performance.now(), s.rest);
+    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = then = 0; return false; } size(); const i = +s.room; if (wait < 2) { if (!wait) soon(s.room, cam); return false; } ask(s.room, cam); if (!ready[i]) { then = 0; return false; } const real = pace(performance.now(), i, s.rest); if (out) { if (fade > 0) { speed.settle(); fade -= Math.max(s.dt, real) * 3.5; } if (fade <= 0) { fade = 0; fresh = true; return false; } }
     const id = [s.room, s.day, s.style].join(); U.dayK.value = s.day ? 1 : 0; F.rayD.value = s.room && s.day ? 0 : 1; F.atelier.value = s.room ? 0 : 1; if (id !== last) { last = id; fresh = true; was.forEach(q => { q.n = -1; }); } const more = s.room && gather(), moved = [changed(), more, s.room && shifted()].some(Boolean); if (moved || fresh) collect(s.room, s.day);
     U.shT.value = key.shadow.map?.depthTexture || null; U.shB.value = key.shadow.bias; U.frame.value++;
     if (s.room) { U.hull.value.set(Math.max(.19, s.hull[6] || 0) + .35, Math.min(s.hull[4] + .28, rooms.U.R1.value.y - .1)); const q = rooms.sky.uniforms; U.skM.value = q.map.value; U.skK.value.set(q.raw.value, q.haze.value, q.bright.value); }
@@ -298,10 +294,10 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
     const run = (p, t) => { R.setRenderTarget(t); R.render(p, quadCam); }; traceU.spp.value = LEVEL[level][1]; run(trace[i], T);
     gathU.tE.value = T.textures[0]; gathU.tS.value = T.textures[1]; gathU.pG.value = Gb[1].textures[0]; gathU.pE.value = H[1].textures[0]; gathU.pS.value = H[1].textures[1]; gathU.cap.value = moved ? 12 : s.rest ? 200 : 40; gathU.capS.value = turn > .004 ? 14 : gathU.cap.value; run(gath, H[0]);
     smU.even.value = Math.max(.11, .5 * Math.max(0, 1 - w / res.value.x)); let a = H[0]; for (let k = 0; k < LEVEL[level][2]; k++) { const b = S[k & 1]; smU.tE.value = a.textures[0]; smU.tS.value = a.textures[1]; smU.gap.value = 1 << k; run(smooth, b); a = b; }
-    F.ryG.value = Gb[0].textures[0]; F.ryE.value = a.textures[0]; F.ryS.value = a.textures[1]; F.ryR.value.set(w, h, w / res.value.x, h / res.value.y); U.hG.value = Gb[0].textures[0]; U.hE.value = H[0].textures[0]; U.hR.value.set(w, h); U.hV.value.copy(now); prev.copy(now); F.rayK.value = fade = Math.min(1, fade + s.dt * 3.5); fresh = false; R.setRenderTarget(old); R.shadowMap.autoUpdate = shadows; return true;
+    F.ryG.value = Gb[0].textures[0]; F.ryE.value = a.textures[0]; F.ryS.value = a.textures[1]; F.ryR.value.set(w, h, w / res.value.x, h / res.value.y); U.hG.value = Gb[0].textures[0]; U.hE.value = H[0].textures[0]; U.hR.value.set(w, h); U.hV.value.copy(now); prev.copy(now); F.rayK.value = fade = out ? fade : Math.min(1, fade + s.dt * 3.5); fresh = false; R.setRenderTarget(old); R.shadowMap.autoUpdate = shadows; return true;
   }
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
   const shiny = inst.filter((m, k) => mat(names[k]) === 'chrome'), wear = (on, room) => { for (const m of shiny) m.material = on ? chrome[+room] : M.chrome; };
   return { step, wear, /** Rechenzeit, die nicht am Licht liegt, zählt beim Tempo nicht mit */ idle(ms) { spent = ms; }, panels, form, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
-    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: slow, level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
+    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off || out && fade <= 0; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: speed.ms, level: out ? -1 : level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
 }
