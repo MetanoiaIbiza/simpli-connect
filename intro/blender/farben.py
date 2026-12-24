@@ -1,8 +1,8 @@
 """Die sieben Originalfarben. Die Werte stehen als Materialfarben in den CAD-Dateien des Herstellers (hier als sRGB)."""
 import random
 FARBEN = dict(weiss='#f0ede2', schwarzgrau='#3e3e3c', blau='#00baf6', gelb='#f5df00', gruen='#009e23', orange='#f86b00', rot='#eb2b18')
-BUNT = ['blau', 'rot', 'gelb', 'gruen', 'orange', 'weiss']            # Schwarzgrau fehlt im Schriftzug: vor dem dunklen Studio ginge der Buchstabe verloren
-JE_BUCHSTABE = ['blau', 'rot', 'gruen', 'orange', 'blau', 'gelb']
+BUNT = ['blau', 'rot', 'gelb', 'gruen', 'orange', 'weiss']            # je Modul ohne Schwarzgrau: einzelne dunkle Felder reißen Löcher in den Buchstaben
+JE_BUCHSTABE = ['rot', 'orange', 'gelb', 'blau', 'schwarzgrau', 'gruen']      # jede der sieben Shopfarben einmal: das letzte I ist der grüne Turm, CONNECT ist weiß
 def simpli_farben(letters, je='modul', seed=4, held=True):
     """{(Buchstabe, (Reihe, a, b)): Farbe}; Nachbarn bekommen nie dieselbe Farbe, alle Farben kommen etwa gleich oft vor. Das letzte I endet oben im gelben Helden."""
     if je == 'buchstabe': return {(i, c): JE_BUCHSTABE[i % 6] for i, (_, _, cs) in enumerate(letters) for c in cs}

@@ -5,7 +5,7 @@ import numpy as np
 from mathutils import Matrix, Vector, Quaternion, Euler
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from words import SIMPLI, CONNECT, place, U
-from farben import FARBEN, simpli_farben
+from farben import FARBEN, JE_BUCHSTABE, simpli_farben
 P, D, Y0 = .38, .19, .0473; LOW = .20; CAP = .0185
 FPS = 30
 C, PI = bpy.context, math.pi

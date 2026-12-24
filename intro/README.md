@@ -1,7 +1,7 @@
 # Logo-Intro „SIMPLI CONNECT“
 
 Ein kleines gelbes Klappenmodul hüpft über die Buchstaben, rastet als fehlendes Teil im letzten „I“ ein,
-eine Welle färbt SIMPLI in den Originalfarben der Module. Das letzte „I“ ist ein grüner Turm: Die Kamera fährt an ihm hinauf, und
+eine Welle färbt SIMPLI, jeder Buchstabe bekommt eine der Originalfarben der Module. Das letzte „I“ ist ein grüner Turm: Die Kamera fährt an ihm hinauf, und
 jede Funktion geht einmal auf und wieder zu (Schublade, Doppelschublade, Türen, Klappe nach oben, Klappe des Helden).
 Dann springt das Wort hoch, und CONNECT baut sich darunter zusammen: zuerst jede Leiter als ein ganzes, fertiges Teil,
 dann Stangen, Flächen und Fronten.
@@ -49,7 +49,7 @@ Ausprobieren: Ordner `player/` über einen Webserver öffnen (`index.html` ist e
 1. `blender/import_hi.py` macht aus den Original-CAD-Teilen `parts-hi.blend`. Die Originale und alle `.blend`-Dateien
    liegen absichtlich nicht in diesem öffentlichen Repository.
 2. `blender/film.py` baut Szene, Bewegung und beide Kameras und schreibt `intro.blend` und `events.json`.
-   `FARBWEISE=modul`, `buchstabe` oder `alles` legt fest, wie `blender/farben.py` die sieben Originalfarben verteilt.
+   `FARBWEISE=buchstabe` (Standard, eine Farbe je Buchstabe), `modul` oder `alles` legt fest, wie `blender/farben.py` die sieben Originalfarben verteilt.
    `TURM=80` (Vorgabe) macht das letzte „I“ zum Funktionsturm, `TURM=0` lässt ihn weg (11,8 Sekunden). Reihenfolge und Zeiten: `TURM_PLAN` in `act.py`.
 3. `blender -b intro.blend -P render_pc.py -- Quer 1920 1080 160` (und `Hoch 1080 1920 160`) rendert auf der Grafikkarte.
 4. `blender/layers.py` rendert das letzte Bild in Schichten, `blender/plates.py` bearbeitet sie wie den Film,

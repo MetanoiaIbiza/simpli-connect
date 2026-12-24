@@ -13,11 +13,11 @@ def sparks(n, t0, origin, speed, spread, frames, size=.006, life=.55, seed=3):
             if x <= 0 or x > L: ms.append(T(*p) @ Sc(1e-5, 1e-5, 1e-5)); continue
             d = (1-math.exp(-3.2*x))/3.2; k2 = q*(1-(x/L)**2); ms.append(Matrix.Translation(p+v*d+Vector((0, 0, -2.4*x*x))) @ Sc(k2, k2, k2))
         bake(o, ms, frames); o.visible_shadow = False
-HEBEL_AB = 190
+HEBEL_AB = 190; GRAU = [float(x) for x in os.environ.get('GRAU', '70,130').split(',')]
 def main(out):
     t_ = time.time(); s = setup(HERE+'/parts-hi.blend'); stage(); NF = int(END*FPS)+1; frames = list(range(0, NF+1)); s.frame_start, s.frame_end = 0, NF; tt = [f/FPS for f in frames]; count = 0
     # SIMPLI
-    WEISE = os.environ.get('FARBWEISE', 'modul'); FS = simpli_farben(LET, WEISE)                 # modul, buchstabe oder alles (auch CONNECT bunt)
+    WEISE = os.environ.get('FARBWEISE', 'buchstabe'); FS = simpli_farben(LET, WEISE)                 # buchstabe, modul oder alles (auch CONNECT bunt)
     for i, (ch, x0, cells) in enumerate(LET):
         e = empty('S%d' % i); bake(e, [letter(i, t) for t in tt], frames)
         if i == 5 and TURM:                                                                      # letztes I = Funktionsturm in Grün
@@ -55,6 +55,11 @@ def main(out):
     if TURM:                                                                                     # weiches Licht von vorn, nur solange der Turm sich zeigt
         o = area('Turmlicht', (X(29)+.5, -4.6, 2.7), (X(29), 0, 1.0), 1.5, 1.5, 0, (1, .97, .93), 95); o.light_linking.receiver_collection = bpy.data.collections['ohneBoden']; o.visible_glossy = False      # sonst blitzt sein Spiegelbild auf den bewegten Klappen
         for t, e_ in ((T0+.10, 0), (S0+.15, 1), (S0+3.50, 1), (JUMP, 0)): o.data.energy = 48*e_; o.data.keyframe_insert('energy', frame=t*FPS)
+    if WEISE == 'buchstabe':                                                                     # der schwarzgraue Buchstabe ist so hell wie der Hintergrund: eigenes Licht, sobald die Welle durch ist
+        i = JE_BUCHSTABE.index('schwarzgrau'); g = bpy.data.collections.new('grau'); [g.objects.link(o) for o in bpy.data.objects if o.type == 'MESH' and o.parent and o.parent.name == 'S%d' % i]
+        for name, loc, sx, sy, en in (('Graulicht', (CEN[i]-1.2, -5.2, 3.4), 3., 2.2, GRAU[0]), ('Graukante', (CEN[i]-3.4, -1.6, 2.6), 1., 3., GRAU[1])):
+            o = area(name, loc, (CEN[i], 0, 1.6), sx, sy, 0, (1, .98, .95)); o.light_linking.receiver_collection = g
+            for t, e_ in ((T0+.10, 0), (T0+.55, 1)): o.data.energy = en*e_; o.data.keyframe_insert('energy', frame=t*FPS)
     if TURM:                                                                                     # Hebel im Helden, erst da, wenn die Klappe wieder zu ist (vorher bleibt jedes Bild gleich)
         for s_ in (-1, 1):
             O = T(s_*.38, 0, Y0+P/2)
