@@ -1,7 +1,7 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
 import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
 import { createEngine, palette, centre, solids, outer, high as tall, base, PARTS, W80, W40, H, H20, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T, LANG, LOCALE, low, localize } from './i18n.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, fold, icon, icons, toast, hush, dialog, closeDialog, copy, store, num } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { read, toFile, csv, LIMIT } from './files.js'; import '../../intro/player/intro.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T, LANG, LOCALE, low, localize } from './i18n.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, fold, icon, icons, toast, hush, dialog, closeDialog, copy, store, num } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { read, toFile, csv, LIMIT, LINK } from './files.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
 const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, direct: false, mode: 'color', sel: null, swap: false, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
@@ -13,8 +13,10 @@ let engine, stage, car, holo, shop, finder, tour, camera, L, rect, wide, high, l
 /** Ein Link auf #shop öffnet direkt den Shop */
 localize();
 const direct = location.hash === '#shop';
-/** Möbel aus der Adresse. Links aus dem früheren Konfigurator öffnen genauso. */
-const given = (() => { try { return read(location.href).designs[0]; } catch { return null; } })();
+/** Möbel aus der Adresse. Links aus dem früheren Konfigurator öffnen genauso. broken: Der Link geht nicht auf, das sagt der Satz darin. */
+let sent = null, broken = ''; try { sent = read(location.href); } catch (e) { if (LINK.test(location.href)) broken = e.message; } const given = sent?.designs[0];
+/** Was zum Link zu sagen ist, sobald der Einstieg vorbei ist */
+const greet = () => { const t = broken || sent && opened(sent); if (!t) return; toast(t); if (hintAt < 1e9) hintAt = clock + 5; }; // der Tipp für den ersten Besuch wartet so lange
 async function boot() {
   if (film) await new Promise(ok => { film.video.addEventListener('playing', ok, { once: true }); setTimeout(ok, 1200); }); // erst soll der Film flüssig laufen
   engine = await createEngine(wasm); const c = document.createElement('canvas'), small = !desk.matches;
@@ -48,12 +50,12 @@ function fillCar(q) {
 // ---------- Einstieg ----------
 let built, ready = false, revealed = false, begun = false; const done = new Promise(ok => { built = ok; });
 /** Der Logo-Film läuft einmal je Besuch, während im Hintergrund die Szene entsteht. Geteilte Links gehen direkt zum Möbel. */
-const film = !calm && !direct && !given && FILMS[innerWidth < innerHeight ? 'hoch' : 'quer'] && SimpliIntro.wanted() ? SimpliIntro.play({ base: 'intro/', text: { skip: T('Überspringen'), on: T('Ton an'), off: T('Ton aus') }, ready: done, onReveal() { revealed = true; begin(); }, onFlight(p) { if (dolly?.film) dolly.p = p; }, onEnd() { if (dolly?.film) dolly.p = 1; } }) : null;
+const film = !calm && !direct && !given && !broken && FILMS[innerWidth < innerHeight ? 'hoch' : 'quer'] && SimpliIntro.wanted() ? SimpliIntro.play({ base: 'intro/', text: { skip: T('Überspringen'), on: T('Ton an'), off: T('Ton aus') }, ready: done, onReveal() { revealed = true; begin(); }, onFlight(p) { if (dolly?.film) dolly.p = p; }, onEnd() { if (dolly?.film) dolly.p = 1; } }) : null;
 /** Sobald Szene und Film so weit sind. Fehlt der Film oder wurde er übersprungen, fährt die Kamera allein. */
 function begin() {
   if (!ready || film && !revealed || begun) return; begun = true; const ran = film && film.phase !== 'raus'; document.body.classList.remove('loading');
   if (dolly && ran) { dolly.film = true; document.body.classList.add('film'); $('#load').remove(); } else if (dolly) { if (film?.video.currentTime > .5) dolly.rate = 2.2; logoFlight(); }
-  requestAnimationFrame(loop);
+  requestAnimationFrame(loop); if (!dolly) setTimeout(greet, calm ? 0 : 1400);
 }
 const span = (x, a, b) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 /** Einstieg von 0 bis 1: Die Kamera fährt aus einer Stadt aus Drahtregalen zurück und zieht dabei das Objektiv zu, das Hologramm sammelt sich,
@@ -64,7 +66,7 @@ function dollyTo(p) {
 }
 function dollyStep(real) {
   if (!dolly) { if (car.enter < 1) car.enter = Math.min(1, car.enter + real * (landed ? .9 : 0)); return; }
-  if (!dolly.film) { dolly.t += real * dolly.rate; dolly.p = Math.min(1, dolly.t / 3.3); } dollyTo(dolly.p); if (dolly.p >= 1) { dolly = null; holo.town = false; shine(.6); }
+  if (!dolly.film) { dolly.t += real * dolly.rate; dolly.p = Math.min(1, dolly.t / 3.3); } dollyTo(dolly.p); if (dolly.p >= 1) { dolly = null; holo.town = false; shine(.6); greet(); }
 }
 /** Ohne Film fliegt der Schriftzug vom Ladebild an seinen Platz in der Kopfzeile */
 function logoFlight() {
@@ -620,14 +622,23 @@ async function put(end, text, type, ok) {
   try { await save(named(end), new Blob([text], { type })); toast(ok); } catch (e) { if (e?.code !== 'declined') toast(T('Die Datei ließ sich nicht sichern')); }
 }
 const named = end => `SIMPLI-${title(S.d).replace(/[^\wäöüÄÖÜß]+/g, '-')}.${end}`;
-const saveTable = () => put('csv', csv(S.d), 'text/csv;charset=utf-8', T('Stückliste gesichert')), savePlan = () => put('json', toFile(S.d, title(S.d).replace(/\u00a0/g, ' ')), 'application/json', T('Entwurf als Datei gesichert'));
-/** Öffnet einen Entwurf aus Datei, Link oder Code. Weitere Möbel aus derselben Datei kommen zu den gespeicherten Entwürfen. */
+const saveTable = () => put('csv', csv(S.d, outer(engine)), 'text/csv;charset=utf-8', T('Stückliste gesichert')), savePlan = () => put('json', toFile(S.d, title(S.d).replace(/\u00a0/g, ' ')), 'application/json', T('Entwurf als Datei gesichert'));
+/** Öffnet einen Entwurf aus Datei, Link oder Code */
 function openPlan(text) {
   let r; try { r = read(text); } catch (e) { return toast(e.message); }
-  const [d, ...more] = r.designs, n = r.lost, k = more.length; if (shop.on) closeShop(); if ($('#dlg').open) closeDialog(); load(d);
-  if (k) store.set('designs', [...more.map(q => ({ code: D.encode(q), img: '' })), ...(store.get('designs') || [])].slice(0, 12));
-  toast(k ? T`Geöffnet. ${k === 1 ? T('Ein weiteres Möbel liegt') : T`${k} weitere Möbel liegen`} unter „Speichern“.` : n ? T`Geöffnet. ${n === 1 ? T('Ein Aufsatz passt so nicht und fehlt') : T`${n} Aufsätze passen so nicht und fehlen`}.` : r.flat ? T('Geöffnet. Doppelt hohe Fächer sind jetzt 40 cm hoch.') : T('Entwurf geöffnet'));
+  if (shop.on) closeShop(); if ($('#dlg').open) closeDialog(); load(r.designs[0]); toast(opened(r) || T('Entwurf geöffnet'));
 }
+/** Legt weitere Möbel aus derselben Datei oder demselben Link zu den gespeicherten Entwürfen und sagt, was dabei anders ist als erwartet */
+function opened(r) {
+  const more = r.designs.slice(1).map(q => ({ code: D.encode(q), img: '' })), n = r.lost, k = more.length;
+  if (k) store.set('designs', [...more, ...(store.get('designs') || []).filter(q => !more.some(m => m.code === q?.code))].slice(0, 12));
+  return k ? T`Geöffnet. ${k === 1 ? T('Ein weiteres Möbel liegt') : T`${k} weitere Möbel liegen`} unter „Speichern“.` : n ? T`Geöffnet. ${n === 1 ? T('Ein Aufsatz passt so nicht und fehlt') : T`${n} Aufsätze passen so nicht und fehlen`}.` : r.flat ? T('Geöffnet. Doppelt hohe Fächer sind jetzt 40 cm hoch.') : '';
+}
+/** Fügt jemand einen Link in die offene Seite ein, lädt der Browser sie nicht neu. Dann kommt das Möbel gleich auf die Bühne, und „Zurück“ holt das eigene wieder. */
+addEventListener('hashchange', () => {
+  const shopping = location.hash === '#shop'; if (!shopping && !LINK.test(location.hash) || location.hash === '#m-' + D.encode(S.d)) return; if (!landed || S.live || S.scan || S.hero || S.lift) return location.reload();
+  if (!shopping) { linked = true; openPlan(location.href); } else if (!shop.on) { if ($('#dlg').open) closeDialog(); openShop(); }
+});
 async function openFile(f) { if (!f) return; audio.unlock(); if (f.size > LIMIT) return toast(T('Diese Datei ist zu groß für einen Entwurf')); openPlan(await f.text().catch(() => '')); }
 function shareDialog() {
   const code = D.encode(S.d), link = location.origin + location.pathname + '#m-' + code;
@@ -768,7 +779,7 @@ function step(real) {
   engine.x.set_targets(S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
   for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); if (k < 8) audio.click(k, f); if (!calm && !S.room) stage.spark(x + (k === 7 ? 0 : (Math.random() - .5) * .3), y, z + (k === 6 ? .02 : 0), k === 6 ? 16 : k === 7 ? 2 : 3, k === 6 ? .8 : .45); if (k === 6) punch = Math.max(punch, .5); }
   if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; if (S.bullet) kinoUntil = clock + .45; refresh(); status(T('Verbunden')); setTimeout(refresh, 1300); } }
-  if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || shop?.on || kinoNow() || S.lift || tour.on || $('#dlg').open) hintAt = clock + 1.4; else if (clock > hintAt) hint(); }
+  if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || shop?.on || kinoNow() || S.lift || tour.on || $('#dlg').open) hintAt = Math.max(hintAt, clock + 1.4); else if (clock > hintAt) hint(); }
   if (S.scan) { const a = S.scan.t; S.scan.t += real; if (a < 0 && S.scan.t >= 0) trace(true); if (S.scan.t > 1.35) { trace(false); arrive(); } }
   { const g = S.guide, on = inPhoto(), move = on && (S.turning || S.spin), b = S.b; g.grid = damp(g.grid, on && (move || S.tune) ? 1 : 0, move ? 9 : 4, real); g.ring = damp(g.ring, on && !S.clean && !S.scan ? (move ? 1 : .5) : 0, 7, real); g.r = damp(g.r, Math.hypot(b[3] - b[0], b[5] - b[2]) / 2 + .09, 6, real); g.wave = g.wave < 4.5 && g.wave >= 0 ? g.wave + real * 2.6 : -9; g.hit = damp(g.hit, 0, 2.4, real); g.foot = damp(g.foot, on && !S.scan ? Math.max(g.hit * 1.4, move ? Object.keys(S.dock).length ? .95 : .4 : 0) : 0, 12, real); if (on) moveIn(real); S.solid = S.hide ? 0 : damp(S.solid ?? 1, 1, 3, real);
     if (S.prectT && S.prect) for (const k of ['x', 'y', 'w', 'h', 'soft']) S.prect[k] = calm ? S.prectT[k] : damp(S.prect[k], S.prectT[k], 7, real); }
