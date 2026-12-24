@@ -116,7 +116,7 @@ export function createRooms(ctx) {
         #endif
           vec3 E=lmAt(K,face); if(ox>.004){ float r=min(1.,ox*1.6); vec3 a=vec3(0.), k0=K-vec3(sign(P.x-K.x)*.30*r,0.,0.), ax=(abs(NF.y)>.5?vec3(0.,0.,1.):vec3(0.,1.,0.))*.21*r; for(int i=-3;i<4;i++) a+=lmAt(k0+ax*float(i),face)*(1.-abs(float(i))*.22); E=a/4.36/(1.+ox*.22); } float turn=dot(N,NF), ry=0.; E*=mix(1.+.55*dot(N,L),1.,clamp(turn,0.,1.));
         #ifndef PLAIN
-          { vec3 a,b; ry=rayAt(gl_FrontFacing?N:-N,1./gl_FragCoord.w,a,b); E=mix(E,a,ry); }
+          { vec3 a,b; ry=rayAt(gl_FrontFacing?N:-N,1./gl_FragCoord.w,a,b); E*=mix(vec3(1.),clamp((a+.0004)/(b+.0004),0.,3.),ry); } // Licht mit Möbeln geteilt durch Licht ohne
         #endif
           E*=max(.35,1.+(dot(Nd,L)-dot(N,L))*.9);
         #ifdef SPOT
