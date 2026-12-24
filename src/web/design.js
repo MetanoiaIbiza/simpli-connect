@@ -1,40 +1,40 @@
 // Entwurf: Datenmodell, Regeln, Preis. Die Preisrechnung ist unverändert euer Original (src/domain).
 import { calculateReferenceBom, calculateCornerBom } from '../domain/reference-bom.mjs';
-import { CM, cuts, runs, box, hull, hanging } from './chain.js';
+import { CM, cuts, runs, box, hull, hanging } from './chain.js'; import { T } from './i18n.js';
 
 /** Farbwerte aus den Original-Dateien des Herstellers (Materialfarben der Teile), dieselben wie im Logo-Film */
 export const COLORS = [
-  { key: 'weiss', name: 'Weiß', hex: '#f0ede2' }, { key: 'grau', name: 'Schwarzgrau', hex: '#3e3e3c' }, { key: 'blau', name: 'Blau', hex: '#00baf6' },
-  { key: 'gelb', name: 'Gelb', hex: '#f5df00' }, { key: 'gruen', name: 'Grün', hex: '#009e23' }, { key: 'orange', name: 'Orange', hex: '#f86b00' }, { key: 'rot', name: 'Rot', hex: '#eb2b18' },
+  { key: 'weiss', name: T('Weiß'), hex: '#f0ede2' }, { key: 'grau', name: T('Schwarzgrau'), hex: '#3e3e3c' }, { key: 'blau', name: T('Blau'), hex: '#00baf6' },
+  { key: 'gelb', name: T('Gelb'), hex: '#f5df00' }, { key: 'gruen', name: T('Grün'), hex: '#009e23' }, { key: 'orange', name: T('Orange'), hex: '#f86b00' }, { key: 'rot', name: T('Rot'), hex: '#eb2b18' },
 ];
 export const MATERIALS = [
-  { name: 'Metall', material: 'metal' }, { name: 'Satiniert', material: 'glass', glassFinish: 'satin' },
-  { name: 'Klarglas', material: 'glass', glassFinish: 'clear' }, { name: 'Schwarzglas', material: 'glass', glassFinish: 'black' },
+  { name: T('Metall'), material: 'metal' }, { name: T('Satiniert'), material: 'glass', glassFinish: 'satin' },
+  { name: T('Klarglas'), material: 'glass', glassFinish: 'clear' }, { name: T('Schwarzglas'), material: 'glass', glassFinish: 'black' },
 ];
 // Index = CellType im C++-Kern
 export const TYPES = [null,
-  { key: 'offenes-fach', name: 'Rahmen', many: 'Rahmen' }, { key: 'ohne-seitenwaende', name: 'Ohne Seiten', many: 'Fächer' }, { key: 'ohne-rueckwand', name: 'Ohne Rückwand', many: 'Fächer' },
-  { key: 'mit-rueckwand', name: 'Offenes Fach', many: 'Fächer' }, { key: 'mit-klapptuer', name: 'Klappe', many: 'Klappen' }, { key: 'mit-klapptuer-oben', name: 'Klappe oben', many: 'Klappen' },
-  { key: 'mit-doppelschublade', name: 'Doppelschublade', many: 'Schubladen' }, { key: 'mit-einzelschublade', name: 'Schublade', many: 'Schubladen' },
-  { key: 'mit-tueren', name: 'Türen', many: 'Türen' }, { key: 'mit-tuere-links', name: 'Tür links', many: 'Türen' }, { key: 'mit-tuere-rechts', name: 'Tür rechts', many: 'Türen' },
-  { key: 'abschliessbare-tueren', name: 'Abschließbar', many: 'Türen' }, { key: 'abschliessbar-rechts', name: 'Abschließbar', many: 'Türen' },
-  { key: 'offenes-fach', name: 'Aufsatz 20 cm' }];
+  { key: 'offenes-fach', name: T('Rahmen'), many: T('Rahmen') }, { key: 'ohne-seitenwaende', name: T('Ohne Seiten'), many: T('Fächer') }, { key: 'ohne-rueckwand', name: T('Ohne Rückwand'), many: T('Fächer') },
+  { key: 'mit-rueckwand', name: T('Offenes Fach'), many: T('Fächer') }, { key: 'mit-klapptuer', name: T('Klappe'), many: T('Klappen') }, { key: 'mit-klapptuer-oben', name: T('Klappe oben'), many: T('Klappen') },
+  { key: 'mit-doppelschublade', name: T('Doppelschublade'), many: T('Schubladen') }, { key: 'mit-einzelschublade', name: T('Schublade'), many: T('Schubladen') },
+  { key: 'mit-tueren', name: T('Türen'), many: T('Türen') }, { key: 'mit-tuere-links', name: T('Tür links'), many: T('Türen') }, { key: 'mit-tuere-rechts', name: T('Tür rechts'), many: T('Türen') },
+  { key: 'abschliessbare-tueren', name: T('Abschließbar'), many: T('Türen') }, { key: 'abschliessbar-rechts', name: T('Abschließbar'), many: T('Türen') },
+  { key: 'offenes-fach', name: T('Aufsatz 20 cm') }];
 /** Der 20er-Aufsatz sitzt als letztes Fach oben auf seiner Spalte, ist offen und nur 20 cm hoch */
 export const LOW = 14;
 /** Füße: Die schwarzen gehören zu jeder Leiter. Die beiden anderen ersetzen sie am ganzen Möbel und kommen in Vierersets (src/domain). */
-export const FEET = [{ name: 'Schwarze Füße', key: 'black-plastic' }, { name: 'Chromfüße', key: 'chrome-adjustable' }, { name: 'Rollen', key: 'casters' }];
+export const FEET = [{ name: T('Schwarze Füße'), key: 'black-plastic' }, { name: T('Chromfüße'), key: 'chrome-adjustable' }, { name: T('Rollen'), key: 'casters' }];
 export const hasFront = t => t >= 5 && t !== LOW;
 const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2, 1] } }; // ohne-rueckwand gibt es nur in 80
 const rings = new Map(), one = (t, m, w) => ({ w, cells: [{ t, c: 3, m }] });
 /** Reihenfolge im Karussell nach Preis: Das günstigste Modul steht beim Start in der Mitte, die nächsten abwechselnd rechts und links davon. Zu sehen sind am Anfang also die fünf günstigsten. */
 function ring(key, list, cols) {
-  if (!rings.has(key)) { const o = [], n = list.length; list.map(q => [bom({ cols: cols(q) }).totalPrice, q]).sort((a, b) => a[0] - b[0]).forEach(([, q], i) => { o[i % 2 ? (i + 1) / 2 : (n - i / 2) % n] = q; }); rings.set(key, o); }
+  if (!rings.has(key)) { const o = [], n = list.length; list.map(q => [cost({ cols: cols(q) }).sum, q]).sort((a, b) => a[0] - b[0]).forEach(([, q], i) => { o[i % 2 ? (i + 1) / 2 : (n - i / 2) % n] = q; }); rings.set(key, o); }
   return rings.get(key);
 }
 export const carouselTypes = (w, m) => ring(`${w} ${m}`, LIST[m ? 'glass' : 'metal'][w], t => [one(t, m, w)]);
 /** Eckstücke: Eckfeld plus Flügel. Der Name sagt, was der Flügel kann. */
-const NOOKS = { metal: [[4, 80, 'Offene Ecke'], [9, 80, 'Ecke mit Türen'], [5, 80, 'Ecke mit Klappe'], [7, 80, 'Ecke, Doppelschublade'], [8, 80, 'Ecke mit Schublade'], [6, 80, 'Ecke, Klappe oben'], [12, 80, 'Ecke, abschließbar'], [4, 40, 'Kleine Ecke'], [11, 40, 'Kleine Ecke mit Tür']], // Türanschlag vorn, damit sie nicht vor der anderen Front aufgeht
-  glass: [[4, 80, 'Offene Ecke'], [3, 80, 'Ecke ohne Rückwand'], [2, 80, 'Ecke ohne Seiten'], [4, 40, 'Kleine Ecke']] };
+const NOOKS = { metal: [[4, 80, T('Offene Ecke')], [9, 80, T('Ecke mit Türen')], [5, 80, T('Ecke mit Klappe')], [7, 80, T('Ecke, Doppelschublade')], [8, 80, T('Ecke mit Schublade')], [6, 80, T('Ecke, Klappe oben')], [12, 80, T('Ecke, abschließbar')], [4, 40, T('Kleine Ecke')], [11, 40, T('Kleine Ecke mit Tür')]], // Türanschlag vorn, damit sie nicht vor der anderen Front aufgeht
+  glass: [[4, 80, T('Offene Ecke')], [3, 80, T('Ecke ohne Rückwand')], [2, 80, T('Ecke ohne Seiten')], [4, 40, T('Kleine Ecke')]] };
 export const nookTypes = m => ring(`k ${m}`, NOOKS[m ? 'glass' : 'metal'], ([t, w]) => [one(4, 0, 80), { ...one(4, 0, 40), k: true }, one(t, m, w)]);
 /** Spiegelbild: Tür links wird Tür rechts */
 export const flip = t => t === 10 ? 11 : t === 11 ? 10 : t;
@@ -76,15 +76,21 @@ export function roomy(d) {
   const zone = r => { const b = box(r, CM); b[[3, 0, 2, 1][r.t]] += [40, -40, -40, 40][r.t]; return b; }, Z = runs(d, 0, CM).map(zone);
   return Z.every((a, i) => Z.every((b, j) => j < i + 2 || Math.min(a[1], b[1]) - Math.max(a[0], b[0]) <= 0 || Math.min(a[3], b[3]) - Math.max(a[2], b[2]) <= 0));
 }
+/** Kann das tragende Modul eines direkten Eckanschlusses ihn nach einem Umbau nicht mehr halten, trägt ihn das andere, wenn es das darf */
+export function mend(d) { for (const q of d.cols) if (q.j !== undefined && !valid(d)) { q.j ^= 2; if (!valid(d)) q.j ^= 2; } }
 export const clone = d => JSON.parse(JSON.stringify(d));
 /** Leere Bühne: Das Hologramm zeigt den Platz für das erste Modul */
 export const EMPTY = () => ({ cols: [] });
 export const empty = d => !d.cols.length;
 export const START = () => ({ cols: [0, 1].map(() => ({ w: 80, cells: [0, 1].map(() => ({ t: 5, c: 3, m: 0 })) })) });
 /** Grundform eines Eckmöbels, kurz genug für die Zeile neben dem Preis */
-export function shape(d) { const k = cuts(d); return k.length > 2 ? `${k.length} Ecken` : k.length < 2 ? 'Ecke' : k[0].out === k[1].out ? 'U' : 'Z'; }
-export function kind(d) { const k = cuts(d), up = height(d) > 2; if (k.length > 2) return `${up ? 'Regal' : 'Sideboard'} mit ${shape(d)}`; if (k.length) return (k.length > 1 ? shape(d) + '-' : 'Eck') + (up ? k.length > 1 ? 'Regal' : 'regal' : k.length > 1 ? 'Sideboard' : '-Sideboard'); const { w, h } = size(d), n = count(d); return !n ? 'Noch leer' : n === 1 ? 'Würfel' : h <= 40 ? 'Lowboard' : h > w ? 'Regal' : h <= 100 ? 'Sideboard' : 'Highboard'; }
-export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.filter(m => m.t !== LOW).map(m => TYPES[m.t].many))); return s.size === 1 ? [...s][0] : 'Module'; }
+export function shape(d) { const k = cuts(d); return k.length > 2 ? T`${k.length} Ecken` : k.length < 2 ? T('Ecke') : k[0].out === k[1].out ? 'U' : 'Z'; }
+export function kind(d) {
+  const k = cuts(d), up = height(d) > 2, form = shape(d), { w, h } = size(d), n = count(d); if (k.length > 2) return up ? T`Regal mit ${form}` : T`Sideboard mit ${form}`;
+  if (k.length > 1) return up ? T`${form}-Regal` : T`${form}-Sideboard`; if (k.length) return up ? T('Eckregal') : T('Eck-Sideboard');
+  return !n ? T('Noch leer') : n === 1 ? T('Würfel') : h <= 40 ? T('Lowboard') : h > w ? T('Regal') : h <= 100 ? T('Sideboard') : T('Highboard');
+}
+export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.filter(m => m.t !== LOW).map(m => TYPES[m.t].many))); return s.size === 1 ? [...s][0] : T('Module'); }
 
 const look = m => ({ color: COLORS[m.c].key, material: MATERIALS[m.m].material, ...(m.m ? { glassFinish: MATERIALS[m.m].glassFinish } : {}) });
 export function toConfig(d) {
@@ -101,8 +107,12 @@ export function toCorner(d) {
     joints: C.map(k => ({ direction: k.out ? 'left' : 'right', ...(k.field < 0 ? { variant: 'through-hole', hostArm: k.far === k.left ? 'a' : 'b' } : { variant: 'corner40', fieldArm: k.left ? 'b' : 'a', cornerHeight: q[k.field].cells.length, cornerColors: q[k.field].cells.map(m => COLORS[m.c].key) }) })) };
 }
 export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (d.cols.some((c, i) => lifted(c) && !fitsLow(d, i))) throw new TypeError('Hier passt kein 20er-Aufsatz'); if (d.foot && bent(d)) throw new TypeError('An der Ecke gibt es nur schwarze Füße'); return bent(d) ? calculateCornerBom(toCorner(d)) : calculateReferenceBom(toConfig(d)); };
+/** Preis aus der Stückliste. open: Ein direkter Eckanschluss braucht gebohrte Stangen und einzelne Verbinder, die gibt es nur auf Anfrage. sum ist dann der Preis der bekannten Teile. */
+export const cost = d => { const b = bom(d), open = b.totalPrice === null; return { sum: open ? b.knownSubtotal : b.totalPrice, open }; };
+/** Was es dafür nur auf Anfrage gibt: [Name, Stückzahl] */
+export const asked = d => [...(bom(d).manufacturingRequirements || []).reduce((m, q) => m.set(q.name, (m.get(q.name) || 0) + q.quantity), new Map())];
 /** Was die Füße an diesem Möbel kosten */
-export const footPrice = (d, foot) => Math.round((bom({ ...d, foot }).totalPrice - bom(d).totalPrice) * 100) / 100;
+export const footPrice = (d, foot) => Math.round((cost({ ...d, foot }).sum - cost(d).sum) * 100) / 100;
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
 /** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link. A und B sind Spalten, C, D, G und H Eckfelder, K mit Ziffer steht vor einer Spalte mit direktem Eckanschluss. */

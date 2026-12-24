@@ -7,8 +7,9 @@ const single = process.argv[2] && resolve(process.argv[2]); process.chdir(new UR
 mkdirSync('site', { recursive: true }); cpSync('intro/player/intro', 'site/intro', { recursive: true, filter: f => !/\.gitignore$/.test(f) }); const FILMS = JSON.stringify(Object.fromEntries(['quer', 'hoch'].map(n => [n, !single && existsSync(`site/intro/intro-${n}.mp4`)])));
 const GAMES = String(!single && existsSync('site/spiele/index.html')); // Die Spiele (site/spiele) sind eine eigene Seite ohne Bauschritt, eine einzelne Datei hat keinen Link dorthin
 const LIVE = JSON.stringify(process.env.LIVE_URL || ''); // Adresse der Seite im Netz, für den QR-Code in der einzelnen Datei und in der Vorschau. Auf dem Server nimmt die Seite ihre eigene.
+// BOTH: Die Seite gibt es auf Deutsch und Englisch, die Spiele nur auf Deutsch (src/web/i18n.js).
 // XRWebGLBinding: Chrome bietet der Live-Kamera seit Version 147 einen zweiten Weg zum Zeichnen an (Projektionsebenen), den three.js sonst von selbst nimmt. Wir bleiben beim bewährten XRWebGLLayer, den alle Android-Browser mit AR können.
-const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS, GAMES, LIVE, XRWebGLBinding: 'undefined' }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
+const o = { bundle: true, minify: true, write: false, logLevel: 'warning', target: 'es2022', define: { FILMS, GAMES, LIVE, BOTH: 'true', XRWebGLBinding: 'undefined' }, loader: { '.wasm': 'binary', '.bin': 'binary', '.webp': 'dataurl', '.woff2': 'dataurl' } };
 const [js, css] = await Promise.all([build({ ...o, entryPoints: ['src/web/main.js'], format: 'iife', banner: { js: '"use strict";' }, legalComments: 'none' }), build({ ...o, entryPoints: ['src/web/styles.css'] })]);
 const ROOMS = 'src/assets/zimmer/', names = readdirSync(ROOMS); if (!single) { rmSync('site/zimmer', { recursive: true, force: true }); cpSync(ROOMS, 'site/zimmer', { recursive: true }); }
 const packed = single ? '<script>window.ZIMMER={' + names.map(n => JSON.stringify(n) + ':' + (n.endsWith('.json') ? readFileSync(ROOMS + n, 'utf8') : `"data:image/webp;base64,${readFileSync(ROOMS + n).toString('base64')}"`)).join() + '}</script>\n' : '';
@@ -17,7 +18,7 @@ const html = readFileSync('src/web/index.html', 'utf8').replace(/<script[^>]*>\s
 if (!single) cpSync('src/host/_headers', 'site/_headers'); // Antwort-Kopfzeilen für Cloudflare
 // Die Spiele haben keinen eigenen Bauschritt, bekommen von hier aber die Original-Bauteile samt Kern, damit Snake dieselben Module zeigt wie der Konfigurator
 if (!single) {
-  const kit = await build({ ...o, entryPoints: ['src/web/spielteile.js'], format: 'esm', alias: { three: './three.js' }, external: ['./three.js'], plugins: [{ name: 'ohne-preise', setup: b => b.onResolve({ filter: /reference-bom/ }, a => ({ path: resolve(a.resolveDir, a.path), sideEffects: false })) }], banner: { js: '// Gebaut von tools/build.mjs aus src/web/spielteile.js, nicht von Hand ändern' } });
+  const kit = await build({ ...o, define: { ...o.define, BOTH: 'false' }, entryPoints: ['src/web/spielteile.js'], format: 'esm', alias: { three: './three.js' }, external: ['./three.js'], plugins: [{ name: 'ohne-preise', setup: b => b.onResolve({ filter: /reference-bom/ }, a => ({ path: resolve(a.resolveDir, a.path), sideEffects: false })) }], banner: { js: '// Gebaut von tools/build.mjs aus src/web/spielteile.js, nicht von Hand ändern' } });
   writeFileSync('site/spiele/lib/konfigurator.js', kit.outputFiles[0].text); for (const [from, to] of [['parts.bin', 'teile.bin'], ['engine.wasm', 'kern.wasm'], ['ao.webp', 'schatten.webp']]) cpSync(`src/assets/${from}`, `site/spiele/daten/${to}`);
 }
 const out = single || 'site/index.html'; writeFileSync(out, html); console.log(`${out} ${(html.length / 1024).toFixed(0)} KB, Film ${FILMS}`);

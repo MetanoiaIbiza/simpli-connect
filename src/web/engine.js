@@ -2,7 +2,7 @@
 import { COLORS, LOW, lifted } from './design.js'; import { runs, flags, hull, place, runOf } from './chain.js';
 export const MESHES = ['shelf80','back80','shelf40','back40','side','front','fhalf','door','body','wall','wallh',
   'gshelf80','gback80','gshelf40','gback40','gside',
-  'tube80','tube40','seg40','seg20','base','cap','plug','conn','cin','cout','head','thread',
+  'tube80','tube80d','tube40','seg40','seg20','base','cap','plug','conn','cin','cout','head','thread',
   'clipS80','clipB80','clipS40','clipB40','clipG','hfront','hhalf','hdoor','strip','lock',
   'plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI','foot','rolle_c','rolle_b','bremse_b','teller_c','teller_b'];
 export const PARTS = ['base','seg40','seg20','cap','tube80','tube40','shelf80','shelf40','back80','back40','side','wall','flap','flapup','drawh','drawf','door'];

@@ -65,7 +65,7 @@ static float rs() { return rnd() * 2 - 1; }
 // Reihenfolge = Namen in src/web/engine.js
 enum Mesh { SHELF80, BACK80, SHELF40, BACK40, SIDE, FRONT, FHALF, DOOR, BODY, WALL, HOLES,
             GSHELF80, GBACK80, GSHELF40, GBACK40, GSIDE,
-            TUBE80, TUBE40, SEG40, SEG20, BASE, CAP, PLUG, CONN, CIN, COUT, HEAD, THREAD,
+            TUBE80, TUBE80D, TUBE40, SEG40, SEG20, BASE, CAP, PLUG, CONN, CIN, COUT, HEAD, THREAD,
             CLIPS80, CLIPB80, CLIPS40, CLIPB40, CLIPG, HFRONT, HHALF, HDOOR, STRIP, LOCK,
             PLATE, PLATER, BAR, JOINT, BRACKET, HINGE, SLIDEO, SLIDEC, SLIDEI, FOOT, ROLLC, ROLLB, BRAKEB, PLATEC, PLATEB, MESHES };
 enum PartType { P_BASE, P_SEG40, P_SEG20, P_CAP, P_TUBE80, P_TUBE40, P_SHELF80, P_SHELF40, P_BACK80, P_BACK40, P_SIDE,
@@ -75,7 +75,7 @@ static const u8 ORDER[] = {1, 1, 1, 1,       0, 0,  2, 2,   3, 3,  4,    5,   6,
 // Modultypen des Originalrechners
 enum CellType { EMPTY, OPEN_BARE, OPEN_BACK, OPEN_SIDES, OPEN_FULL, FLAP, FLAPUP, DRAW2, DRAW1, DOORS, DOOR_L, DOOR_R, DOORS_KEY, DOOR_KEY };
 // Kennung in Slot.ao: Schienen tragen Schrauben und Verbinder, Funktionswände ihren Beschlag
-enum { SCREW_L = 1, SCREW_R = 2, STUD = 4, ROUND = 8, ROUND_R = 16, OUTER = 32, OUTER_R = 64, TEE = 128, TEE_R = 256 };
+enum { SCREW_L = 1, SCREW_R = 2, STUD = 4, ROUND = 8, ROUND_R = 16, OUTER = 32, OUTER_R = 64, TEE = 128, TEE_R = 256, BORE = 512, BORE_R = 1024 }; // BORE: durchbohrt für den Schenkel, der am linken Ende ohne Eckfeld anschließt
 // Kennung je Spalte, wie in src/web/chain.js: Eckfeld; hängt links oder rechts ohne eigene Leiter an einer Ecke, dort geht es nach außen oder ohne Eckfeld weiter; trägt links oder rechts vor der Front einen direkten Anschluss.
 // Die sechs Kennungen der Ecke stehen in Slot.ao in derselben Folge, zwei Stellen weiter.
 enum { FIELD = 1, HANG_L = 2, HANG_R = 4, OUT_L = 8, OUT_R = 16, DIR_L = 32, DIR_R = 64, HOST_L = 128, HOST_R = 256, AT_CORNER = 126 };
@@ -93,7 +93,7 @@ static constexpr int most(int k) {
   switch (k) {
     case SHELF80: case SHELF40: case GSHELF80: case GSHELF40: case CLIPS80: case CLIPS40: return levels;
     case BACK80: case BACK40: case GBACK80: case GBACK40: case CLIPB80: case CLIPB40: return cells + MAXR * MAXC / 2; // ein Eckfeld kann zwei haben
-    case TUBE80: return levels * 2; case TUBE40: return cells * 4; // als Gasfeder je Klappe viermal
+    case TUBE80: return levels * 2; case TUBE80D: return (MAXR + 1) * MAXC / 2; case TUBE40: return cells * 4; // als Gasfeder je Klappe viermal
     case CONN: case HEAD: case THREAD: return levels * 4;
     case CIN: case COUT: return (MAXR + 1) * MAXC / 2;
     case SEG40: return seams * MAXR; case SEG20: case BASE: case CAP: return seams; case PLUG: case FOOT: case ROLLC: case ROLLB: case BRAKEB: case PLATEC: case PLATEB: return seams * 2;
@@ -154,6 +154,8 @@ static float colX(const Grid &g, int c) { float x = g.x0; for (int i = 0; i < c;
 
 // Eckmöbel: Gerechnet wird in einer abgewickelten Reihe. An jeder Ecke biegt sie um 90 Grad ab, nach vorn oder nach hinten. Wo die Reihen stehen, rechnet src/web/chain.js aus.
 static const Q QW{0, -.70710678f, 0, .70710678f}, QWI{0, .70710678f, 0, .70710678f}, QX{1, 0, 0, 0};
+/** T-Verbinder an der Leiter, vorn und hinten, linkes und rechtes Ende eines Rohrs: Die lange Rinne liegt am senkrechten Holm, die kurze auf der Sprosse, also vorn nach hinten und hinten nach vorn (Film „Gestell 02“) */
+static const Q TFL{.5f, .5f, .5f, .5f}, TBL{-.5f, .5f, -.5f, .5f}, TFR{.5f, -.5f, -.5f, .5f}, TBR{-.5f, -.5f, .5f, .5f};
 /** Drehung und Laufrichtung nach t Vierteldrehungen */
 static const Q QT[] = {{0, 0, 0, 1}, {0, -.70710678f, 0, .70710678f}, {0, 1, 0, 0}, {0, .70710678f, 0, .70710678f}};
 static const float HX[] = {1, 0, -1, 0}, HZ[] = {0, 1, 0, -1};
@@ -199,11 +201,13 @@ static void layout(const Grid &g) {
     for (int r = 0; r <= n; r++) {                   // Rohre: außen eine Schraube, zum Nachbarn ein gemeinsamer Bolzen, an der Ecke runde Verbinder
       float y = levelY(g, r, c); auto meets = [&](int m, int o) { return m && r <= m && absf(levelY(g, r, o) - y) < .001f; }; // hat der Nachbar auf dieser Höhe auch ein Rohr?
       int hw = (after ? 0 : meets(nl, pl) ? STUD : SCREW_L) | (before || meets(nr, pr) ? 0 : SCREW_R) | (fl & AT_CORNER) << 2;
-      for (int s = -1; s <= 1; s += 2) slot(wide ? P_TUBE80 : P_TUBE40, {x, y, s * PZ}, QI, r, c, 0, s > 0, hw);
+      auto bore = [&](int o, int dir, int out, int s) { return o >= 0 && o < g.cols && g.fl[o] & dir && r <= top(g, o) && (g.fl[o] & out ? -1 : 1) == s; }; // Schließt hier ohne Eckfeld ein Schenkel an, nach innen vorn, nach außen hinten?
+      for (int s = -1; s <= 1; s += 2) slot(wide ? P_TUBE80 : P_TUBE40, {x, y, s * PZ}, QI, r, c, 0, s > 0, hw | (bore(c - 1, DIR_R, OUT_R, s) ? BORE : 0) | (bore(c + 1, DIR_L, OUT_L, s) ? BORE_R : 0));
     }
     for (int r = 0; r < n; r++) {
       const Cell *k = at(g, r, c); if (!k) continue;
       float y = levelY(g, r, c), h = cellH(*k), ym = y + h / 2;
+      bool two = k->type == DOORS || k->type == DOORS_KEY, shutL = two && fl & HOST_L && r < top(g, c - 1), shutR = two && fl & HOST_R && r < top(g, c + 1); // vor dieser Tür steht der andere Schenkel, sie entfällt samt Scharnierwand
       if (!at(g, r - 1, c)) slot(wide ? P_SHELF80 : P_SHELF40, {x, y, 0}, QI, r, c, k, 0, 1);
       slot(wide ? P_SHELF80 : P_SHELF40, {x, y + h, 0}, QI, r, c, k, 1, at(g, r + 1, c) ? 3 : 2);
       if (hasBack(*k)) slot(wide ? P_BACK80 : P_BACK40, {x, ym, -PZ}, QI, r, c, k);
@@ -214,13 +218,13 @@ static void layout(const Grid &g) {
         if (!cr && !(wallAt(*k, 1) && rr && wallAt(*rr, 0))) slot(P_SIDE, {xr, ym, 0}, rr && hasSides(*rr) ? QI : QZ, r, c, k, 1);
       }
       int fit = k->type == DRAW1 ? SLIDES1 : k->type == DRAW2 ? SLIDES2 : k->type == FLAP ? FLAPS_DOWN : k->type == FLAPUP ? FLAPS_UP : HINGES;
-      if (wallAt(*k, 0)) slot(P_WALL, {xl, ym, 0}, QI, r, c, k, 0, fit);
-      if (wallAt(*k, 1)) slot(P_WALL, {xr, ym, 0}, QZ, r, c, k, 1, fit);
+      if (wallAt(*k, 0) && !shutL) slot(P_WALL, {xl, ym, 0}, QI, r, c, k, 0, fit);
+      if (wallAt(*k, 1) && !shutR) slot(P_WALL, {xr, ym, 0}, QZ, r, c, k, 1, fit);
       if (k->type == FLAP) slot(P_FLAP, {x, ym, FZ}, QI, r, c, k);
       if (k->type == FLAPUP) slot(P_FLAPUP, {x, ym, FZ}, QZ, r, c, k);
       if (k->type == DRAW1) slot(P_DRAWF, {x, ym, FZ}, QI, r, c, k);
       if (k->type == DRAW2) for (int s = 0; s < 2; s++) slot(P_DRAWH, {x, ym + .0015f + (s ? .09175f : -.09175f), FZ}, QI, r, c, k, s);
-      if (k->type == DOORS || k->type == DOORS_KEY) for (int s = 0; s < 2; s++) slot(P_DOOR, {x + (s ? .1837f : -.1837f), ym, FZ}, s ? QZ : QI, r, c, k, s, !s && k->type == DOORS_KEY);
+      if (two) for (int s = 0; s < 2; s++) if (!(s ? shutR : shutL)) slot(P_DOOR, {x + (s ? .1837f : -.1837f), ym, FZ}, s ? QZ : QI, r, c, k, s, k->type == DOORS_KEY && (!s || shutL));
       if (k->type == DOOR_L || k->type == DOOR_KEY) slot(P_DOOR, {x, ym, FZ}, QI, r, c, k, 0, k->type == DOOR_KEY);
       if (k->type == DOOR_R) slot(P_DOOR, {x, ym, FZ}, QZ, r, c, k, 1);
       if (fl & FIELD) { const Cell *b = at(g, r, pl >= 0 ? pl : pr); if (b && hasBack(*b)) slot(P_BACK40, {x, ym, -PZ}, QI, r, c, k); } // Eckfeld: Rückwände nur, wo der Nachbar eine hat
@@ -348,7 +352,7 @@ EXPORT(shift_all) void shift_all(float dx, float dz, int hard) {
 
 /**
  * Neuen Aufbau übernehmen. mode 0: Modul (r,c) kommt aus dem Karussell, Lage in io[0..7] = Position, Drehung, Größe.
- * io[8]: 1 für ein Eckstück, die Lage gilt dann für die Mitte des ganzen L.
+ * io[8]: 1 für ein Eckstück, die Lage gilt dann für die Mitte des ganzen L, so wie es im Karussell liegt.
  * mode 1: Auftritt, alle Teile kommen aus dem Raum. mode 2: zügiger Umbau (Zurück, Laden).  mode 3: sofort.
  */
 EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
@@ -395,7 +399,11 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   V3 cc{0, 0, 0}, O{io[0], io[1], io[2]}; Q oq{io[3], io[4], io[5], io[6]}; float os = io[7];
   if (mode == 0) {
     const Run *w = &run(G, mc); cc = {colX(G, mc) + G.w[mc] / 2, levelY(G, mr, mc) + cellH(G.c[mr][mc]) / 2, 0};
-    if (io[8]) { bool l = w->left; w = &G.run[G.rn[mc] + (l ? 1 : -1)]; float d = (W80 + WC) / 2; cc.x = l ? w->X + d : colX(G, w->to) - d; cc.z = (G.fl[mc] & (OUT_L | OUT_R) ? -.5f : .5f) * G.w[mc]; } // gedacht wird es in der Reihe, an die es anschließt
+    if (io[8]) {                                     // gedacht wird es in der Reihe, an die es anschließt. d: so weit liegt seine Mitte vor deren Ende, z: vor deren Achse
+      bool l = w->left, field = G.fl[l ? mc + 1 : mc - 1] & FIELD, hangs = G.fl[mc] & (HANG_L | HANG_R); int t = w->t; w = &G.run[G.rn[mc] + (l ? 1 : -1)]; bool out = ((t - w->t) & 3) == (l ? 1 : 3);
+      float d = field ? (W80 + WC) / 2 : hangs ? W80 / 2 : W80 / 2 - W40, z = G.w[mc] / 2 - (field || hangs ? 0 : W40); // trägt das neue Modul selbst, steht es eine Tiefe weiter außen und eine weiter hinten als am Eckstück
+      cc.x = l ? w->X + d : colX(G, w->to) - d; cc.z = out ? -z : z;
+    }
     cc = toWorld(*w, cc); oq = mul(oq, conj(QT[w->t]));
   }
   V3 mid = center(G);
@@ -547,9 +555,10 @@ static void draw(const Part &p, float shade, float v, bool in) {
     case P_SEG20: one(SEG20, WHITE); break;
     case P_CAP: one(CAP, WHITE); for (int i = -1; i <= 1; i += 2) kid(PLUG, {0, 0, i * PZ}); break;
     case P_TUBE80: case P_TUBE40: {
-      one(wide ? TUBE80 : TUBE40, WHITE); float hw = (wide ? W80 : W40) / 2, gap = hw * .42f, d = p.sep * .045f + p.ex * gap * .33f;
-      for (int i = 0; i < 2; i++) { int a = p.ao >> i; bool out = a & OUTER; V3 at{i ? hw + d : -hw - d, 0, 0}; // an der Ecke runde Verbinder: der innere sitzt, wo drei Rohre zusammenkommen
-        if (!(a & ROUND)) kid(CONN, at, i ? QW : QWI); else kid((p.sub != 0) != out ? CIN : COUT, at, out ? i ? QY : QX : i ? QZ : QI); }
+      int bore = p.ao & (BORE | BORE_R); put(!wide ? TUBE40 : bore ? TUBE80D : TUBE80, p.cp, mul(p.cq, bore ? p.ao & BORE ? QI : QZ : p.sub ? QX : QI), s, WHITE, 1, 1, g, 1); // das Mittelloch zeigt vorn wie hinten ins Fach, innen ist das Rohr immer dunkel
+      float hw = (wide ? W80 : W40) / 2, gap = hw * .42f, d = p.sep * .045f + p.ex * gap * .33f;
+      for (int i = 0; i < 2; i++) { int a = p.ao >> i; bool out = a & OUTER, in = (p.sub != 0) != out; V3 at{i ? hw + d : -hw - d, 0, 0}; // an der Ecke runde Verbinder: der innere sitzt, wo drei Rohre zusammenkommen. Ohne Eckfeld liegt dort das Mittelloch der tragenden Stange, auf ihr sitzt ein gewöhnlicher
+        if (in && a & TEE) kid(CONN, at, i ? QW : QWI); else if (!(a & ROUND)) kid(CONN, at, i ? p.sub ? TFR : TBR : p.sub ? TFL : TBL); else kid(in ? CIN : COUT, at, out ? i ? QY : QX : i ? QZ : QI); }
       for (int i = 0; i < 2; i++) { // Schraube von außen durch die Leiter ins Rohr
         bool on = p.ao & (i ? SCREW_R : SCREW_L); float t = i ? p.sr : p.sl; if (!on && t < .01f) continue;
         float o = (1 - t) * .10f + p.ex * (gap + .05f), z = on ? 1 : smooth(t * 2.5f); Q r = mul(i ? QI : QZ, axis({1, 0, 0}, o * 190)); V3 q{(i ? 1.f : -1.f) * (hw + o), 0, 0};
@@ -722,17 +731,18 @@ EXPORT(nudge) void nudge(float x, float y, float z, float f) {
 }
 /**
  * Einzelmodul ohne Bewegung, für das Karussell. Danach stehen die Matrizen in den Ausgabepuffern.
- * kind: 1 breit, 2 Eckstück, 4 nur 20 cm hoch, 8 Eckstück nach außen. Das Eckstück ist ein L aus offenem 80er, Eckfeld und Flügel, der Flügel trägt den Modultyp. Der 20er-Aufsatz hat keine Füße.
- * which 0: alles, 1: ohne Fronten, 2 und 3: nur die erste oder zweite Front, v weit geöffnet, 9: nur das 80er am Eckstück, sonst fehlt es. Rückgabe: Zahl der Fronten.
+ * kind: 1 breit, 2 Eckstück, 4 nur 20 cm hoch, 8 Eckstück nach außen, 16 Eckstück ohne Eckfeld. Das Eckstück ist ein L aus offenem 80er, Eckfeld und Flügel, der Flügel trägt den Modultyp. Der 20er-Aufsatz hat keine Füße.
+ * which 0: alles, 1: ohne Fronten, 2 und 3: nur die erste oder zweite Front, v weit geöffnet, 9: nur das 80er am Eckstück, ohne Eckfeld samt der Leiter an der Ecke, sonst fehlt es. Rückgabe: Zahl der Fronten.
  */
 EXPORT(thumb) int thumb(int type, int kind, int color, int mat, int which, float v) {
-  static Grid g; bool nook = kind & 2, out = kind & 8; Cell own{(u8)type, (u8)color, (u8)mat, (u8)(kind >> 2 & 1)}; int n0 = nook ? 2 : 0; g.rows = 1; g.cols = n0 + 1; g.nrun = nook ? 2 : 1;
-  g.w[0] = W80; g.w[1] = WC; g.c[0][0] = {OPEN_FULL, (u8)color, 0, 0}; g.c[0][1] = {OPEN_BARE, (u8)color, 0, 0}; g.w[n0] = kind & 1 ? W80 : W40; g.c[0][n0] = own; g.x0 = nook ? -(W80 + WC) / 2 : -g.w[0] / 2;
-  float e = -g.x0, k = out ? -1.f : 1.f; g.run[0] = {0, (short)(nook ? 2 : 1), 0, 0, g.x0, g.x0, 0}; g.run[1] = {2, 3, (u8)(out ? 3 : 1), 0, e, e - PZ, PZ * k}; for (int c = 0; c < 3; c++) g.rn[c] = c == 2, g.fl[c] = 0; if (nook) { g.fl[1] = FIELD; g.fl[2] = (short)(HANG_L | (out ? OUT_L : 0)); }
-  V3 mid{0, Y0 + cellH(own) / 2, nook ? g.w[2] / 2 * k : 0}; layout(g); for (int k = 0; k < MESHES; k++) cnt[k] = 0;
+  static Grid g; bool nook = kind & 2, out = kind & 8, direct = kind & 16; Cell own{(u8)type, (u8)color, (u8)mat, (u8)(kind >> 2 & 1)}; int n0 = !nook ? 0 : direct ? 1 : 2; g.rows = 1; g.cols = n0 + 1; g.nrun = nook ? 2 : 1;
+  g.w[0] = W80; g.w[1] = WC; g.c[0][0] = {OPEN_FULL, (u8)color, 0, 0}; g.c[0][1] = {OPEN_BARE, (u8)color, 0, 0}; g.w[n0] = kind & 1 ? W80 : W40; g.c[0][n0] = own; g.x0 = (nook && !direct ? W80 + WC : g.w[0]) * -.5f;
+  float e = -g.x0, k = out ? -1.f : 1.f; g.run[0] = {0, (short)(nook ? n0 : 1), 0, 0, g.x0, g.x0, 0}; g.run[1] = {(short)n0, (short)(n0 + 1), (u8)(out ? 3 : 1), 0, e, e - PZ, PZ * k}; for (int c = 0; c < 3; c++) g.rn[c] = nook && c == n0, g.fl[c] = 0;
+  if (nook) { g.fl[n0 - 1] = (short)(!direct ? FIELD : out ? 0 : HOST_R); g.fl[n0] = (short)(HANG_L | (direct ? DIR_L : 0) | (out ? OUT_L : 0)); }
+  V3 mid{0, Y0 + cellH(own) / 2, nook ? g.w[n0] / 2 * k : 0}; layout(g); for (int k = 0; k < MESHES; k++) cnt[k] = 0;
   int fronts = 0; curV = {0, 0, 0}; lite = true;
   for (int i = 0; i < nslots; i++) {
-    Slot &s = slots[i]; bool f = isFront(s.type); int n = f ? 2 + fronts++ : nook && s.col == 0 ? 9 : 1; if ((which && which != n) || (own.low && s.type == P_BASE)) continue;
+    Slot &s = slots[i]; bool f = isFront(s.type); int n = f ? 2 + fronts++ : nook && (s.col == 0 || (direct && s.col == 1 && ladder(s.type))) ? 9 : 1; if ((which && which != n) || (own.low && s.type == P_BASE)) continue;
     Part p = Part(); p.type = s.type; p.mat = s.mat; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing; p.rgb = WHITE; p.cp = s.p - mid; p.cq = s.q; p.cs = 1; seat(p);
     if (f && v > 0) openPose(p, v, p.cp, p.cq); draw(p, 1, 0, true);
   }

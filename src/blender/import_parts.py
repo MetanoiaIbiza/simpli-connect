@@ -202,7 +202,24 @@ def upper(q, ax, c, keep_low=True):
 foot = move(C['foot'], y=-Y0); finish('foot', slim(upper(foot, 1, .0157-Y0), 130), 50, size(foot))                  # Gewinde: Teil 'thread'
 real('conn', C['regular-t'], 140)
 real('cin', C['inner'], 280); real('cout', C['outer'], 280)
-finish('tube80', C['rail80'], 38, size(C['rail80'])); finish('tube40', C['rail40'], 38, size(C['rail40']))
+# Schienen: hohl wie im CAD. Die 80er-Stange hat in der Mitte ein Loch auf nur einer Seite (Film „Gestell 05“), hier bei +z.
+# Trägt sie eine Ecke ohne Eckfeld, ist sie dafür neben der Mitte ganz durchbohrt (tube80d, Lage wie im CAD-Teil rail80-drilled).
+def bored(q, x, z0, r=.0035):
+    """Rohr mit rundem Loch quer durch die Wand, gebohrt von z0 bis nach vorn"""
+    def solid(q):
+        bm = to_bm(q); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = bpy.data.meshes.new('t'); bm.to_mesh(me); bm.free()
+        ob = bpy.data.objects.new('t', me); scene.collection.objects.link(ob); return ob
+    a, b = solid(q), solid(rod((x, 0, z0), (x, 0, .02), r, 20)); m = a.modifiers.new('b', 'BOOLEAN'); m.object = b; m.operation = 'DIFFERENCE'; m.solver = 'EXACT'
+    out = from_me(evaluated(a)); bpy.data.objects.remove(a); bpy.data.objects.remove(b); return out
+def pipe(name, q, source):
+    """Außen zeigen die Normalen genau vom Rohr weg, sonst sieht man neben dem Loch Knicke in der Spiegelung"""
+    me = finish(name, q, 38, size(source)).data; new = [tuple(c.vector) for c in me.corner_normals]
+    for f in me.polygons:
+        co = [me.vertices[i].co for i in f.vertices]
+        if abs(f.normal.x) < .5 and all(math.hypot(c.y, c.z) > .0092 for c in co):
+            for l, c in zip(f.loop_indices, co): new[l] = tuple(Vector((0, c.y, c.z)).normalized())
+    me.normals_split_custom_set(new)
+pipe('tube80', bored(C['rail80'], 0, 0), C['rail80']); pipe('tube80d', bored(C['rail80'], .0054, -.02), C['rail80-drilled']); pipe('tube40', C['rail40'], C['rail40'])
 real('shelf80', C['plate80'], 460, 30); real('shelf40', C['plate40'], 460, 30)
 hero = join(*[(v, f) for _, v, f in load(f'{SRC}/hero-assembly/end-screw.glb')])
 hero = turn(hero, math.pi/2)  # Kopf zeigt nach +x
@@ -308,6 +325,11 @@ for n, ob in OBJ.items():
     if n in PAINT: continue
     x = (2/SIZE, 2/SIZE) if n not in DARK else (7/SIZE, 2/SIZE); uv = ob.data.uv_layers.new(name='ao')                       # weißer Fleck, schwarzer Fleck
     for l in uv.data: l.uv = x
+    if n.startswith('tube'):                                                                                                 # im Rohr ist es dunkel
+        for f in ob.data.polygons:
+            for i in f.loop_indices:
+                c = ob.data.vertices[ob.data.loops[i].vertex_index].co
+                if abs(f.normal.x) < .9 and math.hypot(c.y, c.z) < .0092: uv.data[i].uv = (7/SIZE, 2/SIZE)
 scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 96; scene.cycles.use_denoising = False
 scene.world = bpy.data.worlds.new('w'); scene.world.light_settings.distance = .55; scene.render.bake.margin = 8
 I, HALF = Matrix.Identity(4), Matrix.Rotation(math.pi, 4, 'Y')                                                              # halbe Drehung um die Tiefenachse
