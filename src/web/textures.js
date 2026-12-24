@@ -45,31 +45,33 @@ const SURFACE = NOISE + `
       vec3 c=t<.34?mix(c1,c0,.25):t<.50?mix(k3,c0,.3):t<.78?vec3(.84,.81,.76):t<.88?vec3(.26,.25,.25):c0*.66; c*=.86+.28*fract(q.z*31.7); o.rgb=mix(o.rgb,c,m*(i==0?.80:.72)); } return o; }
   // Teppich: dicke Schlaufen in Reihen
   vec4 knit(vec2 u,vec2 p){ vec2 n=round(ts/vec2(.020,.011)); vec2 q=u*n; float r=floor(q.y); q.x+=mod(r,2.)*.5+ (pn(u,ivec2(14),3)-.5)*.8; ivec2 i=ivec2(wr(int(floor(q.x)),int(n.x)),wr(int(r),int(n.y))); vec2 f=fract(vec2(q.x,q.y))-.5; float t=h1(i), d=length(f*vec2(.86,1.)*(1.+.25*t)), h=sqrt(max(0.,1.-d*d*3.1)); float fi=vn(vec2(u*n*vec2(3.,9.)));
-    vec3 c=mix(c0,c1,t*.55+(1.-h)*.55)*(.70+.30*h)*(.90+.20*fi); return vec4(c,h*2.2+(t-.5)*.9+fi*.3); }
-  vec4 surface(vec2 u){ vec2 p=u*ts; if(kind==1) return planks(p,k.x,1.); if(kind==2) return bones(p,k.x); if(kind==3) return concrete(u,p); if(kind==4) return terrazzo(u); if(kind==5) return knit(u,p); if(kind==6) return boards(p,k.x); return plaster(u,p); }`;
+    vec3 c=mix(c0,c1,t*.55+(1.-h)*.55)*(.70+.30*h)*(.90+.20*fi); return vec4(c,h*2.2+(t-.5)*.9+fi*.3); }`;
 
-/** Art der Oberfläche: Nummer, Kachel in m, Feinwerte */
-const KIND = { plaster: [0, 2.6, 2.6], planks: [1, 2.28, 2.6], bones: [2, 2.16, 2.16], concrete: [3, 3.6, 2.7], terrazzo: [4, 1.6, 1.6], knit: [5, .8, .8], panel: [6, 1.44, 2.6] };
+/** Art der Oberfläche: Rechnung (u: Kachel 0 bis 1, p: Meter), Kachel in m */
+const KIND = { plaster: ['plaster(u,p)', 2.6, 2.6], planks: ['planks(p,k.x,1.)', 2.28, 2.6], bones: ['bones(p,k.x)', 2.16, 2.16], concrete: ['concrete(u,p)', 3.6, 2.7], terrazzo: ['terrazzo(u)', 1.6, 1.6], knit: ['knit(u,p)', .8, .8], panel: ['boards(p,k.x)', 1.44, 2.6] };
 
 /** Rechnet Farbe (Wurzel gespeichert, spart Streifen im Dunkeln) und Relief einer Oberfläche. */
 export function createSurfaces(R) {
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', u = { kind: { value: 0 }, ts: { value: new THREE.Vector2() }, c0: { value: new THREE.Color() }, c1: { value: new THREE.Color() }, k: { value: new THREE.Vector3() }, k3: { value: new THREE.Color() } };
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', u = { ts: { value: new THREE.Vector2() }, c0: { value: new THREE.Color() }, c1: { value: new THREE.Color() }, k: { value: new THREE.Vector3() }, k3: { value: new THREE.Color() } };
   const quad = (uniforms, f) => { const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: 'precision highp float; varying vec2 vUv;\n' + f, depthTest: false, depthWrite: false })); m.frustumCulled = false; s.add(m); s.u = uniforms; return s; };
-  const make = quad(u, `uniform int kind; uniform vec2 ts; uniform vec3 c0,c1,k,k3;` + SURFACE + ' void main(){ gl_FragColor=surface(vUv); }');
+  // Jede Art hat ihr eigenes kleines Programm. In einem gemeinsamen müsste Windows für einen einzigen Boden alle sieben übersetzen, das dauerte dort fast vier Sekunden
+  const pens = {}, pen = k => pens[k] ||= quad(u, `uniform vec2 ts; uniform vec3 c0,c1,k,k3;` + SURFACE + ` void main(){ vec2 u=vUv, p=u*ts; gl_FragColor=${KIND[k][0]}; }`);
   const split = quad({ t: { value: null }, ts: u.ts, q: { value: 0 } }, `uniform sampler2D t; uniform vec2 ts; uniform float q; void main(){ vec4 a=texture2D(t,vUv); if(q<.5){ gl_FragColor=vec4(sqrt(clamp(a.rgb,0.,1.)),1.); return; }
     vec2 e=1./vec2(textureSize(t,0)), m=ts*e; float x=texture2D(t,vUv+vec2(e.x,0.)).a-texture2D(t,vUv-vec2(e.x,0.)).a, y=texture2D(t,vUv+vec2(0.,e.y)).a-texture2D(t,vUv-vec2(0.,e.y)).a; vec3 n=normalize(vec3(-vec2(x,y)*.0011/(2.*m),1.)); gl_FragColor=vec4(n.xy*.5+.5,clamp(a.a*.25+.5,0.,1.),1.); }`);
   const target = (type, mip, size) => { const t = new THREE.WebGLRenderTarget(size, size, { type, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter }); t.texture.anisotropy = mip ? 8 : 1; return t; };
   /** d: { k: 'planks', c0, c1, f: [..], tone } */
-  return (d, size = 1024) => { const old = R.getRenderTarget(), [n, w, h] = KIND[d.k], tmp = target(THREE.HalfFloatType, false, size), map = target(THREE.UnsignedByteType, true, size), nrm = target(THREE.UnsignedByteType, true, size);
-    u.kind.value = n; u.ts.value.set(w, h); u.c0.value.set(d.c0); u.c1.value.set(d.c1 || d.c0); u.k.value.set(...(d.f || [1, 1, 0])); u.k3.value.set(d.c2 || d.c1 || d.c0);
-    R.setRenderTarget(tmp); R.render(make, cam); split.u.t.value = tmp.texture; split.u.q.value = 0; R.setRenderTarget(map); R.render(split, cam); split.u.q.value = 1; R.setRenderTarget(nrm); R.render(split, cam); R.setRenderTarget(old); tmp.dispose();
+  const paint = (d, size = 1024) => { const old = R.getRenderTarget(), [, w, h] = KIND[d.k], tmp = target(THREE.HalfFloatType, false, size), map = target(THREE.UnsignedByteType, true, size), nrm = target(THREE.UnsignedByteType, true, size);
+    u.ts.value.set(w, h); u.c0.value.set(d.c0); u.c1.value.set(d.c1 || d.c0); u.k.value.set(...(d.f || [1, 1, 0])); u.k3.value.set(d.c2 || d.c1 || d.c0);
+    R.setRenderTarget(tmp); R.render(pen(d.k), cam); split.u.t.value = tmp.texture; split.u.q.value = 0; R.setRenderTarget(map); R.render(split, cam); split.u.q.value = 1; R.setRenderTarget(nrm); R.render(split, cam); R.setRenderTarget(old); tmp.dispose();
     return { map: map.texture, nrm: nrm.texture, w, h, free() { map.dispose(); nrm.dispose(); } }; };
+  /** Was für eine Art gezeichnet wird, zum Übersetzen vorab */
+  paint.pens = k => [pen(k), split]; return paint;
 }
 
 /** Feinschichten für die Nähe, kachelnd. rg: Neigung, b: Helligkeit. 0 Körnung einer Farbrolle, 1 Holzfasern entlang x, 2 Leinwandbindung */
 export function createFine() {
   const N = 256, M = N - 1; let s = 9; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
-  const blur = (a, r, dx) => { const o = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let t = 0; for (let k = -r; k <= r; k++) t += dx ? a[y * N + (x + k & M)] : a[(y + k & M) * N + x]; o[y * N + x] = t; } return o; };
+  const blur = (a, r, dx) => { const o = new Float32Array(N * N), s = dx ? 1 : N, z = dx ? N : 1; for (let j = 0; j < N * z; j += z) { let t = 0; for (let k = -r; k <= r; k++) t += a[j + (k & M) * s]; for (let i = 0; i < N; i++) { o[j + i * s] = t; t += a[j + (i + r + 1 & M) * s] - a[j + (i - r & M) * s]; } } return o; }; // gleitende Summe, kreisförmig
   const noise = (rx, ry) => { let a = Float32Array.from({ length: N * N }, rnd); for (let i = 0; i < 2; i++) { if (rx) a = blur(a, rx, 1); if (ry) a = blur(a, ry, 0); } let m = 0, v = 0; for (const t of a) m += t; m /= a.length; for (const t of a) v += (t - m) * (t - m); v = Math.sqrt(v / a.length) || 1; return a.map(t => (t - m) / v); };
   const mix = (...l) => { const o = new Float32Array(N * N); for (const [k, a] of l) for (let i = 0; i < o.length; i++) o[i] += k * a[i]; return o; }, gx = Array.from({ length: 32 }, rnd), gy = Array.from({ length: 32 }, rnd), fuzz = noise(1, 1);
   const weave = new Float32Array(N * N).map((_, i) => { const x = i & M, y = i >> 8, a = Math.cos(((x & 7) + .5) / 8 * Math.PI - Math.PI / 2), b = Math.cos(((y & 7) + .5) / 8 * Math.PI - Math.PI / 2), up = (x >> 3) + (y >> 3) & 1; return (up ? b * (.55 + .45 * a) * (.7 + .6 * gy[y >> 3]) : a * (.55 + .45 * b) * (.7 + .6 * gx[x >> 3])) * 2.6 - 1.5 + fuzz[i] * .35; });

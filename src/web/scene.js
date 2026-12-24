@@ -19,7 +19,7 @@ export async function createStage(canvas, engine, assets, tier) {
   let pm = new THREE.PMREMGenerator(R);
   const env = { night: studio(pm, false), day: studio(pm, true) };
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; if (prep > 2) rooms.g.visible ? prep = 4 : order(); });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; moving = false; if (prep > 2) rooms.g.visible ? prep = 4 : order(); else if (prep) prep = 1; });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -380,17 +380,19 @@ export async function createStage(canvas, engine, assets, tier) {
   const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(), hazeC = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
   const mirrorCam = new THREE.PerspectiveCamera();
   const tintN = new THREE.Color();
-  let want = 'nordic', swapT = 1, prep = 0, since = 0, built = null, waits = false;
+  let want = 'nordic', swapT = 1, prep = 0, since = 0, built = null, waits = false, moving = false;
   /** Raumstil wechseln: kurz abblenden, im Dunkeln umziehen, wieder aufblenden */
   function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible || prep) prep = 0, warm(); }
   /** Zimmer im Leerlauf herrichten: Dateien holen (1), Stück für Stück einrichten (2), Programme übersetzen (3), fertig (4). Erst dann geht es hinein, bis dahin bleibt das bisherige Bild. */
   function warm() { if (prep) return; prep = 1; rooms.load(want); rays.ask(true, cam); }
-  const order = () => { prep = 3; since = performance.now(); const a = rooms.compile(cam, main), b = rays.marks(true, cam); built = () => a() && b(); }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
+  const order = () => { prep = 3; since = performance.now(); const a = rooms.compile(cam, main), b = rays.marks(true, cam); built = () => { const l = [a(12), b(), rays.gather(12)]; return l.every(Boolean); }; }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
+  /** Einrichten, höchstens ms lang, mindestens ein Schritt. Gibt zurück, ob noch etwas fehlt */
+  const steps = ms => { const t = performance.now(); let more; do more = rooms.work(); while (more && performance.now() - t < ms); return more; };
   /** Ein Schritt je Bild, und mehrere, wenn schon jemand wartet (ms: so lange höchstens). Steht man schon im Zimmer, zieht es in render() um, im Dunkeln. Kommen die Fotos eines Stils erst später, wird er noch einmal eingerichtet. */
   function furnishOn(ms) {
     const here = rooms.g.visible, t = performance.now() - since; if (built && (t > (here ? 4e3 : 8e3) || built() && (t > 1500 || rays.ask(true, cam)()))) built = null; if (prep === 3 && !built) prep = 4;
     if (here) { if (prep === 1 && rooms.style === want && !rooms.fuller()) prep = built ? 3 : 4; return; } // doch wieder der Stil, der schon steht
-    if (prep === 1 && rooms.ready(want) || prep === 4 && roomV < .01 && rooms.fuller()) { prep = 2; if (rooms.style !== want || rooms.fuller()) rooms.wear(want); } else if (prep === 2) { let more; do more = rooms.work(); while (more && performance.now() - since - t < ms); if (!more) order(); }
+    if (prep === 1 && rooms.ready(want) || prep === 4 && roomV < .01 && rooms.fuller()) { prep = 2; if (rooms.style !== want || rooms.fuller()) rooms.wear(want); } else if (prep === 2 && !steps(ms)) order();
   }
   /** Farbstimmung von Hintergrund und Boden. t: 0 Nacht bis 1 Tag, tint: Farbe des Möbels */
   function mood(t, tint) {
@@ -424,8 +426,9 @@ export async function createStage(canvas, engine, assets, tier) {
   function render(s) {
     if (R.getContext().isContextLost()) return; fit(); shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
     dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo) warm(); furnishOn(s.room && !s.photo ? 24 : 0); waits = !!s.room && !s.photo && (prep < 4 || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || prep === 4 || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = inside() && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm;
-    if (rm && rooms.ready(want) && (rooms.style !== want || rooms.fuller())) { // Umzug: abblenden, ein letztes dunkles Bild, dann alles auf einmal. Ein Standbild (ohne Karussell) wartet nicht
-      if (swapT > .5) swapT = swapT >= 1 ? 0 : 1 - swapT; if (s.car && swapT < .5) swapT = Math.min(.5, swapT + s.dt / .66); else { rooms.dress(want); order(); if (s.car) { rays.hold(); return; } swapT = 1; }
+    if (moving && !rm) { moving = false; prep = 1; } // mitten im Umzug hinausgegangen: draußen weitermachen
+    if (rm && (moving || (rooms.style !== want || rooms.fuller()) && rooms.ready(want))) { // Umzug: abblenden, ein letztes dunkles Bild, dann Stück für Stück einrichten. Ein Standbild (ohne Karussell) wartet nicht
+      if (!moving && swapT > .5) swapT = swapT >= 1 ? 0 : 1 - swapT; if (!moving && s.car && swapT < .5) swapT = Math.min(.5, swapT + s.dt / .66); else { if (!moving) { moving = true; built = null; rooms.wear(want); } if (!steps(s.car ? 24 : 1e9)) { moving = false; order(); } if (s.car) { rays.hold(); return; } swapT = 1; }
     } else if (rm && built && s.car) { rays.hold(); return; } else swapT = Math.min(1, swapT + s.dt / .66); // Bis alles übersetzt ist, bleibt das dunkle Bild stehen, die Seite läuft weiter
     rooms.rest(s.rest && s.lift < .02 && !s.hollow); floorU.lift.value = s.lift;
     mood(dayV, s.tint); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
