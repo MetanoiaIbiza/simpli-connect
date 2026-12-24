@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js';
 
 /** Rauheit des Lacks im Studio: So weich spiegelt Pulverlack auf den Vorlagenfotos */
-export const GLANZ = .27;
+export const GLANZ = .235;
 const V3 = THREE.Vector3, WIDE = 256, MAXP = 2048, ROWS = 32; // Zeilen 0 bis 31: Baum, danach Körper
 
 /** Suchbaum, Zimmer und Umgebung, wie ein Strahl sie sieht. RAUM: Zimmer, sonst Studio. */
