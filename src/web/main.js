@@ -567,7 +567,7 @@ function moveIn(real) {
   const k = 1 - Math.exp(-15 * real); S.place.u -= S.slip[0] * k; S.place.d -= S.slip[1] * k; S.slip[0] *= 1 - k; S.slip[1] *= 1 - k;
   if (S.swing !== null) { const t = damp(S.place.turn, S.swing, 11, real), done = Math.abs(t - S.swing) < .003; S.place.turn = done ? S.swing : t; if (done) S.swing = null; } hug();
 }
-let prev = 0, held = false, roomK = 0; const sharp = sharpness();
+let prev = 0, held = false, roomK = 0, finer = 0, finerAt = 0; const sharp = sharpness();
 function step(real) {
   clock += real; if (S.hold && clock > holdUntil) release();
   // Tempo beim Verbinden: normal. Mit Bullet Time schnell heran, in der Luft fast stehen, dann zügig einrasten
@@ -637,8 +637,9 @@ function loop(t) {
   if ($('#dlg').open && raw < 45) return; prev = t; const real = Math.min(.05, raw / 1000);
   step(real); cam(real); draw(real); overlay();
   if (Math.abs(shown - price) > .004) { shown = Math.abs(price - shown) < .6 ? price : damp(shown || price * .6, price, 9, real); $('#priceV').textContent = euro(shown); }
-  // Schärfe an das Gerät anpassen
-  if (!held && !$('#dlg').open) { const r = sharp.feed(raw, t, ratio); if (r !== ratio) { ratio = r; measure(); } }
+  // Schärfe an das Gerät anpassen, aber nicht, während Teile fliegen: Unter Last kann der Wechsel stocken
+  if (finer) { if (!S.adding || t - finerAt > 3000) { ratio = finer; finer = 0; measure(); } }
+  else if (!held && !$('#dlg').open) { const r = sharp.feed(raw, t, ratio); if (r !== ratio) { finer = r; finerAt = t; } }
 }
 window.simpli = { S, tilt, get shop() { return shop; }, get camera() { return camera; }, openShop, closeShop, showPiece, backToShop, get holo() { return holo; }, get dolly() { return dolly; }, set dolly(v) { dolly = v; }, dollyTo, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { held = true; for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
 boot().catch(e => { console.error(e); $('#load').innerHTML = '<b>SIMPLI</b><span>3D startet in diesem Browser nicht. Bitte einmal neu laden.</span>'; });

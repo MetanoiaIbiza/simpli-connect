@@ -129,12 +129,12 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   /** list: [Leinwand, { code } oder { part, o, c }]. Ein Bild je Takt, danach steht die Bühne wieder da. */
   async function fill(list) {
     await load(); for (const [cv, v] of list) { const id = JSON.stringify(v) + hooks.day(); if (!stock.has(id)) { if (!cv.isConnected) return; await new Promise(requestAnimationFrame); if (stage.R.getContext().isContextLost()) return; const c = document.createElement('canvas'); c.width = 184; c.height = 128; const d = v.code && D.decode(v.code), tint = d ? tintOf(d) : v.paint ? TINT[v.c] : STEEL;
-      if (gl.width < 184 || gl.height < 128 || !draw(c, d ? { d } : v, { yaw: -.47, pitch: .20, rect: { x: 14, y: 14, w: 156, h: 92 }, min: d ? .9 : 0, day: hooks.day(), tint })) return; if (!Q.covers) hooks.later(); if (stock.size > 90) stock.delete(stock.keys().next().value); stock.set(id, c); } cv.width = 184; cv.height = 128; cv.getContext('2d').drawImage(stock.get(id), 0, 0); }
+      stage.fit(); if (gl.width < 184 || gl.height < 128 || !draw(c, d ? { d } : v, { yaw: -.47, pitch: .20, rect: { x: 14, y: 14, w: 156, h: 92 }, min: d ? .9 : 0, day: hooks.day(), tint })) return; if (!Q.covers) hooks.later(); if (stock.size > 90) stock.delete(stock.keys().next().value); stock.set(id, c); } cv.width = 184; cv.height = 128; cv.getContext('2d').drawImage(stock.get(id), 0, 0); }
   }
 
   /** Ein fertig aufgebautes Möbel als Bild für ein <img>, auch während es auf der Bühne noch zusammenfliegt. foot: Anteil unten, der frei bleibt */
   async function portrait(d, w, h, foot = 0) {
-    await load(); const k = Math.min(1, gl.width / w, gl.height / h), c = document.createElement('canvas'), [l, r] = D.corners(d); c.width = w * k | 0; c.height = h * k | 0; const x = c.width, y = c.height;
+    await load(); stage.fit(); const k = Math.min(1, gl.width / w, gl.height / h), c = document.createElement('canvas'), [l, r] = D.corners(d); c.width = w * k | 0; c.height = h * k | 0; const x = c.width, y = c.height;
     const ok = draw(c, { d }, { yaw: l >= 0 && r < 0 ? .47 : -.47, pitch: l < 0 && r < 0 ? .20 : .36, rect: { x: x * .08, y: y * .10, w: x * .84, h: y * (.80 - foot) }, min: .9, day: hooks.day(), tint: tintOf(d) }); if (!Q.covers) hooks.later(); return ok ? c.toDataURL('image/jpeg', .86) : '';
   }
 

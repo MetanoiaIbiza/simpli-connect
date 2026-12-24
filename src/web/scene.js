@@ -254,11 +254,13 @@ export async function createStage(canvas, engine, assets, tier) {
   // ---------- Größe, Kamera ----------
   let W = 1, H = 1, dpr = 1;
   const view = { yaw: -.47, pitch: .20, zoom: 1, tyaw: -.47, tpitch: .20, tzoom: 1, sweep: 0, gx: 0, gy: 0, swing: 5, fov: 30, near: 1, min: 0, hold: false, dist: 4, tx: 0, ty: .4, tz: 0, cx: 0, cy: 0, first: true };
-  function resize(w, h, ratio) {
-    W = w; H = h; dpr = ratio; R.setPixelRatio(1); R.setSize(Math.round(w * dpr), Math.round(h * dpr), false); const pw = canvas.width, ph = canvas.height;
+  let resized = true;
+  function resize(w, h, ratio) { if (w === W && h === H && ratio === dpr) return; W = w; H = h; dpr = ratio; resized = true; cam.aspect = carCam.aspect = w / h; }
+  /** Erst unmittelbar vor dem Zeichnen: Eine neue Größe leert die Leinwand, sie bliebe sonst bis zum nächsten Bild leer */
+  function fit() {
+    if (!resized) return; resized = false; const w = W, h = H; R.setPixelRatio(1); R.setSize(Math.round(w * dpr), Math.round(h * dpr), false); const pw = canvas.width, ph = canvas.height;
     main.setSize(pw, ph); smear.setSize(pw, ph); velT.setSize(Math.max(2, pw >> 1), Math.max(2, ph >> 1)); mirror.setSize(Math.max(2, pw >> 1), Math.max(2, ph >> 1)); bloom.setSize(Math.max(2, pw >> 2), Math.max(2, ph >> 2)); soft.setSize(Math.max(2, Math.round(w / 3)), Math.max(2, Math.round(h / 3)));
     softP.u.px.value.set(3 / w, 3 / h); res.value.set(pw, ph); sparks.material.uniforms.px.value = dpr; sky.material.uniforms.asp.value = w / h;
-    cam.aspect = carCam.aspect = w / h;
   }
   const v = new THREE.Vector3(), rgt = new THREE.Vector3(), up = new THREE.Vector3(), fw = new THREE.Vector3();
   const axes = (yaw, pitch) => { fw.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); rgt.set(Math.cos(yaw), 0, -Math.sin(yaw)); up.crossVectors(fw, rgt); };
@@ -336,7 +338,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Zeichnet die Teile q (aus kit) wie auf der Bühne, mit Licht, Schatten und Spiegelboden, unten links in die Leinwand. Das Bild muss im selben Schritt herauskopiert werden.
    *  b: Hülle, w × h: Bildpunkte, o: { yaw, pitch, rect: freie Fläche im Bild, min: so viele Meter sind mindestens zu sehen, day, tint } */
   function shoot(q, b, w, h, o) {
-    if (R.getContext().isContextLost()) return false; const P0 = P30 * h / w, r = o.rect, hw = r.w / w, cx = (r.x + r.w / 2) / w * 2 - 1, cy = 1 - (r.y + r.h / 2) / h * 2, day = o.day ? 1 : 0, u = sky.material.uniforms, was = scene.children.map(c => c.visible), glint = sheen.value.z, feet = [box, box2, box3].map(q => q.value.clone()), seen = m => { m.visible = m.count > 0; };
+    if (R.getContext().isContextLost()) return false; fit(); const P0 = P30 * h / w, r = o.rect, hw = r.w / w, cx = (r.x + r.w / 2) / w * 2 - 1, cy = 1 - (r.y + r.h / 2) / h * 2, day = o.day ? 1 : 0, u = sky.material.uniforms, was = scene.children.map(c => c.visible), glint = sheen.value.z, feet = [box, box2, box3].map(q => q.value.clone()), seen = m => { m.visible = m.count > 0; };
     axes(o.yaw, o.pitch); const far = reach(b, P0, P30, hw, r.h / h, (o.min || 0) / 2 * P0 / hw); v.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[7] || 0); snapCam.position.copy(fw).multiplyScalar(far).add(v); snapCam.position.y = Math.max(.06, snapCam.position.y); snapCam.lookAt(v); snapCam.aspect = w / h; lens(snapCam, 30, cx, cy); snapCam.updateMatrixWorld();
     scene.children.forEach(c => { c.visible = lights.has(c) || c === q.g; }); q.g.visible = true; q.list.forEach(seen); stand(b, 1e3, 1); beam(b); strong(day); mood(day, o.tint); mode.value = day; room.value = floorU.shot.value = outP.u.shot.value = floorU.lift.value = sheen.value.z = 0; floorU.solid.value = 1;
     u.c.value.set((cx + 1) / 2, (cy + 1) / 2 + .05); u.hz.value = (1 + cy + Math.tan(o.pitch) * P30 * .42) / 2; u.asp.value = w / h; scene.environment = day ? env.day : env.night; scene.environmentRotation.y = 0; gloss.value = day ? 2.3 : 4.4;
@@ -350,7 +352,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   /** @param s {day, room, lift, dt, time, zoom, car, shutter, tint} */
   function render(s) {
-    if (R.getContext().isContextLost()) return; shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
+    if (R.getContext().isContextLost()) return; fit(); shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
     dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo && !prep) warm(); const rdy = rooms.ready(want); waits = !!s.room && !s.photo && (!rdy || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || rdy || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = roomV > .5 && !ph; room.value = rm ? 1 : 0; const swap = () => rm && rdy && (rooms.style !== want || rooms.fuller()); if (rm && !rooms.g.visible) rooms.first(); else if (swap() && rooms.style) swapT = swapT >= 1 ? 0 : swapT > .5 ? 1 - swapT : swapT; rooms.g.visible = rm; swapT = Math.min(1, swapT + s.dt / .66); if (swapT >= .5 && swap()) { prep = 3; rooms.dress(want); } else if (prep === 2 && !rooms.work()) { prep = 3; rooms.compile(cam, main); } rooms.rest(s.rest && s.lift < .02 && !s.hollow); floorU.lift.value = s.lift;
     mood(dayV, s.tint); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
     const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
@@ -379,5 +381,5 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, rooms, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
+  return { geo, kit, shoot, fit, rooms, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
 }
