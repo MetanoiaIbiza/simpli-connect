@@ -344,7 +344,7 @@ export function calculateCornerBom(input) {
     if (local.variant === 'corner40' && !NO_BACK.has(cell.type)) {
       add(getFlaechensetArtNr(40, cell.color), 1, 'Rückwände am quadratischen Eckfeld');
     }
-    if (local.variant === 'through-hole' && arm === hostArm
+    if (local.variant === 'through-hole' && arm === hostArm && (!chain || local.direction === config.facing) // at an outer corner the side arm stands behind the host and covers no door
         && row < local.arms[sideArm][0].cells.length && DOUBLE_DOOR.has(cell.type)) {
       removePieces(getTuerArtNr(cell.color), 1, 'Türen');
       removePieces('SIM023', 1, 'Montage für Türen');

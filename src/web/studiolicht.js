@@ -42,8 +42,8 @@ export function createPanels() {
     set(5, [hx, top + .9 * s, -2.9 * s], [hx, mid, -.19], Math.max(1.1, W * .8), .5 * s, [.90, .95, 1], [.4, 1, .5, .6], lerp(.40, .34), [hx, mid, -.19], [0, 0, -1]);
     // Der helle Schein auf den Fronten: eine kleine Leuchte wie ein Fenster, die nur gespiegelt zu sehen ist. Sie wandert langsamer mit als die Kamera, darum gleitet der Glanz beim Drehen über den Lack
     const a = Math.max(-1.25, Math.min(1.25, -yaw * .72 + .10)), r = 3.6 * s, y = Math.max(.25, mid - Math.sin(Math.min(pitch, .5)) * r * .55 + .25 * s);
-    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .36 * s, .34 * s, [1, .94, .83], [.35, 0, 1, .30], lerp(19, 7));
-    const T = U.tent.value; T[0].set(.020, .020, .021).lerp(t.set(.42, .415, .40), day); T[1].set(.022, .025, .031).lerp(t.set(.50, .50, .495), day); T[2].set(.060, .066, .076).lerp(t.set(.60, .60, .60), day); U.tentM.value.set(lerp(1.5, .52), lerp(.9, .56), lerp(.5, .26)); U.tentG.value = lerp(1.2, .62); U.beton.value.set(lerp(.90, 1), lerp(1.02, 1), lerp(1.22, 1)).multiplyScalar(lerp(.055, .72));
+    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .36 * s, .34 * s, [1, .94, .83], [.35, 0, 1, .30], lerp(11, 6));
+    const T = U.tent.value; T[0].set(.020, .020, .021).lerp(t.set(.42, .415, .40), day); T[1].set(.022, .025, .031).lerp(t.set(.50, .50, .495), day); T[2].set(.060, .066, .076).lerp(t.set(.60, .60, .60), day); U.tentM.value.set(lerp(.75, .52), lerp(.45, .56), lerp(.30, .26)); U.tentG.value = lerp(.9, .62); U.beton.value.set(lerp(.94, 1), lerp(1.0, 1), lerp(1.10, 1)).multiplyScalar(lerp(.055, .72));
   }
-  return { U, place, get hull() { return hull; }, reset() { hull = null; } };
+  return { U, place, move(dz) { if (hull) hull[3] += dz; }, get hull() { return hull; }, reset() { hull = null; } };
 }

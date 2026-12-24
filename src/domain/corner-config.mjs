@@ -19,6 +19,8 @@ export const isCornerFront = type => isCornerDrawerOrFlap(type)
   || ['mit-tueren', 'abschliessbare-tueren', 'mit-tuere-links', 'mit-tuere-rechts', 'abschliessbar-rechts'].includes(type);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (message, field) => { throw new ConfigValidationError(message, field); };
+/** Which arm the square corner field belongs to. By default a left turn hands it to the following arm. */
+const fieldOwner = spec => spec.fieldArm ?? (spec.direction === 'left' ? 'b' : 'a');
 const color = (value, field) => {
   if (!referenceColors.includes(value)) fail('Unbekannte oder fehlende Modulfarbe.', field);
   return value;
@@ -76,12 +78,13 @@ function parseLegacyCornerConfig(input) {
   } else {
     cornerHeight = input.cornerHeight;
     if (!Number.isInteger(cornerHeight) || cornerHeight < 1 || cornerHeight > 10) fail('Das Eckmodul benötigt 1 bis 10 Ebenen.', 'cornerHeight');
+    if (input.fieldArm !== undefined && !['a', 'b'].includes(input.fieldArm)) fail('Ungültiger Schenkel am Eckfeld.', 'fieldArm');
     if (cornerHeight < Math.max(arms.a[0].cells.length, arms.b[0].cells.length)) fail('Das Eckmodul darf nicht niedriger als die beiden anschließenden Spalten sein.', 'cornerHeight');
     if (!Array.isArray(input.cornerColors) || input.cornerColors.length !== cornerHeight) fail('Für jede Eckebene ist eine Farbe erforderlich.', 'cornerColors');
     cornerColors = Array.from(input.cornerColors, (value, row) => color(value, `cornerColors.${row}`));
   }
   return { layout: 'corner', version: 1, variant: input.variant, direction: input.direction,
-    material: 'metal', footType: input.footType, ...(hostArm ? { hostArm } : {}), cornerHeight, cornerColors, arms };
+    material: 'metal', footType: input.footType, ...(hostArm ? { hostArm } : {}), ...(!hostArm && input.fieldArm ? { fieldArm: input.fieldArm } : {}), cornerHeight, cornerColors, arms };
 }
 
 export function parseCornerConfig(input) {
@@ -148,8 +151,8 @@ function parseCornerChain(input) {
     let parsed;
     try { parsed = parseLegacyCornerConfig(jointInput(config, joint)); }
     catch (error) { if (error instanceof ConfigValidationError) error.field = `joints.${joint}.${error.field}`; throw error; }
-    const { variant, direction, hostArm, cornerHeight, cornerColors } = parsed;
-    return { variant, direction, ...(hostArm ? { hostArm } : {}), cornerHeight, cornerColors };
+    const { variant, direction, hostArm, fieldArm, cornerHeight, cornerColors } = parsed;
+    return { variant, direction, ...(hostArm ? { hostArm } : {}), ...(fieldArm ? { fieldArm } : {}), cornerHeight, cornerColors };
   });
   const geometry = chainGeometry(config);
   const footprints = [...geometry.columns, ...geometry.joints.flatMap(joint => joint.corner ? [joint.corner] : [])];
@@ -198,7 +201,7 @@ function chainGeometry(config) {
     const outgoing = local.direction === 'right' ? [-direction[1], direction[0]] : [direction[1], -direction[0]];
     const entry = { joint: index, config: local, point: [...point], incoming: [...direction], outgoing,
       arms: { a: { run: index, col: run.columns.length - 1 }, b: { run: index + 1, col: 0 } },
-      jointPlanes: (local.variant === 'corner40' ? local.arms[local.direction === 'left' ? 'a' : 'b'][0]
+      jointPlanes: (local.variant === 'corner40' ? local.arms[fieldOwner(local) === 'b' ? 'a' : 'b'][0]
         : local.arms[local.hostArm === 'a' ? 'b' : 'a'][0]).cells.length + 1 };
     if (local.variant === 'corner40') {
       entry.corner = rectangle(point, direction, 38, { joint: index, cells: local.cornerColors.map(color => ({ type: 'offenes-fach', color })) });
@@ -215,7 +218,7 @@ function chainGeometry(config) {
   for (const joint of joints) {
     const spec = joint.config, before = joint.arms.a, after = joint.arms.b;
     if (spec.variant === 'corner40') {
-      const left = spec.direction === 'left';
+      const left = fieldOwner(spec) === 'b';
       supportHeights.set(left ? `${after.run}:0` : `${before.run}:${before.col + 1}`, spec.cornerHeight);
       supportHeights.set(`corner:${joint.joint}`, spec.cornerHeight);
       supportHeights.delete(left ? `${before.run}:${before.col + 1}` : `${after.run}:0`);

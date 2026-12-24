@@ -53,7 +53,7 @@ const CORE = `
   vec3 skin(vec3 p,vec3 n,vec3 c,float t,vec3 d){ vec3 e; if(!near(p,n,d,e)) e=tentAt(n,false)*(.28+.72*smoothstep(0.,.8,t))+panelE(p,n)*lit(p+n*.012); return c*e; }
   vec3 rest(vec3 o,vec3 d,bool glass,float ru){ vec3 c=tentAt(d,false); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k),exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)); } return glass?c+panels(o,d,ru,false):c; }
   /* Dasselbe für Chrom: Leuchten gedämpft, das Zelt ringsum heller, sonst wäre er nur schwarz und weiß */
-  vec3 restC(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k)*tentG,exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)*smoothstep(-.01,-.16,d.y)); } return c+min(panels(o,d,ru,true),vec3(11.)); }
+  vec3 restC(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k)*tentG,exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)*smoothstep(-.01,-.16,d.y)); } return c+min(panels(o,d,ru,true),vec3(4.5)); }
 #endif
 `;
 const RND = `
@@ -239,7 +239,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
         vM=vec3(0.);
       #endif
       vec4 w=m*vec4(position,1.); vP=w.xyz; vN=mat3(m)*(normal/max(vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)),1e-8)); gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `layout(location=0) out vec4 a; layout(location=1) out vec4 b; in vec3 vN,vP,vM; uniform float code,gone; uniform vec3 wO,wU,wV,wN,R0,R1; uniform vec4 box,box2,box3; float bx(vec4 b){ vec2 q=abs(vP.xz-b.xy)-b.zw; return length(max(q,0.)); }
+      fragmentShader: `layout(location=0) out vec4 a; layout(location=1) out vec4 b; in vec3 vN,vP,vM; uniform float code,gone; uniform vec3 wO,wU,wV,wN,R0,R1; uniform vec4 area[12]; uniform int areas; float bx(vec4 b){ vec2 q=abs(vP.xz-b.xy)-b.zw; return length(max(q,0.)); }
       void main(){ if(gone>.004&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<gone) discard; float k=code;
       #ifdef WALL
         { vec3 l=vP-wO; vec2 w=vec2(dot(l,wU)/dot(wU,wU),dot(l,wV)/dot(wV,wV)); if(abs(dot(l,wN))<.02&&w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) discard; }
@@ -248,7 +248,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
         if(vP.x<R0.x-.004||vP.x>R1.x+.004||vP.z>R1.z) k=0.;
       #endif
       #ifdef GROUND
-        if(min(bx(box),min(bx(box2),bx(box3)))>1.7) k=0.;
+        float d=1e3; for(int i=0;i<12;i++){ if(i>=areas) break; d=min(d,bx(area[i])); } if(d>1.7) k=0.;
       #endif
         a=vec4(normalize(vN)*(gl_FrontFacing?1.:-1.),1./gl_FragCoord.w); b=vec4(vM,k); }` }); gmats.set(id, m); return m; }; let uid = 0;
   const swap = [];
@@ -299,5 +299,6 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   }
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
   const shiny = inst.filter((m, k) => mat(names[k]) === 'chrome'), wear = (on, room) => { for (const m of shiny) m.material = on ? chrome[+room] : M.chrome; };
-  return { step, wear, panels, U, F, get depth() { return Gb[0]?.textures[0]; }, get able() { return able; }, get off() { return off; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: slow, level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
+  return { step, wear, panels, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
+    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: slow, level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
 }
