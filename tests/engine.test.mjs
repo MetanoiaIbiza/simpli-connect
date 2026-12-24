@@ -59,3 +59,48 @@ test('Alle Teile kommen an und bleiben endlich', () => {
   for (const m of engine.meshes) for (let i = 0; i < engine.count[m.k] * 16; i++) assert.ok(Number.isFinite(m.matrix[i]), m.name);
 });
 test('Code hin und zurück', () => { for (let i = 0; i < 100; i++) { const d = random(); assert.deepEqual(decode(encode(d)), d); } assert.equal(decode('<script>'), null); assert.equal(decode('A000'), null); });
+
+// ---------- Leitern sind ganze, fertige Teile ----------
+const LAD = ['base', 'seg40', 'seg20', 'cap', 'foot', 'plug'].map(n => engine.meshes.find(m => m.name === n));
+const pt = (m, i, x, y, z) => [0, 1, 2].map(k => m[i * 16 + k] * x + m[i * 16 + 4 + k] * y + m[i * 16 + 8 + k] * z + m[i * 16 + 12 + k]), gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Hängt jedes gezeichnete Leiterstück starr an seinem Nachbarn? Gibt den Fehler zurück oder null. */
+function loose() {
+  const [base, seg40, seg20, cap, foot, plug] = LAD.map(m => Array.from({ length: engine.count[m.k] }, (_, i) => ({ at: (x, y, z) => pt(m.matrix, i, x, y, z), n: m.name })));
+  const segs = [...seg40.map(s => ({ ...s, h: .38 })), ...seg20.map(s => ({ ...s, h: .20 }))], O = q => q.at(0, 0, 0), ON = [...segs, ...cap], fits = (a, b, dy) => gap(a.at(0, dy, 0), O(b)) < 1e-3 && gap(a.at(0, dy, .19), b.at(0, 0, .19)) < 1e-3; // gleiche Lage und gleiche Drehung
+  if (foot.length !== 2 * base.length || plug.length !== 2 * cap.length) return 'Füße oder Kappen fehlen';
+  for (const [host, small] of [[base, foot], [cap, plug]]) for (const h of host) for (const s of [-1, 1]) if (!small.some(q => gap(O(q), h.at(0, 0, s * .19)) < 1e-3)) return `${small[0].n} sitzt nicht an der Leiter`;
+  for (const b of base) if (!segs.some(s => fits(b, s, 0))) return 'Fußstück ohne Leiter';
+  for (const c of cap) if (!segs.some(s => fits(s, c, s.h))) return 'Kappe ohne Leiter';
+  for (const s of segs) if (!ON.some(q => fits(s, q, s.h)) && !segs.some(q => q !== s && gap(s.at(0, s.h, 0), O(q)) < .03)) return `${s.n} ist oben offen`; // außer der Aufsatz sitzt gleich
+  return null;
+}
+test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
+  const X = engine.x, wide = q => q.w === 80 ? .75 : .38; let d = random(), x0 = 0, seen = 0, step = 0; d.ext = false; X.set_open(0, 0, 0); X.jump_hover(0); X.set_targets(0, 0); engine.setGrid(d, x0); X.rebuild(1, 0, 0);
+  const run = (sec, what) => { for (let t = 0; t < sec; t += 1 / 60) { X.update(1 / 60, 8); step++; const e = loose(); assert.equal(e, null, `Schritt ${step}, nach ${what}, ${encode(d)}: ${e}`); seen += engine.count[LAD[0].k]; } };
+  for (let i = 0; i < 260; i++) {
+    const op = rnd(9), m = () => ({ t: 4, c: rnd(7), m: 0 }); let what = '';
+    if (op > 3 && op < 8 && d.cols.some(c => c.k)) continue; // Eckmöbel nur laden, aufstocken, zerlegen
+    if (op === 0) { d = rnd(3) ? random() : nook(rnd(3)) ?? random(); x0 = 0; engine.setGrid(d, x0); X.rebuild(1 + rnd(2), 0, 0); what = 'Laden'; }
+    else if (op < 4) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 5) continue; const r = d.cols[c].cells.push(m()) - 1; if (!valid(d)) { d.cols[c].cells.pop(); continue; } engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'oben anbauen'; }
+    else if (op === 4 && d.cols.length < 8) { d.cols.push({ w: rnd(2) ? 80 : 40, cells: [m()] }); engine.io.set([.3, -.6, 2.2, 0, .1, 0, .995, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, d.cols.length - 1); what = 'rechts anbauen'; }
+    else if (op === 5 && d.cols.length < 8) { d.cols.unshift({ w: rnd(2) ? 80 : 40, cells: [m()] }); x0 -= wide(d.cols[0]); engine.io.set([-.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, 0); what = 'links anbauen'; }
+    else if (op === 6) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 1) d.cols[c].cells.pop(); else if (d.cols.length > 1) { const xr = d.cols.slice(0, c + 1).reduce((n, q) => n + wide(q), x0), w = wide(d.cols[c]); d.cols.splice(c, 1); if (c) X.shift_right_of(xr - .002, -w); else x0 += w; } engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'wegnehmen'; }
+    else if (op === 7) { d.ext = !d.ext; engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Aufsatz'; }
+    else { X.set_targets(rnd(2), 0); X.nudge(x0, .3, .4, .05); what = 'Zerlegen'; }
+    run(rnd(3) ? rnd(100) / 100 : 3.2, what); // mal mitten im Flug weiter, mal ausschwingen lassen
+  }
+  assert.ok(seen > 5000); X.set_targets(0, 0); for (let i = 0; i < 400; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d));
+});
+
+test('Schraubenlöcher: vertieft ist immer die freie Seite, vorn ist keine Leiter gelocht', () => {
+  const [base] = LAD; engine.x.set_targets(0, 0);
+  for (let i = 0; i < 60; i++) {
+    const d = random(); d.ext = false; engine.setGrid(d, 0); engine.x.rebuild(3, 0, 0); for (let k = 0; k < 60; k++) engine.x.update(1 / 30, 8);
+    const h = [0, ...d.cols.map(c => c.cells.length), 0], w = d.cols.map(c => c.w === 80 ? .75 : .38);
+    for (let k = 0; k < engine.count[base.k]; k++) {
+      const o = pt(base.matrix, k, 0, 0, 0), e = pt(base.matrix, k, 1, 0, 0), side = e[0] - o[0]; // die vertiefte Seite zeigt im Bauteil nach +x
+      assert.ok(Math.abs(e[2] - o[2]) < 1e-3, 'Löcher zeigen nie nach vorn oder hinten');
+      let x = 0, b = 0; while (Math.abs(x - o[0]) > .01) x += w[b++]; if (h[b] !== h[b + 1]) assert.equal(Math.sign(side), h[b] < h[b + 1] ? -1 : 1, `${encode(d)}, Leiter ${b}`);
+    }
+  }
+});

@@ -178,12 +178,23 @@ size = lambda q: len(q[1])
 def real(name, q, target, angle=38, extra=(), **k): return finish(name, join(slim(q, target, **k), *extra), angle, size(q))
 pair = lambda q: join(move(q, z=-D), move(q, z=D))
 
-post, rung = slim(move(C['post-section'], y=-Y0), 150, flat=6), turn(slim(C['ladder-rung'], 110, flat=6), math.pi/2)
-low = lambda q, k: (q[0]*np.array([1, k, 1]), q[1])
-finish('base', join(pair(slim(move(C['post-base'], y=-Y0), 110, flat=6)), rung), 38, 2*size(C['post-base'])+size(C['ladder-rung']))
-finish('seg40', join(pair(post), move(rung, y=P)), 38, 2*size(C['post-section'])+size(C['ladder-rung']))
-finish('seg20', join(pair(low(post, .20/P)), move(rung, y=.20)), 38)                      # Aufsatzleiter SIM001b: Sprosse 20 cm höher
-finish('cap', pair(slim(move(C['post-top'], y=-Y0-P), 110, flat=6)), 38, 2*size(C['post-top']))
+# Leiter: Im CAD liegt die Breite auf z und die Tiefe auf x, deshalb drehen sich Pfosten UND Sprosse um 90 Grad.
+# Danach zeigen die Schraubenlöcher nach links und rechts (Vertiefung für den Schraubenkopf bei +x), die Front ist glatt.
+across = lambda q: turn(q, math.pi/2)
+def upright(n, target, y=0): return across(slim(move(C[n], y=-Y0-y), target, flat=6))
+def tubes(ob):
+    """Außenmantel der Pfosten: Normalen genau vom Rohr weg, sonst sieht man die Löcher auch vorn als Delle in der Spiegelung"""
+    me = ob.data; co = np.array([v.co for v in me.vertices]); r = np.stack([co[:, 0], np.abs(co[:, 1])-D], 1); d = np.hypot(r[:, 0], r[:, 1]); mantle = (d > .00935) & (d < .0097); new = [tuple(c.vector) for c in me.corner_normals]
+    for f in me.polygons:
+        if all(mantle[i] for i in f.vertices) and abs(f.normal.z) < .5 and np.ptp(co[list(f.vertices), 1]) < .02:   # nicht die Sprosse
+            for l, i in zip(f.loop_indices, f.vertices): n = Vector((r[i, 0], r[i, 1]*np.sign(co[i, 1]), 0)); new[l] = tuple(n.normalized())
+    me.normals_split_custom_set(new)
+post, rung = upright('post-section', 220), across(slim(C['ladder-rung'], 110, flat=6))
+short = (np.where(post[0][:, [1]] > P/2, 1, 0)*np.array([0, .20-P, 0])+post[0], post[1])   # oben 18 cm kürzer, die Löcher bleiben rund
+tubes(finish('base', join(pair(upright('post-base', 150)), rung), 38, 2*size(C['post-base'])+size(C['ladder-rung'])))
+tubes(finish('seg40', join(pair(post), move(rung, y=P)), 38, 2*size(C['post-section'])+size(C['ladder-rung'])))
+tubes(finish('seg20', join(pair(short), move(rung, y=.20)), 38))                          # Aufsatzleiter SIM001b: Sprosse 20 cm höher
+tubes(finish('cap', pair(upright('post-top', 150, P)), 38, 2*size(C['post-top'])))
 real('plug', move(C['cap'], y=-Y0-P), 130)
 def upper(q, ax, c, keep_low=True):
     """Nur die Dreiecke auf einer Seite der Ebene behalten (Kopf oder Fuß ohne Gewinde)"""
