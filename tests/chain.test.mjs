@@ -27,7 +27,7 @@ test('Jede Reihe steht dort, wo eure Originalregeln sie hinstellen', () => {
   } assert.ok(most > 4, `höchstens ${most} Reihen`);
 });
 const engine = await createEngine(readFileSync(new URL('../src/assets/engine.wasm', import.meta.url))), MESH = Object.fromEntries(engine.meshes.map(m => [m.name, m])), n = k => engine.count[MESH[k].k];
-const spot = (k, i, x, y, z) => { const m = MESH[k].matrix; return [0, 1, 2].map(j => m[i * 16 + j] * x + m[i * 16 + 4 + j] * y + m[i * 16 + 8 + j] * z + m[i * 16 + 12 + j]); }, all = (k, ...p) => Array.from({ length: n(k) }, (_, i) => spot(k, i, ...p));
+const spot = (k, i, x, y, z) => { const m = MESH[k].matrix; return [0, 1, 2].map(j => m[i * 16 + j] * x + m[i * 16 + 4 + j] * y + m[i * 16 + 8 + j] * z + m[i * 16 + 12 + j]); }, all = (k, ...p) => Array.from({ length: n(k) }, (_, i) => spot(k, i, ...p)), rails = (...p) => [...all('tube80', ...p), ...all('tube80d', ...p)];
 const settle = (d, x0 = 0) => { engine.setGrid(d, x0); engine.x.rebuild(3, 0, 0); for (let j = 0; j < 60; j++) engine.x.update(.05, 9); };
 const usage = (items, label) => items.reduce((n, i) => n + (i.usage.find(u => u.label === label)?.quantity ?? 0), 0);
 const same = (d, code = D.encode(d)) => {
@@ -38,21 +38,32 @@ const same = (d, code = D.encode(d)) => {
 test('Teile, Leitern und Eckverbinder = Stückliste, jedes Rohr endet an einem Holm, der innere Verbinder sitzt, wo drei Rohre zusammenkommen', () => {
   for (const d of [...many(250), ...many(250, true)]) {
     const code = D.encode(d), x0 = centre(d); settle(d, x0); same(d, code); engine.x.bounds(); const io = [...engine.io.subarray(0, 10)], b = hull(runs(d, x0)); assert.ok(near([io[0], io[3], io[2], io[5] - .03, io[9]], [...b, b[3] - .19], 1e-5), code);
-    const posts = [...all('base', 0, 0, .19), ...all('base', 0, 0, -.19)], ends = ['tube80', 'tube40'].flatMap(k => [-1, 1].flatMap(q => all(k, q * (k === 'tube80' ? W80 : W40) / 2, 0, 0))), low = Math.min(...ends.map(p => p[1])), level = p => Math.abs(p[1] - low) < .01, flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]) < .002;
+    const posts = [...all('base', 0, 0, .19), ...all('base', 0, 0, -.19)], ends = [-1, 1].flatMap(q => [...rails(q * W80 / 2, 0, 0), ...all('tube40', q * W40 / 2, 0, 0)]), low = Math.min(...ends.map(p => p[1])), level = p => Math.abs(p[1] - low) < .01, flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]) < .002;
     // Ohne Eckfeld endet ein Rohr je Ebene am Mittelloch der tragenden Stange, das sitzt in euren CAD-Dateien 5 mm neben deren Mitte. Dort steckt ein gewöhnlicher Verbinder, daneben am Holm ein äußerer.
-    const mids = all('tube80', 0, 0, 0), hole = p => mids.some(q => Math.abs(p[1] - q[1]) < .01 && Math.abs(Math.hypot(p[0] - q[0], p[2] - q[2]) - .005) < .001), planes = D.bom(d).manufacturingRequirements.filter(q => q.id.startsWith('corner-80-through-drilling')).reduce((n, q) => n + q.quantity, 0); assert.equal(ends.filter(hole).length, planes, `${code}: Mittellöcher`); assert.equal(all('conn', 0, 0, 0).filter(hole).length, planes, `${code}: Verbinder am Mittelloch`);
+    const mids = rails(0, 0, 0), hole = p => mids.some(q => Math.abs(p[1] - q[1]) < .01 && Math.abs(Math.hypot(p[0] - q[0], p[2] - q[2]) - .005) < .001), planes = D.bom(d).manufacturingRequirements.filter(q => q.id.startsWith('corner-80-through-drilling')).reduce((n, q) => n + q.quantity, 0); assert.equal(ends.filter(hole).length, planes, `${code}: Mittellöcher`); assert.equal(all('conn', 0, 0, 0).filter(hole).length, planes, `${code}: Verbinder am Mittelloch`);
     for (const p of ends) assert.ok(posts.some(q => flat(p, q)) || hole(p), `${code}: ein Rohr hängt in der Luft`); for (const [k, want] of [['cin', 3], ['cout', 2]]) for (const p of all(k, 0, 0, 0).filter(level)) assert.equal(ends.filter(q => level(q) && flat(p, q)).length, want, `${code}: ${k}`);
     const walls = solids(d, x0); for (const [k, x] of [['door', 0], ['front', 0], ['fhalf', 0]]) all(k, x, 0, .15).forEach(p => assert.ok(!walls.some(w => p[0] > w[0] && p[0] < w[1] && p[2] > w[2] && p[2] < w[3] && p[1] < w[4]), `${code}: vor einer Front steht der andere Schenkel`));
     // Jeder Strahl von vorn trifft genau die Spalte, vor der er steht. Vor der einen Hälfte eines tragenden Moduls steht der andere Schenkel.
     const R = runs(d, x0), X = [x0], F = flags(d); d.cols.forEach(q => X.push(X.at(-1) + wide(q))); d.cols.forEach((q, c) => { if (q.k) return; const r = R[runOf(R, c)], [hx, hz] = HEAD[r.t], mid = (X[c] + X[c + 1]) / 2 + (F[c] & HOST ? .19 : F[c] & 2 * HOST ? -.19 : 0), a = place(r, mid, .26); assert.equal(engine.x.pick(a[0], .24, a[1], hz, 0, -hx), c, `${code}: Spalte ${c}`); });
   }
 });
+test('Das Gestell ist gesteckt wie in den Aufbaufilmen: Mittellöcher zeigen ins Fach, T-Verbinder mit der langen Rinne am Holm und der kurzen auf der Sprosse', () => {
+  let bored = 0; for (const d of [...many(150), ...many(150, true)]) {
+    const code = D.encode(d), dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])); settle(d, centre(d)); const mids = rails(0, 0, 0), posts = [...all('base', 0, 0, .19), ...all('base', 0, 0, -.19)];
+    all('tube80', 0, 0, .38).forEach(p => assert.ok(mids.some(q => dist(p, q) < .001), `${code}: ein Mittelloch zeigt nicht zur anderen Stange des Fachs`));
+    const ends = [-1, 1].flatMap(q => [...rails(q * W80 / 2, 0, 0), ...all('tube40', q * W40 / 2, 0, 0)]), holes = all('tube80d', .0054, 0, 0), planes = D.bom(d).manufacturingRequirements.filter(q => q.id.startsWith('corner-80-through-drilling')).reduce((n, q) => n + q.quantity, 0); bored += planes;
+    assert.equal(holes.length, planes, `${code}: durchbohrte Stangen`); for (const p of holes) assert.ok(ends.some(q => dist(p, q) < .0005), `${code}: vor der Bohrung sitzt kein Rohr`);
+    const at = all('conn', 0, 0, 0), along = all('conn', .1, 0, 0), short = all('conn', 0, -.38, 0), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]) < .002;
+    at.forEach((p, i) => { if (holes.some(q => dist(p, q) < .001)) return assert.ok(Math.abs(along[i][1] - p[1]) < 1e-4, `${code}: Rinne quer zur tragenden Stange`); // am Mittelloch liegt die lange Rinne auf der waagerechten Stange
+      assert.ok(Math.abs(Math.abs(along[i][1] - p[1]) - .1) < 1e-4, `${code}: Rinne nicht am Holm`); assert.ok(posts.some(q => flat(q, p)) && posts.some(q => flat(q, short[i])), `${code}: kurzer Arm nicht auf der Sprosse`); });
+  } assert.ok(bored > 100, `${bored} Bohrungen`);
+});
 /** Spiegelbild: Reihenfolge umgekehrt, linke Ecken werden rechte */
 const MIRROR = { true: 'l', l: true, R: 'L', L: 'R' }, mirror = d => ({ cols: d.cols.map(c => ({ ...c, ...(c.k ? { k: MIRROR[c.k] } : {}), ...(c.j === undefined ? {} : { j: c.j ^ 4 }), cells: c.cells.map(m => ({ ...m, t: D.flip(m.t) })) })).reverse() });
 test('Das Spiegelbild kostet gleich viel und steht gespiegelt', () => {
   let k = 0; for (const d of [...many(200), ...many(120, true)]) {
     if (d.cols.some(c => c.cells.some(m => m.t === 13))) continue; k++; const m = mirror(d); assert.deepEqual(D.cost(m), D.cost(d), D.encode(d));
-    const spots = (d, s) => { settle(d, centre(d)); return ['tube80', 'tube40', 'seg40', 'cin', 'cout', 'shelf80', 'shelf40', 'back80', 'back40', 'side', 'front', 'door', 'fhalf', 'foot'].flatMap(k => all(k, 0, 0, 0).map(p => [k, ...p.map((v, j) => Math.round((j ? v : v * s) * 437.3) + 0)].join(' '))).sort(); }; assert.deepEqual(spots(m, -1), spots(d, 1), D.encode(d));
+    const spots = (d, s) => { settle(d, centre(d)); return ['tube80', 'tube80d', 'tube40', 'seg40', 'cin', 'cout', 'shelf80', 'shelf40', 'back80', 'back40', 'side', 'front', 'door', 'fhalf', 'foot'].flatMap(k => all(k, 0, 0, 0).map(p => [k, ...p.map((v, j) => Math.round((j ? v : v * s) * 437.3) + 0)].join(' '))).sort(); }; assert.deepEqual(spots(m, -1), spots(d, 1), D.encode(d));
   } assert.ok(k > 180);
 });
 test('Kurzcodes: G und H sind Eckfelder nach außen, K steht vor einem direkten Anschluss, linke Ecken kommen zuerst', () => {

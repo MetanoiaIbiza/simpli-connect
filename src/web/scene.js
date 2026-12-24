@@ -122,7 +122,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
 
   /** Dasselbe Modul für das Hologramm: alle Flächen in einem Stück, Drahtkanten der großen Teile, n Punkte auf der Oberfläche */
-  const WIRE = { tube80: 1, tube40: 1, seg40: .55, shelf80: .30, shelf40: .30, back80: .12, back40: .12, side: .30, front: .85, fhalf: .85, door: .85, gshelf80: .30, gshelf40: .30, gback80: .12, gback40: .12, gside: .30, hfront: 1, hhalf: 1, hdoor: 1 }, BOX = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const WIRE = { tube80: 1, tube80d: 1, tube40: 1, seg40: .55, shelf80: .30, shelf40: .30, back80: .12, back40: .12, side: .30, front: .85, fhalf: .85, door: .85, gshelf80: .30, gshelf40: .30, gback80: .12, gback40: .12, gside: .30, hfront: 1, hhalf: 1, hdoor: 1 }, BOX = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   function holoGeometry(type, wide, m, n) {
     const id = 'h' + [type, wide, m].join(); if (cache.has(id)) return cache.get(id); thumb(type, wide, 0, m, 0, 0);
     const X = new THREE.Matrix4(), list = [], big = [], A = [], B = [], s = [], q = Array.from({ length: 8 }, () => new THREE.Vector3());

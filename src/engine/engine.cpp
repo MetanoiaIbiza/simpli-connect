@@ -65,7 +65,7 @@ static float rs() { return rnd() * 2 - 1; }
 // Reihenfolge = Namen in src/web/engine.js
 enum Mesh { SHELF80, BACK80, SHELF40, BACK40, SIDE, FRONT, FHALF, DOOR, BODY, WALL, HOLES,
             GSHELF80, GBACK80, GSHELF40, GBACK40, GSIDE,
-            TUBE80, TUBE40, SEG40, SEG20, BASE, CAP, PLUG, CONN, CIN, COUT, HEAD, THREAD,
+            TUBE80, TUBE80D, TUBE40, SEG40, SEG20, BASE, CAP, PLUG, CONN, CIN, COUT, HEAD, THREAD,
             CLIPS80, CLIPB80, CLIPS40, CLIPB40, CLIPG, HFRONT, HHALF, HDOOR, STRIP, LOCK,
             PLATE, PLATER, BAR, JOINT, BRACKET, HINGE, SLIDEO, SLIDEC, SLIDEI, FOOT, ROLLC, ROLLB, BRAKEB, PLATEC, PLATEB, MESHES };
 enum PartType { P_BASE, P_SEG40, P_SEG20, P_CAP, P_TUBE80, P_TUBE40, P_SHELF80, P_SHELF40, P_BACK80, P_BACK40, P_SIDE,
@@ -75,7 +75,7 @@ static const u8 ORDER[] = {1, 1, 1, 1,       0, 0,  2, 2,   3, 3,  4,    5,   6,
 // Modultypen des Originalrechners
 enum CellType { EMPTY, OPEN_BARE, OPEN_BACK, OPEN_SIDES, OPEN_FULL, FLAP, FLAPUP, DRAW2, DRAW1, DOORS, DOOR_L, DOOR_R, DOORS_KEY, DOOR_KEY };
 // Kennung in Slot.ao: Schienen tragen Schrauben und Verbinder, Funktionswände ihren Beschlag
-enum { SCREW_L = 1, SCREW_R = 2, STUD = 4, ROUND = 8, ROUND_R = 16, OUTER = 32, OUTER_R = 64, TEE = 128, TEE_R = 256 };
+enum { SCREW_L = 1, SCREW_R = 2, STUD = 4, ROUND = 8, ROUND_R = 16, OUTER = 32, OUTER_R = 64, TEE = 128, TEE_R = 256, BORE = 512, BORE_R = 1024 }; // BORE: durchbohrt für den Schenkel, der am linken Ende ohne Eckfeld anschließt
 // Kennung je Spalte, wie in src/web/chain.js: Eckfeld; hängt links oder rechts ohne eigene Leiter an einer Ecke, dort geht es nach außen oder ohne Eckfeld weiter; trägt links oder rechts vor der Front einen direkten Anschluss.
 // Die sechs Kennungen der Ecke stehen in Slot.ao in derselben Folge, zwei Stellen weiter.
 enum { FIELD = 1, HANG_L = 2, HANG_R = 4, OUT_L = 8, OUT_R = 16, DIR_L = 32, DIR_R = 64, HOST_L = 128, HOST_R = 256, AT_CORNER = 126 };
@@ -93,7 +93,7 @@ static constexpr int most(int k) {
   switch (k) {
     case SHELF80: case SHELF40: case GSHELF80: case GSHELF40: case CLIPS80: case CLIPS40: return levels;
     case BACK80: case BACK40: case GBACK80: case GBACK40: case CLIPB80: case CLIPB40: return cells + MAXR * MAXC / 2; // ein Eckfeld kann zwei haben
-    case TUBE80: return levels * 2; case TUBE40: return cells * 4; // als Gasfeder je Klappe viermal
+    case TUBE80: return levels * 2; case TUBE80D: return (MAXR + 1) * MAXC / 2; case TUBE40: return cells * 4; // als Gasfeder je Klappe viermal
     case CONN: case HEAD: case THREAD: return levels * 4;
     case CIN: case COUT: return (MAXR + 1) * MAXC / 2;
     case SEG40: return seams * MAXR; case SEG20: case BASE: case CAP: return seams; case PLUG: case FOOT: case ROLLC: case ROLLB: case BRAKEB: case PLATEC: case PLATEB: return seams * 2;
@@ -154,6 +154,8 @@ static float colX(const Grid &g, int c) { float x = g.x0; for (int i = 0; i < c;
 
 // Eckmöbel: Gerechnet wird in einer abgewickelten Reihe. An jeder Ecke biegt sie um 90 Grad ab, nach vorn oder nach hinten. Wo die Reihen stehen, rechnet src/web/chain.js aus.
 static const Q QW{0, -.70710678f, 0, .70710678f}, QWI{0, .70710678f, 0, .70710678f}, QX{1, 0, 0, 0};
+/** T-Verbinder an der Leiter, vorn und hinten, linkes und rechtes Ende eines Rohrs: Die lange Rinne liegt am senkrechten Holm, die kurze auf der Sprosse, also vorn nach hinten und hinten nach vorn (Film „Gestell 02“) */
+static const Q TFL{.5f, .5f, .5f, .5f}, TBL{-.5f, .5f, -.5f, .5f}, TFR{.5f, -.5f, -.5f, .5f}, TBR{-.5f, -.5f, .5f, .5f};
 /** Drehung und Laufrichtung nach t Vierteldrehungen */
 static const Q QT[] = {{0, 0, 0, 1}, {0, -.70710678f, 0, .70710678f}, {0, 1, 0, 0}, {0, .70710678f, 0, .70710678f}};
 static const float HX[] = {1, 0, -1, 0}, HZ[] = {0, 1, 0, -1};
@@ -199,7 +201,8 @@ static void layout(const Grid &g) {
     for (int r = 0; r <= n; r++) {                   // Rohre: außen eine Schraube, zum Nachbarn ein gemeinsamer Bolzen, an der Ecke runde Verbinder
       float y = levelY(g, r, c); auto meets = [&](int m, int o) { return m && r <= m && absf(levelY(g, r, o) - y) < .001f; }; // hat der Nachbar auf dieser Höhe auch ein Rohr?
       int hw = (after ? 0 : meets(nl, pl) ? STUD : SCREW_L) | (before || meets(nr, pr) ? 0 : SCREW_R) | (fl & AT_CORNER) << 2;
-      for (int s = -1; s <= 1; s += 2) slot(wide ? P_TUBE80 : P_TUBE40, {x, y, s * PZ}, QI, r, c, 0, s > 0, hw);
+      auto bore = [&](int o, int dir, int out, int s) { return o >= 0 && o < g.cols && g.fl[o] & dir && r <= top(g, o) && (g.fl[o] & out ? -1 : 1) == s; }; // Schließt hier ohne Eckfeld ein Schenkel an, nach innen vorn, nach außen hinten?
+      for (int s = -1; s <= 1; s += 2) slot(wide ? P_TUBE80 : P_TUBE40, {x, y, s * PZ}, QI, r, c, 0, s > 0, hw | (bore(c - 1, DIR_R, OUT_R, s) ? BORE : 0) | (bore(c + 1, DIR_L, OUT_L, s) ? BORE_R : 0));
     }
     for (int r = 0; r < n; r++) {
       const Cell *k = at(g, r, c); if (!k) continue;
@@ -552,9 +555,10 @@ static void draw(const Part &p, float shade, float v, bool in) {
     case P_SEG20: one(SEG20, WHITE); break;
     case P_CAP: one(CAP, WHITE); for (int i = -1; i <= 1; i += 2) kid(PLUG, {0, 0, i * PZ}); break;
     case P_TUBE80: case P_TUBE40: {
-      one(wide ? TUBE80 : TUBE40, WHITE); float hw = (wide ? W80 : W40) / 2, gap = hw * .42f, d = p.sep * .045f + p.ex * gap * .33f;
+      int bore = p.ao & (BORE | BORE_R); put(!wide ? TUBE40 : bore ? TUBE80D : TUBE80, p.cp, mul(p.cq, bore ? p.ao & BORE ? QI : QZ : p.sub ? QX : QI), s, WHITE, 1, 1, g, 1); // das Mittelloch zeigt vorn wie hinten ins Fach, innen ist das Rohr immer dunkel
+      float hw = (wide ? W80 : W40) / 2, gap = hw * .42f, d = p.sep * .045f + p.ex * gap * .33f;
       for (int i = 0; i < 2; i++) { int a = p.ao >> i; bool out = a & OUTER, in = (p.sub != 0) != out; V3 at{i ? hw + d : -hw - d, 0, 0}; // an der Ecke runde Verbinder: der innere sitzt, wo drei Rohre zusammenkommen. Ohne Eckfeld liegt dort das Mittelloch der tragenden Stange, auf ihr sitzt ein gewöhnlicher
-        if (!(a & ROUND) || (in && a & TEE)) kid(CONN, at, i ? QW : QWI); else kid(in ? CIN : COUT, at, out ? i ? QY : QX : i ? QZ : QI); }
+        if (in && a & TEE) kid(CONN, at, i ? QW : QWI); else if (!(a & ROUND)) kid(CONN, at, i ? p.sub ? TFR : TBR : p.sub ? TFL : TBL); else kid(in ? CIN : COUT, at, out ? i ? QY : QX : i ? QZ : QI); }
       for (int i = 0; i < 2; i++) { // Schraube von außen durch die Leiter ins Rohr
         bool on = p.ao & (i ? SCREW_R : SCREW_L); float t = i ? p.sr : p.sl; if (!on && t < .01f) continue;
         float o = (1 - t) * .10f + p.ex * (gap + .05f), z = on ? 1 : smooth(t * 2.5f); Q r = mul(i ? QI : QZ, axis({1, 0, 0}, o * 190)); V3 q{(i ? 1.f : -1.f) * (hw + o), 0, 0};

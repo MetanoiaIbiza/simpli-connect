@@ -52,7 +52,7 @@ const mirror = d => ({ ...d, cols: d.cols.map(c => ({ ...c, ...(c.k ? { k: c.k =
 test('Linke Ecke ist das Spiegelbild der rechten: gleicher Preis, gleiche Lage der Teile', () => {
   let n = 0; for (let i = 0; i < 4000 && n < 60; i++) {
     const d = nook(1); if (!d || d.cols.some(c => c.cells.some(m => m.t === 13))) continue; n++; const m = mirror(d); assert.equal(bom(m).totalPrice, bom(d).totalPrice, encode(d));
-    const spots = (d, s) => { settle(d); engine.x.bounds(); const mid = (engine.io[0] + engine.io[3]) / 2, l = []; for (const q of engine.meshes) if (['tube80', 'tube40', 'seg40', 'cin', 'cout', 'shelf80', 'shelf40', 'back80', 'back40', 'side', 'front', 'door', 'fhalf'].includes(q.name)) for (let i = 0; i < engine.count[q.k]; i++) l.push([q.name, ...[12, 13, 14].map((k, j) => { const v = Math.round(((q.matrix[i * 16 + k]) - (j ? 0 : mid)) * (j ? 1 : s) * 437.3); return v === 0 ? 0 : v; })].join(' ')); return l.sort(); };
+    const spots = (d, s) => { settle(d); engine.x.bounds(); const mid = (engine.io[0] + engine.io[3]) / 2, l = []; for (const q of engine.meshes) if (['tube80', 'tube80d', 'tube40', 'seg40', 'cin', 'cout', 'shelf80', 'shelf40', 'back80', 'back40', 'side', 'front', 'door', 'fhalf'].includes(q.name)) for (let i = 0; i < engine.count[q.k]; i++) l.push([q.name, ...[12, 13, 14].map((k, j) => { const v = Math.round(((q.matrix[i * 16 + k]) - (j ? 0 : mid)) * (j ? 1 : s) * 437.3); return v === 0 ? 0 : v; })].join(' ')); return l.sort(); };
     assert.deepEqual(spots(m, -1), spots(d, 1), encode(d));
   } assert.ok(n >= 60, `nur ${n}`);
 });
@@ -129,7 +129,7 @@ test('Breite umschalten: alles daneben rückt am Stück nach, ohne zu springen, 
 
 // ---------- Füße: schwarz (dabei), verchromt oder Rollen (im Viererset) ----------
 const SETS = [null, 'SIM030', 'SIM029'], SHAPES = [['foot'], ['teller_c', 'teller_b'], ['rolle_c', 'rolle_b']], num = k => engine.count[MESH[k]], spot = (k, i, j) => engine.meshes[MESH[k]].matrix[i * 16 + j];
-const straight = () => { let d; do d = random(); while (bent(d)); return d; }, lowest = () => Math.min(...['tube80', 'tube40'].flatMap(k => Array.from({ length: num(k) }, (_, i) => spot(k, i, 13))));
+const straight = () => { let d; do d = random(); while (bent(d)); return d; }, lowest = () => Math.min(...['tube80', 'tube80d', 'tube40'].flatMap(k => Array.from({ length: num(k) }, (_, i) => spot(k, i, 13))));
 test('Füße: zwei an jeder Leiter, passende Vierersets in der Stückliste, richtige Höhe', () => {
   for (let i = 0; i < 150; i++) {
     const d = straight(), foot = rnd(3), feet = 2 * (d.cols.length + 1); if (foot) d.foot = foot; settle(d); const items = bom(d).items, code = encode(d);
