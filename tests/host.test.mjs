@@ -22,4 +22,8 @@ test('Hinter dem Ende 416, unverändert 304, unbekannt 404 ohne Zwischenspeicher
   assert.equal((await ask({ 'If-None-Match': etag })).r.status, 304); const none = await ask({}, '/fehlt.mp4'); assert.equal(none.r.status, 404); assert.equal(none.h('Cache-Control'), null);
   assert.equal((await ask({}, '/film.mp4', 'HEAD')).r.status, 200);
 });
+test('Links auf den früheren Konfigurator landen auf der Startseite, samt allem hinter dem Fragezeichen', async () => {
+  for (const [path, to] of [['/konfigurator/', '/'], ['/konfigurator', '/'], ['/konfigurator/?ar=1&lang=de', '/?ar=1&lang=de']]) { const { r, h } = await ask({}, path); assert.equal(r.status, 302); assert.equal(h('Location'), 'https://x.test' + to); }
+  assert.equal((await ask({}, '/konfigurator/alt.js')).r.status, 404);
+});
 test('Die Testadresse bleibt für Suchmaschinen gesperrt', async () => { assert.match((await ask()).h('X-Robots-Tag'), /noindex/); for (const f of ['src/host/_headers', 'site/_headers']) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /X-Robots-Tag: noindex/); });

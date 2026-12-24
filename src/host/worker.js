@@ -1,6 +1,7 @@
 // Cloudflare liefert feste Dateien nur am Stück. Safari spielt Filme aber erst, wenn der Server einzelne Abschnitte (Range) schickt: Das übernimmt dieser kleine Worker für die Logo-Filme.
 export default {
   async fetch(request, env) {
+    const { origin, pathname, search } = new URL(request.url); if (/^\/konfigurator\/?$/.test(pathname)) return new Response(null, { status: 302, headers: { Location: `${origin}/${search}`, 'X-Robots-Tag': 'noindex, nofollow' } }); // Adresse des früheren Konfigurators. Der Entwurf steht im Link hinter dem #, den Teil nimmt der Browser von selbst mit.
     const ask = new Headers(request.headers); ask.delete('Range'); ask.delete('If-Range');
     const file = await env.ASSETS.fetch(new Request(request.url, { method: request.method, headers: ask })), headers = new Headers(file.headers);
     headers.set('X-Robots-Tag', 'noindex, nofollow');
