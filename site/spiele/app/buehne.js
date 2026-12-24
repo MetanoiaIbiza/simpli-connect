@@ -1,4 +1,4 @@
-// Bühne: Renderer, Spiegelboden, Glanzlicht, Farbabstimmung und automatische Anpassung an das Gerät.
+// Bühne: Renderer, Spiegelboden, Kamerabild als Hintergrund, Glanzlicht, Farbabstimmung und automatische Anpassung an das Gerät.
 import * as T from '../lib/three.js';
 
 export const STUFEN = [
@@ -62,7 +62,7 @@ export class Buehne {
     this.hoch = schritt(`uniform sampler2D q,b; uniform vec2 px; uniform float a;
       void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){ float g=(x==0?2.:1.)*(y==0?2.:1.); c+=texture(q,vUv+vec2(x,y)*px).rgb*g; } aus=vec4(texture(b,vUv).rgb+c/16.*a,1.); }`,
       { q: { value: null }, b: { value: null }, px: { value: new T.Vector2() }, a: { value: 0.9 } });
-    this.schluss = schritt(`uniform sampler2D bild,glanz; uniform float uG,uT,uZ,uB,uE,uR,uH,uhr,seiten; uniform vec3 uBF;
+    this.schluss = schritt(`uniform sampler2D bild,glanz,hinten; uniform float uG,uT,uZ,uB,uE,uR,uH,uhr,seiten; uniform vec3 uBF,uHi;
       vec3 neutral(vec3 c){ float s=.8-.04,d=.15; float x=min(c.r,min(c.g,c.b)); float o=x<.08?x-6.25*x*x:.04; c-=o; float p=max(c.r,max(c.g,c.b)); if(p<s) return c; float n=1.-s; float q=1.-n*n/(p+n-s); c*=q/p; float g=1.-1./(d*(p-q)+1.); return mix(c,vec3(q),g); }
       float r1(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){ vec2 m=vUv-vec2(.5,.56); float d=length(m*vec2(min(seiten,1.6),1.)); vec3 c;
@@ -71,9 +71,10 @@ export class Buehne {
         c+=texture(glanz,vUv).rgb*uG; c*=uE;
         float l=dot(c,vec3(.25,.65,.1)); c=mix(c,mix(vec3(l),c,.55)*vec3(.86,1.,1.14),uZ*.75);
         c*=1.-uR*smoothstep(.35,1.15,d)*(1.+uZ*.6); c=mix(c,uBF*1.4,uB);
-        c=neutral(max(c,0.)); c=mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c));
+        c=neutral(max(c,0.)); if(uHi.z>.5){ vec3 v=texture(hinten,(vUv-.5)*uHi.xy+.5).rgb; v=mix(v/12.92,pow((v+.055)/1.055,vec3(2.4)),step(.04045,v)); c+=v*(1.-clamp(texture(bild,vUv).a,0.,1.))*(1.-uR*smoothstep(.35,1.15,d)); }
+        c=mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c));
         aus=vec4(c+(j-.5)*.012,1.); }`,
-      { bild: { value: null }, glanz: { value: null }, uG: { value: 0 }, uT: { value: 0 }, uZ: { value: 0 }, uB: { value: 0 }, uBF: { value: new T.Color() }, uE: { value: 1 }, uR: { value: 0.5 }, uH: { value: 0 }, uhr: { value: 0 }, seiten: { value: 1 } });
+      { bild: { value: null }, glanz: { value: null }, hinten: { value: null }, uHi: { value: new T.Vector3() }, uG: { value: 0 }, uT: { value: 0 }, uZ: { value: 0 }, uB: { value: 0 }, uBF: { value: new T.Color() }, uE: { value: 1 }, uR: { value: 0.5 }, uH: { value: 0 }, uhr: { value: 0 }, seiten: { value: 1 } });
   }
 
   groesse() {
@@ -96,15 +97,17 @@ export class Buehne {
 
   zeichnen(szene, kamera, dt = 0.016) {
     const r = this.r, w = this.werte; this.uhr = (this.uhr + dt) % 10; r.info.reset();
-    if (this.spiegel && this.spiegel.boden) this.spiegel.zeichnen(r, szene, kamera);
+    if (this.spiegel && this.spiegel.boden && !this.hinten) this.spiegel.zeichnen(r, szene, kamera);
     if (!this.bildRT) {
-      r.setRenderTarget(null); r.toneMappingExposure = w.belichtung; r.render(szene, kamera); return;
+      r.setRenderTarget(null); r.toneMappingExposure = w.belichtung; const hi = this.hinten;
+      if (hi) { this.hintenM ||= schritt('uniform sampler2D hinten; uniform vec2 uHi; void main(){ aus=vec4(texture(hinten,(vUv-.5)*uHi+.5).rgb,1.); }', { hinten: { value: null }, uHi: { value: new T.Vector2() } }); this.hintenM.uniforms.hinten.value = hi.tex; this.hintenM.uniforms.uHi.value.set(hi.x, hi.y); r.autoClear = false; r.clear(); this.pass(this.hintenM, null); r.clearDepth(); }
+      r.render(szene, kamera); r.autoClear = true; return;
     }
     r.setRenderTarget(this.bildRT); r.render(szene, kamera);
     let q = this.bildRT.texture, qw = this.pw, qh = this.ph;
     this.kette.forEach((t, i) => { const u = this.runter.uniforms; u.q.value = q; u.px.value.set(1 / qw, 1 / qh); u.erst.value = i ? 0 : 1; this.pass(this.runter, t); q = t.texture; qw = t.width; qh = t.height; });
     for (let i = 3; i >= 0; i--) { const u = this.hoch.uniforms, a = i === 3 ? this.kette[4] : this.kette2[i + 1]; u.q.value = a.texture; u.b.value = this.kette[i].texture; u.px.value.set(1 / a.width, 1 / a.height); this.pass(this.hoch, this.kette2[i]); }
-    const s = this.schluss.uniforms; s.bild.value = this.bildRT.texture; s.glanz.value = this.kette2[0].texture; s.uG.value = w.glanz * 0.42; s.uT.value = w.tempo; s.uZ.value = w.zeit; s.uB.value = w.blitz; s.uBF.value.copy(w.blitzFarbe); s.uE.value = w.belichtung; s.uR.value = w.rand; s.uH.value = w.treffer; s.uhr.value = this.uhr; s.seiten.value = this.pw / this.ph;
+    const s = this.schluss.uniforms; s.bild.value = this.bildRT.texture; s.glanz.value = this.kette2[0].texture; s.uG.value = w.glanz * 0.42; s.uT.value = w.tempo; s.uZ.value = w.zeit; s.uB.value = w.blitz; s.uBF.value.copy(w.blitzFarbe); s.uE.value = w.belichtung; s.uR.value = w.rand; s.uH.value = w.treffer; s.uhr.value = this.uhr; s.seiten.value = this.pw / this.ph; s.hinten.value = this.hinten?.tex || null; s.uHi.value.set(this.hinten?.x || 1, this.hinten?.y || 1, this.hinten ? 1 : 0);
     this.pass(this.schluss, null);
   }
 
