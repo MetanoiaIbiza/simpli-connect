@@ -1,10 +1,10 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
 import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
 import { createEngine, palette, centre, solids, outer, high as tall, base, PARTS, W80, W40, H, H20, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import '../../intro/player/intro.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
-const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
+const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, direct: false, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
   photo: null, place: { u: 0, d: 2, turn: 0, px: 0, pz: 0, h: 1.45 }, scan: null, hide: false, tune: false, clean: false, grip: 0, guide: { grid: 0, ring: 0, r: 1, wave: -9, foot: 0, hit: 0 }, dock: {}, slip: [0, 0], swing: null, glide: null };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
 let engine, stage, car, holo, shop, camera, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, back = 0, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
@@ -23,16 +23,21 @@ async function boot() {
   S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && origin(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = D.decode(location.hash); // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
   build(); match(); fillCar(); // das günstigste zuerst
-  addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure();
+  addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure(); snug();
   apply(direct ? 3 : 1); if (S.bullet && !calm && !direct && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
-  if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; }, on ? 1600 : 0)); shown = price - .01;
+  if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; snug(); }, on ? 1600 : 0)); shown = price - .01;
   if (dolly) { dollyTo(.6); step(.02); cam(.02); draw(.02); dollyTo(0); stage.view.first = true; } // einmal alles zeichnen, damit der Einstieg nicht stockt
   ready = true; built(); begin(); if (direct) openShop(); else if (from && /[?&]ar\b/.test(location.search)) camera.open(false);
 }
 /** Extras: der 20er-Aufsatz und die Füße. foot: Nummer in D.FEET */
 const EXTRAS = [{ type: D.LOW, w: 80, low: true, name: '+20 cm' }, ...[1, 2, 0].map(foot => ({ type: `fuss${foot}`, w: 80, foot, name: D.FEET[foot].name }))], isFoot = q => q.foot >= 0;
-function fillCar(type) {
-  car.fill([...[80, 40].map(w => D.carouselTypes(w, S.mat).map(t => ({ type: t, w }))), D.nookTypes(S.mat).map(([type, w, name]) => ({ type, w, name, nook: true })), EXTRAS], S.mat); car.row = S.row; const i = Math.max(0, car.list().findIndex(q => q.type === type)); car.pos = car.target = i; car.color(S.color);
+/** Reihe im Karussell: Die Eckstücke gibt es zweimal, mit Eckfeld und ohne */
+const lane = () => S.row < 2 ? S.row : S.row === 2 ? 2 + S.direct : 4;
+/** Platz des Moduls q in der Reihe, sonst der erste mit demselben Typ */
+const seek = (q = {}) => { const l = car.list(), i = l.findIndex(k => k.type === q.type && k.w === q.w); return Math.max(0, i < 0 ? l.findIndex(k => k.type === q.type) : i); };
+function fillCar(q) {
+  const nooks = D.nookTypes(S.mat).map(([type, w, name]) => ({ type, w, name, nook: true }));
+  car.fill([...[80, 40].map(w => D.carouselTypes(w, S.mat).map(t => ({ type: t, w }))), nooks, nooks.map(q => ({ ...q, direct: true })), EXTRAS], S.mat); car.row = lane(); car.pos = car.target = seek(q); car.color(S.color);
 }
 // ---------- Einstieg ----------
 let built, ready = false, revealed = false, begun = false; const done = new Promise(ok => { built = ok; });
@@ -97,11 +102,11 @@ const SORT = [[/^SIM(001[AB]?|00[2-5]|060|100)$/, bits_('base', 'seg40', 'seg20'
 /** Größe einer Leiter im 3D-Modell, in Schritten von 20 cm. 21 und 22 sind die Aufsätze (src/engine/engine.cpp) */
 const RUNGS = { SIM001: 2, SIM060: 3, SIM002: 4, SIM100: 5, SIM003: 6, SIM004: 8, SIM005: 10, SIM001A: 22 };
 const TONE = { white: 0, grey: 1, blue: 2, yellow: 3, green: 4, orange: 5, red: 6 }, GLASS = { SIM012s: 3, SIM013: 3, SIM014: 1, SIM015: 1, SIM014K: 2, SIM015K: 2 };
-let marked = null;
+let marked = null; const STEEL = 'linear-gradient(135deg,#f3f4f6,#8b9097 55%,#dfe2e6)';
 function listParts() {
-  const items = D.bom(S.d).items.map(q => { const t = TONE[q.id.split('-').pop()], g = GLASS[q.id]; return { ...q, mask: (SORT.find(([r]) => r.test(q.id)) || [0, 0])[1], color: t ?? RUNGS[q.id] ?? -1, mat: g ?? (t === undefined ? -1 : 0), look: t !== undefined ? D.COLORS[t].hex : g ? ['', '#cfd8dd', 'linear-gradient(135deg,#e8f1f6,#a9c0cc)', '#15171a'][g] : 'linear-gradient(135deg,#f3f4f6,#8b9097 55%,#dfe2e6)' }; }), n = k => (k % 1 ? `${Math.floor(k) || ''}½` : k) + ' ×';
+  const items = D.bom(S.d).items.map(q => { const t = TONE[q.id.split('-').pop()], g = GLASS[q.id]; return { ...q, mask: (SORT.find(([r]) => r.test(q.id)) || [0, 0])[1], color: t ?? RUNGS[q.id] ?? -1, mat: g ?? (t === undefined ? -1 : 0), look: t !== undefined ? D.COLORS[t].hex : g ? ['', '#cfd8dd', 'linear-gradient(135deg,#e8f1f6,#a9c0cc)', '#15171a'][g] : STEEL }; }), n = k => (k % 1 ? `${Math.floor(k) || ''}½` : k) + ' ×';
   const row = $('#parts .row'), key = items.map(q => q.id).join(), left = key === S.partKey ? row.scrollLeft : 0; S.partKey = key; S.items = items; if (marked && !items.some(q => q.id === marked)) marked = null;
-  row.innerHTML = items.map(q => { const t = q.mask ? 'button' : 'span'; return `<${t}${q.mask ? ` data-part="${q.id}" aria-pressed="${q.id === marked}"` : ''}><i style="--c:${q.look}"></i><b>${n(q.quantity)} ${esc(q.name)}</b><small>${euro(q.total)}</small></${t}>`; }).join(''); row.scrollLeft = left; say();
+  row.innerHTML = items.map(q => { const t = q.mask ? 'button' : 'span'; return `<${t}${q.mask ? ` data-part="${q.id}" aria-pressed="${q.id === marked}"` : ''}><i style="--c:${q.look}"></i><b>${n(q.quantity)} ${esc(q.name)}</b><small>${euro(q.total)}</small></${t}>`; }).join('') + D.asked(S.d).map(([name, k]) => `<span><i style="--c:${STEEL}"></i><b>${k} × ${esc(name)}</b><small>auf Anfrage</small></span>`).join(''); row.scrollLeft = left; say();
 }
 const say = () => { const q = S.items?.find(q => q.id === marked); $('#partSay').textContent = q ? q.name : 'Antippen zeigt dir, wo sie sitzen'; };
 function markPart(id) { marked = marked === id ? null : id; audio.unlock(); audio.tick(); press($$('[data-part]'), e => e.dataset.part === marked); say(); const e = $(`[data-part="${marked}"]`); e?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' }); }
@@ -120,8 +125,8 @@ const wing = c => runOf(lines(), c) - lines().base, arm = f => lines()[lines().b
 const plain = () => { const C = cuts(S.d); return C.length < 3 && (C.length < 2 || C[0].out === C[1].out); };
 /** Punkt aus der abgewickelten Reihe in den Raum: x längs der Spalten, z nach vorn aus dem Fach heraus */
 const at = (c, x, y, z = 0) => { const [a, b] = place(arm(wing(c)), x, z); return [a, y, b]; };
-/** Reihe f mit den Eckfeldern, in die sie hineinreicht: Spalten, Leiterpunkte in der Abwicklung und Länge in cm */
-const stretch = f => { const R = lines(), i = R.base + f, w = R[i], [a, b] = into(R, cuts(S.d), i), q = S.d.cols.slice(w.from - !!a, w.to + !!b); let x = w.X - a; return { w, q, xs: [x, ...q.map(c => x += wid(c))], sum: q.reduce((n, c) => n + c.w, 0) }; };
+/** Reihe f bis zur Außenkante ihrer Ecken: mit den Eckfeldern, in die sie hineinreicht, und ohne Eckfeld mit der Tiefe des Schenkels, an den sie stößt. Spalten, Leiterpunkte in der Abwicklung und Länge in cm */
+const stretch = f => { const R = lines(), C = cuts(S.d), i = R.base + f, w = R[i], [a, b] = into(R, C, i), butt = (k, c) => k?.field < 0 && hanging(k) === c ? [{ w: 40, cells: [] }] : [], s = butt(C[i - 1], w.from), e = butt(C[i], w.to - 1), q = [...s, ...S.d.cols.slice(w.from - !!a, w.to + !!b), ...e]; let x = w.X - a - s.length * W40; return { w, q, xs: [x, ...q.map(c => x += wid(c))], sum: q.reduce((n, c) => n + c.w, 0) }; };
 /** Wohin die Reihen schauen: 0 nach vorn, 1 nach links, 2 nach hinten, 3 nach rechts */
 const turns = () => lines().map(w => w.t);
 /** Eckmöbel von der offenen Seite und etwas von oben zeigen */
@@ -169,7 +174,7 @@ const moveOpen = f => { S.open = new Set([...S.open].map(k => f(...k.split(' ').
 
 /** Punkt p = {kind:'left'|'right'|'top', c}, bei Eckstücken dazu side: 1 rechts, 2 links, und out: Die Ecke geht nach außen. Das Modul landet genau dort. */
 function connect(p) {
-  if (!p) return toast(S.row === 3 ? noExtra() : S.d.cols.length > D.MAX_COLS - (S.row === 2 ? 2 : 1) ? `Mehr als ${D.MAX_COLS} Spalten gehen nicht` : S.row === 2 ? 'Hier passt keine Ecke mehr' : 'Hier passt kein Modul mehr'); if (!allowed(p)) return; if (mod().nook) return connectNook(p); if (isFoot(mod())) return connectFoot(p); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
+  if (!p) return toast(S.row === 3 ? noExtra() : S.d.cols.length > D.MAX_COLS - (S.row === 2 && !S.direct ? 2 : 1) ? `Mehr als ${D.MAX_COLS} Spalten gehen nicht` : S.row === 2 ? S.direct && mod().w === 40 ? 'Ohne Eckfeld braucht die Ecke ein 80er ohne Klappe und Schublade' : !D.bent(S.d) && S.d.cols.length > 12 ? 'Mit einer Ecke hat jede Reihe höchstens 12 Spalten' : 'Hier passt keine Ecke mehr' : 'Hier passt kein Modul mehr'); if (!allowed(p)) return; if (mod().nook) return connectNook(p); if (isFoot(mod())) return connectFoot(p); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
   const m = p.kind === 'top' && S.d.cols[p.c].k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }; let r = 0, c;
   if (p.kind === 'first') { c = 0; S.x0 = -wNow() / 2; S.d.cols.push({ w: mod().w, cells: [m] }); } else if (p.kind === 'top') { c = p.c; r = D.stack(S.d.cols[c], m); trim(c); } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: mod().w, cells: [m] }); S.x0 -= wNow(); engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: mod().w, cells: [m] }) - 1; }
   fly(r, c, p.kind === 'left');
@@ -185,43 +190,49 @@ function connectFoot(p) {
   audio.whoosh(true, .10); navigator.vibrate?.(12); front(); apply(2); refresh(); status(`${q.name} montiert`); setTimeout(refresh, 2200);
 }
 /** Nach einem Umbau an Spalte c: Aufsätze, die nicht mehr passen, gehen weg */
-function trim(c) { const gone = D.tidy(S.d); if (gone.length) toast(gone.some(i => i !== c) ? 'Neben einer höheren Leiter geht kein Aufsatz' : 'Den Aufsatz gibt es nur bei 60 cm und 1 m'); }
+function trim(c) { const gone = D.tidy(S.d); D.mend(S.d); if (gone.length) toast(gone.some(i => i !== c) ? 'Neben einer höheren Leiter geht kein Aufsatz' : 'Den Aufsatz gibt es nur bei 60 cm und 1 m'); }
 /** Passt dieses Extra gerade irgendwo? */
 const fits = q => isFoot(q) ? !D.bent(S.d) && q.foot !== (S.d.foot || 0) : D.lowSpots(S.d).length > 0;
 /** Warum das gewählte Extra gerade nirgends passt */
 const noExtra = () => { const q = mod(); if (isFoot(q)) return D.bent(S.d) && q.foot ? BLACK : `${q.name} sind schon dran`; const l = S.d.cols.filter(c => !c.k); return l.every(c => D.own(c) > 2) ? 'Den Aufsatz gibt es nur auf 40 und 80 cm Höhe' : l.some(c => !D.lifted(c) && D.own(c) < 3) ? 'Neben einer höheren Leiter geht kein Aufsatz' : 'Mehr Aufsätze passen hier nicht'; };
 /** Blättert jemand zu einem Extra, das nirgends passt, steht der Grund dabei */
 const why = () => { if (S.row === 3 && !S.pts.length) toast(noExtra()); }, BLACK = 'Mit Ecke gibt es nur die schwarzen Füße';
-/** Entwurf mit dem gewählten Eckstück an Punkt p: Eckfeld plus Flügel. Stoßen dort Griffe zusammen, bleibt das neue Fach offen (Originalregel). */
+/** Entwurf mit dem gewählten Eckstück an Punkt p: Eckfeld plus Flügel, ohne Eckfeld nur der Flügel. Dann trägt ein 80er die Ecke: möglichst das, was schon dasteht. Darf es das nicht, trägt das neue und ist gleich so hoch wie sein Nachbar.
+ *  Stoßen dort Griffe zusammen, bleibt das neue Fach offen (Originalregel). */
 function nook(p) {
-  const q = mod(), left = p.side === 2, field = () => ({ t: 4, c: S.color, m: 0 });
-  for (const t of q.type === 4 ? [4] : [q.type, 4]) {
+  const q = mod(), left = p.side === 2, top = p.kind === 'top', field = () => ({ t: 4, c: S.color, m: 0 });
+  for (const t of q.type === 4 ? [4] : [q.type, 4]) for (const far of top ? [!!p.far] : q.direct && q.w === 80 ? [false, true] : [false]) {
     const d = D.clone(S.d), m = { t: left ? D.flip(t) : t, c: S.color, m: S.mat }; let gone = []; delete d.foot;
-    if (p.kind === 'top') { const k = d.cols[p.c].cells, w = d.cols[p.c + (left ? -1 : 1)].cells; if (k.length === w.length) k.push(field()); w.push(m); gone = D.tidy(d); } // steht das Eckfeld auf dieser Ebene schon, kommt nur der Flügel dazu
-    else { const f = { w: 40, k: left ? p.out ? 'L' : 'l' : p.out ? 'R' : true, cells: (left ? d.cols[0] : d.cols.at(-1)).cells.filter(m => m.t !== D.LOW).map(field) }, w = { w: q.w, cells: [m] }; left ? d.cols.unshift(w, f) : d.cols.push(f, w); }
-    if (D.valid(d) && D.roomy(d)) return { d, open: t !== q.type, gone };
+    if (top) { const k = d.cols[p.c], w = d.cols[p.c + (left ? -1 : 1)]; if (!far && D.own(k) === D.own(w)) D.stack(k, field()); D.stack(w, m); } // steht das Eckfeld oder das tragende Modul auf dieser Ebene schon, kommt nur der Flügel dazu
+    else {
+      const open = (left ? d.cols[0] : d.cols.at(-1)).cells.filter(m => m.t !== D.LOW).map(field), more = q.direct ? [{ w: q.w, j: (p.out ? 1 : 0) | (far ? 2 : 0) | (left ? 4 : 0), cells: far ? [m, ...open.slice(1)] : [m] }] : [{ w: 40, k: left ? p.out ? 'L' : 'l' : p.out ? 'R' : true, cells: open }, { w: q.w, cells: [m] }];
+      left ? d.cols.unshift(...more.reverse()) : d.cols.push(...more);
+    }
+    if (top || q.direct) gone = D.tidy(d); if (D.valid(d) && D.roomy(d)) return { d, open: t !== q.type, gone, far };
   } return null;
 }
 function connectNook(p) {
-  const n = nook(p), left = p.side === 2, top = p.kind === 'top'; if (n.open) toast('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen'); else if (S.d.foot) toast(BLACK); else if (n.gone.length) toast('Neben einer höheren Leiter geht kein Aufsatz');
-  release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null); S.d = n.d; if (left && !top) { S.x0 -= W40 + wNow(); engine.x.shift_open(0, 2); moveOpen((a, b) => `${a} ${b + 2}`); }
-  const c = top ? p.c + (left ? -1 : 1) : left ? 0 : S.d.cols.length - 1; fly(S.d.cols[c].cells.length - 1, c, left, p.side);
+  const n = nook(p), left = p.side === 2, top = p.kind === 'top', plus = mod().direct ? 1 : 2; if (n.open) toast('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen'); else if (S.d.foot) toast(BLACK); else if (n.gone.length) toast(n.far ? 'An dieser Seite der Ecke geht kein Aufsatz' : 'Neben einer höheren Leiter geht kein Aufsatz');
+  release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null); S.d = n.d; if (left && !top) { S.x0 -= (plus - 1) * W40 + wNow(); engine.x.shift_open(0, plus); moveOpen((a, b) => `${a} ${b + plus}`); }
+  const c = top ? p.c + (left ? -1 : 1) : left ? 0 : S.d.cols.length - 1; fly(top ? D.own(S.d.cols[c]) - 1 : 0, c, left, p.side);
 }
-/** Darf das Möbel nach der Änderung f so stehen? Prüft gegen die Originalregeln. */
-const could = f => { if (!D.bent(S.d)) return true; const d = D.clone(S.d); f(d); D.tidy(d); return D.valid(d) && D.roomy(d); };
+/** Darf das Möbel nach der Änderung f so stehen? Prüft gegen die Originalregeln. mend: An einem direkten Eckanschluss darf dafür das andere Modul tragen. */
+const could = (f, mend) => { if (!D.bent(S.d)) return true; const d = D.clone(S.d); f(d); D.tidy(d); if (mend) D.mend(d); return D.valid(d) && D.roomy(d); };
+/** Direkter Eckanschluss an Spalte c, falls es dort einen gibt. bears: Diese Spalte trägt ihn. */
+const joint = c => { const k = cuts(S.d).find(k => k.field < 0 && (k.b === c || k.b - 1 === c)); return k && { bears: hanging(k) !== c }; };
 function allowed(p) {
   if (!p) return false; if (hollow()) return p.kind === 'first' && !mod().nook; const q = mod();
   if (isFoot(q)) return p.kind === 'foot' && fits(q);
   if (q.low) return p.kind === 'top' && !D.lifted(S.d.cols[p.c]) && D.fitsLow(S.d, p.c);
   if (q.nook) { // Ecke: an ein freies Ende oder als weitere Ebene auf eine vorhandene Ecke
-    if (!p.side) return false; if (p.kind === 'top') { const w = S.d.cols[p.c + (p.side === 2 ? -1 : 1)], n = w.cells.length; return w.w === q.w && n <= S.d.cols[p.c].cells.length && n < D.MAX_ROWS && !!nook(p); }
-    return S.d.cols.length <= D.MAX_COLS - 2 && !!nook(p);
+    if (!p.side) return false; if (p.kind === 'top') { const w = S.d.cols[p.c + (p.side === 2 ? -1 : 1)], n = D.own(w); if (w.w !== q.w || !p.far && n > D.own(S.d.cols[p.c]) || n >= D.MAX_ROWS) return false; } else if (S.d.cols.length > D.MAX_COLS - (q.direct ? 1 : 2)) return false;
+    const n = nook(p); p.far = !!n?.far; return !!n;
   }
   if (p.kind === 'top' && D.bent(S.d) && !could(d => { const q = d.cols[p.c]; D.stack(q, q.k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }); })) return false;
   return p.kind === 'top' ? (S.d.cols[p.c].k || S.d.cols[p.c].w === q.w) && D.own(S.d.cols[p.c]) < D.MAX_ROWS : S.d.cols.length < D.MAX_COLS && could(d => { const n = { w: q.w, cells: [{ t: type(), c: S.color, m: S.mat }] }; p.kind === 'left' ? d.cols.unshift(n) : d.cols.push(n); });
 }
 function sockets() {
-  if (hollow()) return [{ kind: 'first' }].filter(allowed); if (mod().nook) return [{ kind: 'left', side: 2 }, ...cuts(S.d).filter(k => k.field >= 0).map(k => ({ kind: 'top', c: k.field, side: k.left ? 2 : 1, out: k.out })), { kind: 'right', side: 1 }, { kind: 'left', side: 2, out: true }, { kind: 'right', side: 1, out: true }].filter(allowed); // jedes freie Ende kann nach innen oder nach außen abbiegen
+  if (hollow()) return [{ kind: 'first' }].filter(allowed); if (mod().nook) return [{ kind: 'left', side: 2 }, ...cuts(S.d).filter(k => k.field < 0 === !!mod().direct).map(k => ({ kind: 'top', c: k.field < 0 ? k.left ? k.b : k.b - 1 : k.field, side: k.left ? 2 : 1, out: k.out, far: k.far })), { kind: 'right', side: 1 }, { kind: 'left', side: 2, out: true }, { kind: 'right', side: 1, out: true }].filter(allowed); // jedes freie Ende kann nach innen oder nach außen abbiegen
   if (isFoot(mod())) { const n = S.d.cols.length, m = Math.min(n, 4); return Array.from({ length: m + 1 }, (_, i) => ({ kind: 'foot', c: Math.round(i * n / m) })).filter(allowed); } // c: Leiter von links, bei breiten Möbeln nicht jede
   return [{ kind: 'left' }, ...S.d.cols.map((_, c) => ({ kind: 'top', c })), { kind: 'right' }].filter(allowed);
 }
@@ -229,6 +240,10 @@ function socketBox(p) {
   if (p.kind === 'first') { const y = Y0 + H / 2; return { x: 0, y, z: 0, e: 0, h: H, w: wNow(), turn: 0, dock: { x: 0, y, z: 0, turn: 0 } }; }
   if (p.kind === 'foot') { const x = colX(p.c), y = stage.footGeometry(mod().foot).mid; return { x, y, z: Z, e: 0, h: .07, w: .07, turn: 0, dock: { x, y, z: Z, turn: 0 } }; }
   const n = S.d.cols.length, top = p.kind === 'top', left = p.kind === 'left', r = top ? D.own(S.d.cols[p.side ? p.c + (p.side === 2 ? -1 : 1) : p.c]) : 0, h = mod().low ? H20 : H, y = levelY(r) + h / 2; let w = wNow();
+  if (p.side && mod().direct) { // Ohne Eckfeld stößt der Flügel vor oder hinter das tragende Modul. Trägt das neue, steht es quer neben dem alten.
+    const s = p.side === 2 ? 1 : -1, o = p.out ? -1 : 1, f = p.far ? -1 : 1, c = top ? p.c : left ? 0 : n - 1, k = p.far && !top ? D.own(S.d.cols[c]) : 1, x = colX(s > 0 ? c : c + 1) + s * f * Z, z = o * (w / 2 + f * Z), a = at(c, x, y, z), b = at(c, x + s * .185, y, z - o * Z), t = turnOf(c);
+    return { x: a[0], y: y + (k - 1) * H / 2, z: a[2], e: 0, h: h + (k - 1) * H, w, turn: t + 1, dock: { x: b[0], y, z: b[2], turn: t, mirror: s > 0 } };
+  }
   if (p.side) { const s = p.side === 2 ? 1 : -1, c = top ? p.c : left ? 0 : n - 1, x = top ? colX(p.c) + W40 / 2 : left ? S.x0 - W40 / 2 : colX(n) + W40 / 2, z = (p.out ? -1 : 1) * w / 2, a = at(c, x, y, z), b = at(c, x + s * W80 / 2, y, z), t = turnOf(c); return { x: a[0], y, z: a[2], e: 0, h, w: w + W40, turn: t + 1, dock: { x: b[0], y, z: b[2], turn: t, mirror: s > 0 } }; } // Eckfeld und Flügel bilden zusammen einen Kasten nach vorn oder nach hinten
   const c = top ? p.c : left ? 0 : n - 1; if (top) w = wOf(c); const [x, , z] = at(c, left ? S.x0 - w / 2 : top ? colX(c) + w / 2 : colX(n) + w / 2, y), turn = turnOf(c), e = top && D.lifted(S.d.cols[c]) ? H20 : 0; return { x, y, z, e, h, w, turn, dock: { x, y: y + (r < 2 ? e * .5 : 0), z, turn } }; // e: Aufsatz über dem Punkt. Auf 1 m geht er weg, das Modul sitzt dann genau dort
 }
@@ -237,17 +252,17 @@ function remove(r, c) {
   if (!cap && r < D.own(col) - 1) return toast('Nimm zuerst das Modul darüber weg');
   const last = !cap && r === 0, side = wing(c), w = wOf(c), i = lines().base + side, mates = S.d.cols.filter((q, j) => !q.k && wing(j) === side).length;
   if (last && D.bent(S.d) && (col.k || mates === 1 && (!side || i > 0 && i < lines().length - 1))) return toast('Die Ecke braucht auf beiden Seiten ein Modul');
-  const cut = d => { d.cols[c].cells.splice(r, 1); if (last) { d.cols.splice(c, 1); delete d.cols[0].k; delete d.cols.at(-1).k; } }; if (!could(cut)) return toast('Hier hält das Modul die Ecke'); // ohne Flügel ist das Eckfeld wieder ein gewöhnliches Fach
+  const cut = d => { const q = d.cols[c]; q.cells.splice(r, 1); if (!last) return; if (q.j !== undefined && mates > 1) d.cols[c + (q.j & 4 ? -1 : 1)].j = q.j; d.cols.splice(c, 1); delete d.cols[0].k; delete d.cols.at(-1).k; }; if (!could(cut, true)) return toast('Hier hält das Modul die Ecke'); // ohne Flügel ist das Eckfeld wieder ein gewöhnliches Fach, ein direkter Anschluss geht auf die nächste Spalte über
   remember(); select(null); S.open.delete(`${r} ${c}`); engine.x.set_open(r, c, 0); cut(S.d); trim(c);
   if (last) { if (side < 0 || c === 0) S.x0 += w; if (side || c) engine.x.shift_from(c, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
   audio.whoosh(false); apply(2); opens(); refresh();
 }
-function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (S.row === 3) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; })) return toast('An der Ecke würden sich die Griffe stoßen'); if (S.d.cols[c].w !== mod().w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
+function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (S.row === 3 || S.d.cols[c].w !== mod().w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; }, true)) return toast(t > 4 && t < 9 && joint(c)?.bears ? 'Dieses Modul trägt die Ecke, darum geht hier keine Klappe oder Schublade' : 'An der Ecke würden sich die Griffe stoßen'); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; D.mend(S.d); S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
 /** Eine fertige Spalte auf die andere Breite umschalten. Wer gleich wieder zurückschaltet, bekommt seine Module unverändert zurück. */
 function widen(r, c) {
   const q = S.d.cols[c], was = wid(q), p = D.decode(S.past.at(-1)?.c || ''), back = p?.cols[c] && p.cols[c].w !== q.w && D.encode({ ...p, cols: p.cols.map((k, i) => i === c ? q : k) }) === D.encode(S.d);
-  if (!could(d => D.widen(d, c))) return toast('Zwischen den beiden Ecken müssen es 80 cm bleiben');
-  release(); audio.unlock(); remember(); const made = back ? [] : D.widen(S.d, c); if (back) S.d.cols[c] = p.cols[c]; const w = S.d.cols[c].w, dx = wOf(c) - was, lost = made.find(([t]) => t < 9);
+  if (!could(d => D.widen(d, c), true)) return toast(joint(c) ? 'Ohne Eckfeld braucht die Ecke hier ein 80er' : 'Zwischen den beiden Ecken müssen es 80 cm bleiben');
+  release(); audio.unlock(); remember(); const made = back ? [] : D.widen(S.d, c); if (back) S.d.cols[c] = p.cols[c]; else D.mend(S.d); const w = S.d.cols[c].w, dx = wOf(c) - was, lost = made.find(([t]) => t < 9);
   S.open.forEach(k => { if (+k.split(' ')[1] === c) S.open.delete(k); }); if (wing(c) < 0) S.x0 -= dx; engine.x.shift_from(c, dx); audio.whoosh(w > 40); navigator.vibrate?.(12); apply(2); opens(); S.bought = false; refresh(); select({ r, c }); status(`${w} cm breit`); setTimeout(refresh, 2200);
   if (lost) toast(`„${D.TYPES[lost[0]].name}“ gibt es nur in 80 cm. Hier sitzt jetzt „${D.TYPES[lost[1]].name}“.`);
 }
@@ -271,12 +286,15 @@ function setColor(i) {
 function setMat(i) {
   audio.unlock(); audio.tick(); const s = S.sel, m = s && S.d.cols[s.c].cells[s.r];
   if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast('Das Eckfeld gibt es aus Metall'); const low = m.t === D.LOW; if (i && !low && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); remember(); if (!i && !low && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; m.m = i; apply(2); }
-  if (S.mat !== i) { const t = type(); S.mat = i; fillCar(t); } if (!s && i) toast(`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
+  if (S.mat !== i) { const q = mod(); S.mat = i; fillCar(q); } if (!s && i) toast(`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
 }
-/** Reihe im Karussell: 0 = 80er, 1 = 40er, 2 = Eckstücke, 3 = Extras */
+/** Passt das Eckstück in der Mitte gerade an keine Ecke, kommt das günstigste, das passt */
+function suit() { const n = car.list().length, i = car.index(); for (const k of [i, ...Array.from({ length: n }, (_, k) => (k & 1 ? (k + 1) / 2 : n - k / 2) % n)]) { car.go(k); if (sockets().some(p => !nook(p).open)) return; } car.go(i); }
+/** Ecken mit Eckfeld oder ohne: Dasselbe Modul liegt danach in der anderen Bauart bereit */
+function rejoin() { if (hollow()) return; audio.unlock(); audio.tick(); const q = mod(); S.direct = !S.direct; car.row = lane(); car.pos = car.target = seek(q); suit(); S.picked = true; refresh(); if (!S.pts.length) connect(); }
+/** Knopf unter dem Karussell: 0 = 80er, 1 = 40er, 2 = Eckstücke, 3 = Extras */
 function setFormat(row) {
-  if (S.row === row) return; audio.unlock(); if (row > 1 && hollow()) return toast(row === 2 ? 'Ecken kommen an dein erstes Modul' : 'Extras gibt es für dein erstes Modul'); audio.tick(); const t = type(); S.row = car.row = row; let i = Math.max(0, car.list().findIndex(q => row === 3 ? fits(q) : q.type === t)); car.go(i);
-  if (row === 2) { if (i && !sockets().some(p => !nook(p).open)) car.go(0); } // passt die Front an keiner Ecke, zuerst die offene zeigen
+  if (S.row === row) { if (row === 2) rejoin(); return; } audio.unlock(); if (row > 1 && hollow()) return toast(row === 2 ? 'Ecken kommen an dein erstes Modul' : 'Extras gibt es für dein erstes Modul'); audio.tick(); const q = mod(); S.row = row; car.row = lane(); car.go(row === 3 ? Math.max(0, car.list().findIndex(fits)) : seek({ type: q.type })); if (row === 2) suit();
   if (row === 3) { select(null); front(); } refresh(); why();
 }
 function go(n) { audio.unlock(); audio.tick(); if (car.solo()) car.pos += n * .16; else car.target = Math.round(car.target) + n; S.picked = true; refresh(); why(); }
@@ -285,7 +303,7 @@ function select(s) { S.sel = s; popover(); }
 
 // ---------- Shop ----------
 let opener = null; const bits = () => Object.entries(S.extra).map(([k, n]) => [article(k), n]), keep = () => { store.set('cart', S.parked); store.set('parts', S.extra); };
-const total = () => (hollow() ? 0 : D.bom(S.d).totalPrice) + S.parked.reduce((n, c) => n + priceOf(c), 0) + bits().reduce((n, [a, k]) => n + a.price * k, 0);
+const total = () => D.cost(S.d).sum + S.parked.reduce((n, c) => n + priceOf(c), 0) + bits().reduce((n, [a, k]) => n + a.price * k, 0);
 /** Der Inhalt der Kopfzeile wechselt weich */
 const swapTop = () => { if (!calm) $$('#top > :not(#logo)').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], 320)); };
 function openShop(b) {
@@ -315,13 +333,13 @@ function heroCam(real, b, hull) {
   if (x >= 1) { S.hero = null; v.min = 0; v.tzoom = 1; if (!h.back) { v.tyaw = h.yaw; v.tpitch = h.pitch; audio.snap(); shine(1); } h.done?.(); }
 }
 /** Ein Modul aus dem Shop liegt danach im Karussell bereit */
-function pickModule(it, c) { closeShop(); S.row = it.w === 80 ? 0 : 1; S.mat = 0; S.color = c; S.picked = true; fillCar(it.t); refresh(); toast(hollow() ? 'Zieh das Modul auf das Hologramm' : 'Jetzt einen leuchtenden Punkt antippen'); }
+function pickModule(it, c) { closeShop(); S.row = it.w === 80 ? 0 : 1; S.mat = 0; S.color = c; S.picked = true; fillCar({ type: it.t, w: it.w }); refresh(); toast(hollow() ? 'Zieh das Modul auf das Hologramm' : 'Jetzt einen leuchtenden Punkt antippen'); }
 /** what: { code } für Möbel und Module, { sku, n } für Einzelteile */
 function toCart(what, t) {
   audio.unlock(); audio.snap(); navigator.vibrate?.(12); if (what.code) S.parked.push(what.code); else S.extra[what.sku] = Math.min(99, (S.extra[what.sku] || 0) + what.n); keep(); if (t) { shop.toss(t, desk.matches ? $('#cartTop') : $('#bag')); setTimeout(refresh, calm ? 0 : 640); } else { closeDialog(); refresh(); } toast(`Im Warenkorb: ${what.name}`);
 }
 function aboutDialog() {
-  const p = S.prod, q = D.size(S.d); dialog(`<h2>${esc(p.name)}</h2><p>${esc(p.text)}</p><dl class="facts"><div><dt>Maße</dt><dd>${q.w} × ${q.h} × 40 cm</dd></div><div><dt>Module</dt><dd>${D.count(S.d)}</dd></div>${p.sku ? `<div><dt>Artikel</dt><dd>${p.sku}</dd></div>` : ''}</dl>${partsList(S.d)}<div class="sum"><span>Preis</span><b>${euro(price)}</b></div><small class="fine">inkl. 19 % MwSt.</small><button class="cta w" data-a="add" data-i="cart">In den Warenkorb</button>`, { add: cartDialog });
+  const p = S.prod, q = D.size(S.d); dialog(`<h2>${esc(p.name)}</h2><p>${esc(p.text)}</p><dl class="facts"><div><dt>Maße</dt><dd>${q.w} × ${q.h} × 40 cm</dd></div><div><dt>Module</dt><dd>${D.count(S.d)}</dd></div>${p.sku ? `<div><dt>Artikel</dt><dd>${p.sku}</dd></div>` : ''}</dl>${partsList(S.d)}<div class="sum"><span>Preis</span><b>${worth(S.d)}</b></div><small class="fine">inkl. 19 % MwSt.</small><button class="cta w" data-a="add" data-i="cart">In den Warenkorb</button>`, { add: cartDialog });
 }
 
 // ---------- Dein Zimmer: Möbel im eigenen Foto ----------
@@ -402,7 +420,7 @@ function build() {
     if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.look) show(q.look); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
     else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
     else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), wide: () => widen(r, c), del: () => remove(r, c) })[q.p](); }
-    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
+    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), joint: rejoin, fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
       tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
       camera: () => { if (!blocked()) camera.open(); }, photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
       fit: () => { audio.unlock(); audio.whoosh(false, .07); whole(); },
@@ -441,11 +459,12 @@ const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)))
 /** Anzeige oben. Wird sie auf schmalen Handys zu lang, bleibt nur der Name ohne „Connect“ davor. */
 function status(text, lead) {
   const b = $('#status'); if (b.textContent !== (lead ? 'Connect · ' : '') + text) { const i = document.createElement('i'); i.textContent = 'Connect · '; b.replaceChildren(...lead ? [i] : [], text); }
-  const i = b.firstElementChild; if (i) { i.hidden = false; i.hidden = b.scrollWidth > b.clientWidth + 1; }
+  snug();
 }
+const snug = () => { const b = $('#status'), i = b.firstElementChild; if (i) { i.hidden = false; i.hidden = b.scrollWidth > b.clientWidth + 1; } };
 function refresh() {
   const none = hollow(); if (none) vacant(); document.body.classList.toggle('none', none);
-  const { w, h, side } = D.size(S.d), n = D.count(S.d), t = nameOf(mod()), i = car.index(), len = car.list().length; price = D.bom(S.d).totalPrice;
+  const { w, h, side } = D.size(S.d), n = D.count(S.d), t = nameOf(mod()), i = car.index(), len = car.list().length, deal = D.cost(S.d); price = deal.sum;
   const loose = bits().reduce((q, [, k]) => q + k, 0), all = n + loose + S.parked.reduce((q, c) => q + D.count(D.decode(c)), 0), add = Math.min(S.adding, n), selling = !!shop?.on, known = none ? null : lookup(S.d), prod = S.prod && !none && shape(D.encode(S.d)) === shape(S.prod.code) ? S.prod : null, sum = +!none + S.parked.length + loose;
   press($$('[data-do=shop]'), () => selling); for (const id of ['#gl', '#nav', '#price', '#steps', '#chip', '#prod', '#sockets', '#pop', '#last', '#rooms', '#ptools', '#tuneBox', '#flip']) $(id).inert = selling; document.body.classList.toggle('prod', !!prod); if (prod) $('#prod b').textContent = prod.name; $('#bag i').textContent = sum || '';
   document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); { const on = S.room && !!S.photo, inn = S.room && !on; $('#rooms').hidden = !inn; if (on !== document.body.classList.contains('photo') || inn !== L?.inn) measure(); press($$('[data-room]'), e => e.dataset.room === S.style); $('#ptools').hidden = !on; $('#tuneBox').hidden = !on || !S.tune; press([$('#tune')], () => S.tune); if (on) tuneText(); } $('#day').lastChild.textContent = S.day ? 'Night' : 'Day'; press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
@@ -455,8 +474,9 @@ function refresh() {
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', !selling && (desk.matches ? e.dataset.mode === S.mode : !anyView)));
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
   $$('.cartN').forEach(e => { e.textContent = `Warenkorb · ${selling || S.parked.length || loose ? sum : all - (S.row === 3 ? 0 : add)}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : 'Noch leer' : add ? `+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? `${S.parked.length + !none} Möbel` : '', loose ? `${loose} ${loose > 1 ? 'Teile' : 'Teil'}` : ''].filter(Boolean).join(', ') : none ? 'Noch leer' : 'Alles verbunden';
-  $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; none ? status('Setz dein erstes Modul') : status(add ? t : `${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`, true);
-  $('#modName small').textContent = S.row === 3 ? extra(mod()) : `${i + 1}/${len}`; $('#modName').ariaLabel = `${t} hinzufügen`; if ($('#modName b').textContent !== t) { $('#modName b').textContent = t; fit(); }
+  $('#price .lab').textContent = deal.open ? 'Teilpreis' : 'Dein Möbel'; $('.pv small').innerHTML = deal.open ? 'inkl. MwSt., <span>Rest auf Anfrage</span>' : 'inkl. 19 % MwSt.'; $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; none ? status('Setz dein erstes Modul') : status(add ? t : `${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`, true);
+  $('#modName small').textContent = S.row === 3 ? extra(mod()) : S.row === 2 ? '' : `${i + 1}/${len}`; $('#modName').ariaLabel = `${t} hinzufügen`;
+  { const b = $('#modName b'), j = $('#joint'), text = S.row === 2 ? `${S.direct ? 'ohne' : 'mit'} Eckfeld` : ''; if (b.textContent !== t || j.textContent !== text) { b.textContent = t; j.hidden = !text; j.innerHTML = text && text + icon('swap'); j.ariaLabel = `Ecke ${text}, umschalten`; fit(); } }
   $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? 'Material' : 'Farbe';
   { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); if (none) [.05, .42, .34].forEach((v, i) => { tintT[i] = v; }); else tintT.forEach((v, i) => { tintT[i] = v / k; }); }
   const step = S.bought ? 3 : S.past.length && S.picked ? 2 : 1; $$('#steps li').forEach((e, k) => { e.className = k < step ? 'done' : k === step ? 'now' : ''; });
@@ -475,23 +495,25 @@ function popover() {
 // ---------- Fenster ----------
 /** Ausschnitt um das Möbel, wie es gerade zu sehen ist */
 const seen = () => { if (!inPhoto()) return rect; const o = PL.outline(S.photo, S.prect, S.place, S.b); return { x: o.x0, y: o.y0, w: o.x1 - o.x0, h: o.y1 - o.y0 }; };
-function snap() { const q = seen(), c = document.createElement('canvas'), k = q.w / q.h > 1.44 ? q.w : q.h * 1.44; c.width = 276; c.height = 192; draw(0); const s = stage.size.dpr; c.getContext('2d').drawImage($('#gl'), (q.x + q.w / 2 - k * .55) * s, (q.y + q.h / 2 - k * .55 / 1.44) * s, k * 1.1 * s, k * 1.1 / 1.44 * s, 0, 0, 276, 192); return c.toDataURL('image/jpeg', .8); }
+function snap() { const q = seen(), c = document.createElement('canvas'), k = q.w / q.h > 1.44 ? q.w : q.h * 1.44; c.width = 276; c.height = 192; draw(0, true); const s = stage.size.dpr; c.getContext('2d').drawImage($('#gl'), (q.x + q.w / 2 - k * .55) * s, (q.y + q.h / 2 - k * .55 / 1.44) * s, k * 1.1 * s, k * 1.1 / 1.44 * s, 0, 0, 276, 192); return c.toDataURL('image/jpeg', .8); }
 /** Echte Außenmaße, etwas kleiner als das Rastermaß 160 × 80 × 40 */
 const outside = () => outer(engine).map(v => Math.round(v * 100)).join(' × ') + ' cm';
 /** Läuft die Seite unter eigener Adresse? In der Vorschau und als einzelne Datei nicht. Woher jemand kommt, zählt nicht: Auch ein Link aus der Claude-App führt hierher. */
 const web = /^https?:/.test(location.protocol) && !/claude/.test(location.hostname) && self === top;
 const title = (d, bare) => { const q = D.size(d), known = lookup(d), n = known?.sku ? known.name : D.count(d) === 1 ? D.TYPES[d.cols[0].cells[0].t].name : D.kind(d); return bare ? n : `${n} ${q.w}\u00a0×\u00a0${q.side ? q.side + '\u00a0×\u00a0' : ''}${q.h}`; };
-const partsList = d => `<details><summary>Stückliste</summary><table>${D.bom(d).items.map(i => `<tr><td>${i.quantity}</td><td>${esc(i.name)}</td><td>${euro(i.total)}</td></tr>`).join('')}</table></details>`;
+const partsList = d => `<details><summary>Stückliste</summary><table>${D.bom(d).items.map(i => `<tr><td>${i.quantity}</td><td>${esc(i.name)}</td><td>${euro(i.total)}</td></tr>`).join('')}${D.asked(d).map(([name, k]) => `<tr><td>${k}</td><td>${esc(name)}</td><td>auf Anfrage</td></tr>`).join('')}</table></details>`;
+/** Preis eines Entwurfs in Worten */
+const worth = d => { const { sum, open } = D.cost(d); return euro(sum) + (open ? ', Rest auf Anfrage' : ''); };
 /** Zweite Zeile im Warenkorb: Anzahl und, wenn alles gleich ist, die Farbe */
 const about = d => { const n = D.count(d), c = new Set(d.cols.flatMap(q => q.cells.map(m => m.m ? 9 : m.c))); return `${n} ${n === 1 ? 'Modul' : 'Module'}${c.size === 1 && !c.has(9) ? `, ${D.COLORS[[...c][0]].name}` : ''}${d.foot ? `, ${D.FEET[d.foot].name}` : ''}`; };
 /** Warenkorb: das Möbel auf der Bühne, fertige Möbel aus dem Shop und Einzelteile */
 function cartDialog() {
-  const none = hollow(), loose = bits(); if (none && !S.parked.length && !loose.length) return shop.on ? toast('Dein Warenkorb ist noch leer') : blocked(); S.bought = !none; refresh();
+  const none = hollow(), loose = bits(); if (none && !S.parked.length && !loose.length) return shop.on ? toast('Dein Warenkorb ist noch leer') : blocked(); S.bought = !none; refresh(); const open = [S.d, ...S.parked.map(D.decode)].some(d => D.cost(d).open); // ein direkter Eckanschluss macht aus der Bestellung eine Anfrage
   const views = [], pic = v => v ? `<canvas width="184" height="128" data-pic="${views.push(v) - 1}" aria-hidden="true"></canvas>` : '<i class="nopic"></i>', sets = [...S.parked.reduce((m, c) => m.set(c, (m.get(c) || 0) + 1), new Map())], y = $('#dlg').open ? $('#dlgIn').scrollTop : 0;
   const row = (v, name, sub, sum, act = '') => `<div class="line">${pic(v)}<div><b>${esc(name)}</b><small>${sub}</small></div><div class="n"><span>${euro(sum)}</span>${act}</div></div>`;
-  dialog(`<h2>Warenkorb</h2>${none ? '' : row({ code: D.encode(S.d) }, title(S.d), `${about(S.d)}, auf der Bühne`, D.bom(S.d).totalPrice)}${sets.map(([c, n], i) => { const d = D.decode(c); return row({ code: c }, title(d), about(d), priceOf(c) * n, stepper(`s${i}`, n, true)); }).join('')}${loose.map(([a, n]) => { const { part: q, o, c } = origin(a.artNr); return row(q.plain ? null : { part: q.id, o, c, paint: !!q.paint }, a.name, a.packSize > 1 ? `${a.packSize} Stück je Set` : a.artNr, a.price * n, stepper(a.artNr, n, true)); }).join('')}
-    ${none ? '' : partsList(S.d)}<div class="sum"><span>Gesamt</span><b>${euro(total())}</b></div><small class="fine">inkl. 19 % MwSt.</small>
-    <button class="btn w" data-a="more" data-i="${shop.on ? 'shop' : 'plus'}">${shop.on ? 'Weiter einkaufen' : 'Weiteres Möbel bauen'}</button><button class="cta w" data-a="pay">Zur Kasse</button><p id="pay" hidden role="status">Vorschau: Die Kasse ist noch nicht mit dem Shop verbunden. Es wurde nichts bestellt.</p>`,
+  dialog(`<h2>Warenkorb</h2>${none ? '' : row({ code: D.encode(S.d) }, title(S.d), `${about(S.d)}, auf der Bühne${D.cost(S.d).open ? ', Teilpreis' : ''}`, price)}${sets.map(([c, n], i) => { const d = D.decode(c); return row({ code: c }, title(d), about(d) + (D.cost(d).open ? ', Teilpreis' : ''), priceOf(c) * n, stepper(`s${i}`, n, true)); }).join('')}${loose.map(([a, n]) => { const { part: q, o, c } = origin(a.artNr); return row(q.plain ? null : { part: q.id, o, c, paint: !!q.paint }, a.name, a.packSize > 1 ? `${a.packSize} Stück je Set` : a.artNr, a.price * n, stepper(a.artNr, n, true)); }).join('')}
+    ${none ? '' : partsList(S.d)}<div class="sum"><span>${open ? 'Bekannte Teile' : 'Gesamt'}</span><b>${euro(total())}</b></div><small class="fine">inkl. 19 % MwSt.${open ? ' Dazu kommen Eckbeschläge und Bearbeitung, Preis auf Anfrage. Versand und Gesamtpreis bestätigen wir im Angebot.' : ''}</small>
+    <button class="btn w" data-a="more" data-i="${shop.on ? 'shop' : 'plus'}">${shop.on ? 'Weiter einkaufen' : 'Weiteres Möbel bauen'}</button><button class="cta w" data-a="pay">${open ? 'Angebot anfragen' : 'Zur Kasse'}</button><p id="pay" hidden role="status">Vorschau: ${open ? 'Die Anfrage ist noch nicht mit dem Shop verbunden. Es wurde nichts verschickt.' : 'Die Kasse ist noch nicht mit dem Shop verbunden. Es wurde nichts bestellt.'}</p>`,
   { qty: (v, b) => {
     const k = b.dataset.k; if (/^s\d/.test(k)) { const c = sets[+k.slice(1)][0]; if (+v > 0) S.parked.push(c); else S.parked.splice(S.parked.lastIndexOf(c), 1); } else { const n = Math.min(99, S.extra[k] + +v); if (n > 0) S.extra[k] = n; else delete S.extra[k]; }
     keep(); audio.tick(); refresh(); if (hollow() && !S.parked.length && !bits().length) { closeDialog(); return toast('Dein Warenkorb ist leer'); } cartDialog(); $(`#dlgIn [data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true });
@@ -500,13 +522,13 @@ function cartDialog() {
 }
 function saveDialog() {
   const none = hollow(), code = D.encode(S.d), list = (store.get('designs') || []).filter(q => q && D.decode(q.code) && q.code !== code); if (none && !list.length) return blocked(); if (!none) list.unshift({ code, img: snap() }); const ok = store.set('designs', list.slice(0, 12)); const show = () => {
-    const l = store.get('designs') || []; dialog(`<h2>${none ? 'Deine Entwürfe' : ok ? 'Gespeichert' : 'Nur bis zum Schließen gemerkt'}</h2>${l.map((q, i) => `<div class="line"><img src="${/^data:image\/jpeg;base64,[\w+/=]+$/.test(q.img) ? q.img : ''}" alt=""><div><b>${title(D.decode(q.code))}</b><small>${euro(D.bom(D.decode(q.code)).totalPrice)}</small></div>${q.code === D.encode(S.d) ? '' : `<button class="btn" data-a="load" data-v="${i}">Laden</button>`}<button class="rd" data-a="del" data-v="${i}" aria-label="Löschen">${icon('trash')}</button></div>`).join('') || '<p>Noch keine Entwürfe.</p>'}${none ? '' : '<button class="btn w" data-a="share" data-i="share">Entwurf teilen</button>'}<p>Deine Entwürfe bleiben auf diesem Gerät.</p>`,
+    const l = store.get('designs') || []; dialog(`<h2>${none ? 'Deine Entwürfe' : ok ? 'Gespeichert' : 'Nur bis zum Schließen gemerkt'}</h2>${l.map((q, i) => `<div class="line"><img src="${/^data:image\/jpeg;base64,[\w+/=]+$/.test(q.img) ? q.img : ''}" alt=""><div><b>${title(D.decode(q.code))}</b><small>${worth(D.decode(q.code))}</small></div>${q.code === D.encode(S.d) ? '' : `<button class="btn" data-a="load" data-v="${i}">Laden</button>`}<button class="rd" data-a="del" data-v="${i}" aria-label="Löschen">${icon('trash')}</button></div>`).join('') || '<p>Noch keine Entwürfe.</p>'}${none ? '' : '<button class="btn w" data-a="share" data-i="share">Entwurf teilen</button>'}<p>Deine Entwürfe bleiben auf diesem Gerät.</p>`,
     { share: shareDialog, load: i => { closeDialog(); load(D.decode(l[i].code)); }, del: i => { l.splice(+i, 1); store.set('designs', l); show(); } }); }; show();
 }
 function shareDialog() {
   const code = D.encode(S.d), link = location.origin + location.pathname + '#m-' + code;
   const code_ = `<div class="field"><input id="code" placeholder="Code einfügen" aria-label="Code einfügen" autocomplete="off" spellcheck="false"><button class="btn" data-a="load">Öffnen</button></div>`;
-  dialog(hollow() ? `<h2>Entwurf öffnen</h2><p>Hast du einen Code bekommen? Hier öffnet er genau dieses Möbel.</p>${code_}` : `<h2>Entwurf teilen</h2><div class="line"><img src="${snap()}" alt=""><div><b>${title(S.d)}</b><small>${euro(price)}</small></div></div><div class="field"><input readonly value="${web ? esc(link) : code}" aria-label="${web ? 'Link' : 'Code'}"><button class="btn" data-a="copy" data-i="copy">Kopieren</button></div>
+  dialog(hollow() ? `<h2>Entwurf öffnen</h2><p>Hast du einen Code bekommen? Hier öffnet er genau dieses Möbel.</p>${code_}` : `<h2>Entwurf teilen</h2><div class="line"><img src="${snap()}" alt=""><div><b>${title(S.d)}</b><small>${worth(S.d)}</small></div></div><div class="field"><input readonly value="${web ? esc(link) : code}" aria-label="${web ? 'Link' : 'Code'}"><button class="btn" data-a="copy" data-i="copy">Kopieren</button></div>
     <p>${web ? 'Wer den Link öffnet, sieht genau dieses Möbel.' : 'Mit diesem Code öffnet jeder im Konfigurator genau dieses Möbel.'}</p>${code_}`,
   { copy: () => copy(web ? link : code, web ? 'Link kopiert' : 'Code kopiert'), load: () => { const d = D.decode($('#code').value); if (!d) return toast('Dieser Code passt nicht'); closeDialog(); load(d); } });
 }
@@ -568,10 +590,10 @@ function follow(r, c) { if (inPhoto()) return; if (partial()) aim(r, c); else if
 const clampPitch = v => Math.max(.02, Math.min(S.room && !S.photo ? .36 : 1.15, v));
 function unwind() { const v = stage.view; if (Math.abs(v.tyaw) > Math.PI + 1e-6) { const d = Math.sign(v.tyaw) * 2 * Math.PI; v.tyaw -= d; v.yaw -= d; } }
 function wrap() { const v = stage.view; if (S.room) v.tyaw = Math.max(-1.2, Math.min(1.2, v.tyaw)); else unwind(); }
-/** Nächster Landeplatz für das Modul am Finger. Der aktuelle hält etwas fester. */
-function magnet(x, y) {
+/** Nächster Landeplatz für das Modul am Finger: Es zählt, was näher liegt, die Mitte seines Kastens oder sein leuchtender Punkt. Der Punkt gilt auch für den Finger selbst (tip), über dem das Modul schwebt. Der aktuelle Platz hält etwas fester. */
+function magnet(x, y, tip) {
   let b = null, best = 1e9; const m = stage.project(...S.mid), n = stage.project(S.mid[0] + wNow(), S.mid[1], S.mid[2]), reach = Math.max(74, Math.min(190, Math.hypot(n.x - m.x, n.y - m.y) * .85));
-  S.pts.forEach(p => { if (turned(p)) return; const q = socketBox(p), c = stage.project(q.x, q.y + (q.e || 0) * .5, q.z), d = Math.hypot(c.x - x, c.y - y) * (p === hot ? .72 : 1) * (p.kind === 'first' ? .62 : 1); if (d < reach && d < best) { best = d; b = p; } }); return b;
+  S.pts.forEach((p, i) => { if (turned(p)) return; const q = socketBox(p), c = stage.project(q.x, q.y + (q.e || 0) * .5, q.z), l = [[c.x - x, c.y - y]]; if (!S.els[i].classList.contains('thin')) l.push([p.x - x, p.y - y], [p.x - x, p.y - tip]); const d = Math.min(...l.map(v => Math.hypot(...v))) * (p === hot ? .72 : 1) * (p.kind === 'first' ? .62 : 1); if (d < reach && d < best) { best = d; b = p; } }); return b;
 }
 /** Liegt der Finger auf dem Hologramm? */
 const onHolo = (x, y) => { const q = [0, 1, 2, 3, 4, 5, 6, 7].map(i => stage.project(S.b[i & 1 ? 3 : 0], i & 2 ? S.b[4] : 0, S.b[i & 4 ? 5 : 2])), X = q.map(p => p.x), Y = q.map(p => p.y); return x > Math.min(...X) - 8 && x < Math.max(...X) + 8 && y > Math.min(...Y) - 8 && y < Math.max(...Y) + 8; };
@@ -580,7 +602,7 @@ function pointer() {
   const inCar = (x, y) => !S.explode && y > L.top && y < L.bottom && x > L.left && x < L.right;
   const raise = (x, y) => { mode = 'lift'; S.lift = true; S.picked = true; moved = true; select(null); if (S.explode) toggleView('explode'); S.focus = null; front(); stage.zones(hollow() || isFoot(mod()) ? [] : S.pts.map(p => { const b = socketBox(p); return { ...b, y: b.y + (b.e || 0) * .5 }; })); audio.whoosh(true, .10); navigator.vibrate?.(10); drag(x, y); };
   const drag = (x, y) => {
-    const T = { x, y: y - (touch ? 54 : 0) }, b = magnet(T.x, T.y); car.drag = T;
+    const T = { x, y: y - (touch ? 54 : 0) }, b = magnet(T.x, T.y, y); car.drag = T;
     if (b !== hot) { setHot(b); if (b) { const q = socketBox(b); car.dock = q.dock; audio.snap(); navigator.vibrate?.(16); if (!calm) engine.x.nudge(q.x, q.y, q.z, .045); } else car.dock = null; }
   };
   regrip = () => { if (mode === 'lift') drag(lx, ly); };
@@ -653,10 +675,12 @@ function step(real) {
   // Lichtstreifen fährt einmal über den Lack; beim Neigen wandert er mit
   sheenT += real / 1.25; const x0 = S.b[0] - .5 - S.wings[0], x1 = S.b[3] + S.wings[1] + 1.1, run = sheenT < 1 ? Math.sin(Math.PI * sheenT) * sheenK : 0, lean = Math.min(1, Math.abs(tilt.x) * 4) * .5; stage.sheen.x = run > lean ? x0 + (x1 - x0) * sheenT : (x0 + x1) / 2 + tilt.x * 2.6; stage.sheen.y = .15; stage.sheen.z = Math.max(run, lean) * (S.day ? .5 : .85);
 }
-/** Steht vor der Reihe, die gerade von vorn zu sehen ist, eine andere, beginnt das Bild erst dahinter: Abstand vom Blickpunkt zur Kamera hin, null ohne Hindernis */
-function cutAt(v) {
+/** Von vorn auf die gewählte Reihe geschaut: Steht eine andere davor, beginnt das Bild erst dahinter (cut: Abstand vom Blickpunkt zur Kamera hin, null ohne Hindernis). Die Höhen stehen links neben der Reihe. Ist dort eine andere zu sehen, stehen sie rechts, sonst ganz außen (gauge: Seite und Ort in der Abwicklung). */
+function facade(v) {
   const i = lines().base + S.face, [hx, hz] = HEAD[arm(S.face).t], along = (q, x, z) => { const l = [0, 1, 2, 3].map(k => q[k & 1] * x + q[2 + (k >> 1)] * z); return [Math.min(...l), Math.max(...l)]; }, P = lines().map(w => plot(w)), me = P[i] || P[0], to = along(me, -hz, hx)[1], [a, b] = along(me, hx, hz);
-  const wall = P.flatMap((q, k) => { const [p] = along(q, -hz, hx), [s, t] = along(q, hx, hz); return Math.abs(k - i) > 1 && p > to - .01 && s < b - .01 && t > a + .01 ? [p] : []; }); return wall.length ? Math.min(...wall) + v.tx * hz - v.tz * hx - .05 : null;
+  const wall = Math.min(...P.map((q, k) => { const [p] = along(q, -hz, hx), [s, t] = along(q, hx, hz); return Math.abs(k - i) > 1 && p > to - .01 && s < b - .01 && t > a + .01 ? p : Infinity; }));
+  const { w, xs } = stretch(S.face), off = w.X - (w.x * hx + w.z * hz), see = P.filter(q => along(q, -hz, hx)[0] < wall - .01).flatMap(q => along(q, hx, hz)).map(x => x + off), l = Math.min(...see), r = Math.max(...see), right = l < xs[0] - .02 && r < xs.at(-1) + .02;
+  return { cut: v && wall < 1e9 ? wall + v.tx * hz - v.tz * hx - .05 : null, gauge: { right, x: right ? xs.at(-1) : Math.min(l, xs[0]) } };
 }
 function shine(k) { sheenT = 0; sheenK = k; }
 function cam(real) {
@@ -666,9 +690,9 @@ function cam(real) {
   if (S.lift && car.drag && partial()) { const [l, t, r] = L.see, e = L.phone ? 56 : 90, q = car.drag, n = k => Math.max(0, Math.min(1, k)), dx = n((q.x - Math.min(r, innerWidth) + e) / e) - n((Math.max(l, 0) + e - q.x) / e), dy = -n((t + 30 - q.y) / 60); if (dx || dy) { slide(dx * 520 * real, dy * 360 * real); regrip?.(); } } // am Rand fährt das Bild mit
   hem(); for (let i = 0; i < 3; i++) { pan[i] = damp(pan[i], panT[i], stage.view.grip ? 40 : 8, real); b[i] += pan[i]; b[i + 3] += pan[i]; } b[7] += pan[2]; // Ausschnitt verschieben, Licht und Schatten bleiben beim ganzen Möbel
   // Im Zimmer: weiteres Objektiv, die Kamera fährt dabei hinein (Dolly-Zoom)
-  const inside = S.room && !S.photo, port = innerHeight > innerWidth * 1.05; roomK = damp(roomK, inside ? 1 : 0, calm ? 1e3 : 3.4, real); flat = damp(flat, S.look ? 1 : 0, calm ? 1e3 : 5.5, real); if (Math.abs(flat - !!S.look) < .001) flat = +!!S.look; if (!dolly) { const v = stage.view, t = Math.tan((30 + (port ? 30 : 16) * roomK) * Math.PI / 360), f = Math.atan(t * (.0349 / t) ** flat) * 360 / Math.PI; v.flat = flat; v.cut = S.look === 'front' ? cutAt(v) : null; v.hold = Math.abs(v.fov - f) > 1e-4; v.fov = f; }
+  const inside = S.room && !S.photo, port = innerHeight > innerWidth * 1.05; roomK = damp(roomK, inside ? 1 : 0, calm ? 1e3 : 3.4, real); flat = damp(flat, S.look ? 1 : 0, calm ? 1e3 : 5.5, real); if (Math.abs(flat - !!S.look) < .001) flat = +!!S.look; if (!dolly) { const v = stage.view, t = Math.tan((30 + (port ? 30 : 16) * roomK) * Math.PI / 360), f = Math.atan(t * (.0349 / t) ** flat) * 360 / Math.PI; v.flat = flat; v.cut = S.look === 'front' ? facade(v).cut : null; v.hold = Math.abs(v.fov - f) > 1e-4; v.fov = f; }
   if (roomK > .001) { const k = roomK, l = wl && !wr; if (port) { b[0] -= (l ? .42 : .26) * k; b[3] += (l ? .26 : .42) * k; b[4] += .34 * k; } else { b[0] -= .55 * k; b[3] += .55 * k; b[4] += .55 * k; } } if (S.dims && !S.look) { b[3] += .12; b[0] -= .12; b[4] += .10; }
-  if (S.dims && S.look) { const m = Math.min(1.6, 72 / stage.base), i = S.look === 'top' ? 0 : [0, 2, 3, 5][arm(S.face).t], C = cuts(S.d); b[i] += i > 2 ? m : -m; if (S.look === 'top') { b[2] -= m; if (wr || C.length > 2 || C.some(k => k.out)) b[3] += m; if (C.length > 2 || C.some(k => k.out)) b[5] += m; } else b[4] += m; b[7] = (b[2] + b[5]) / 2; } // Platz für die Maßketten
+  if (S.dims && S.look) { const m = Math.min(1.6, 72 / stage.base), i = S.look === 'top' ? 0 : [0, 2, 3, 5][arm(S.face).t + 2 * facade().gauge.right & 3], C = cuts(S.d); b[i] += i > 2 ? m : -m; if (S.look === 'top') { b[2] -= m; if (wr || C.length > 2 || C.some(k => k.out)) b[3] += m; if (C.length > 2 || C.some(k => k.out)) b[5] += m; } else b[4] += m; b[7] = (b[2] + b[5]) / 2; } // Platz für die Maßketten
   if (S.gone > .002) { const g = S.gone; b[0] -= .13 * g; b[3] += .13 * g; b[2] -= .10 * g; b[5] += .10 * g; b[4] += .20 * g; } // Platz für Projektor und Zeichenvorhang
   if (S.lift && !isFoot(mod())) { const n = mod().nook, x = n ? .46 : .30; b[0] -= x; b[3] += x; b[4] += .26; if (n) { b[5] += wNow() * .8; if (S.pts.some(p => p.out && p.kind !== 'top')) b[2] -= wNow() * .8; b[7] = (b[2] + b[5]) / 2; } }
   // näher an das Modul, das gerade andockt oder doppelt angetippt wurde
@@ -731,8 +755,8 @@ function plan() {
   if (S.look === 'top') { // jede Reihe hinter ihrem Rücken, eine mit Ecken nur nach außen vor den Fronten: So liegen die Ketten immer außen um das Möbel
     const R = lines(), C = cuts(S.d); R.forEach((_, i) => { const { w, q, xs, sum } = stretch(i - R.base), [hx, hz] = HEAD[w.t], k = [C[i - 1], C[i]].filter(Boolean), s = k.length && k.every(k => k.out) ? 1 : -1; chain(xs.map(x => { const [a, b] = place(w, x, s * Z); return [a, y1, b]; }), q.map(q => q.w), sum, [-hz * s, hx * s]); });
     if (!R.base) { const e = [-Z, Z].map(z => { const [a, b] = place(R[0], R[0].X, z); return [a, y1, b]; }); chain(e, [40], 40, [-1, 0]); } return o; }
-  const { w, q, xs, sum } = stretch(S.face), k = q.reduce((a, b) => D.tall(b) > D.tall(a) ? b : a), P = xs.map(x => { const [a, b] = place(w, x); return [a, y1, b]; }), left = P[0], ys = [0]; for (let i = 1; i <= D.own(k); i++) ys.push(levelY(i)); if (D.lifted(k)) ys.push(ys.at(-1) + H20);
-  chain(P, q.map(q => q.w), sum, [0, -1]); chain(ys.map(y => [left[0], y, left[2]]), ys.slice(1).map((_, i) => i < D.own(k) ? 40 : 20), D.tall(k), [-1, 0]); { const y = stage.project(left[0], 0, left[2]).y; o += `<path d="M${L.see[0]} ${y}H${L.see[2]}" class="dx"/>`; } return o;
+  const { w, q, xs, sum } = stretch(S.face), k = q.reduce((a, b) => D.tall(b) > D.tall(a) ? b : a), P = xs.map(x => { const [a, b] = place(w, x); return [a, y1, b]; }), { right, x } = facade().gauge, [gx, gz] = place(w, x), ys = [0]; for (let i = 1; i <= D.own(k); i++) ys.push(levelY(i)); if (D.lifted(k)) ys.push(ys.at(-1) + H20);
+  chain(P, q.map(q => q.w), sum, [0, -1]); chain(ys.map(y => [gx, y, gz]), ys.slice(1).map((_, i) => i < D.own(k) ? 40 : 20), D.tall(k), [right ? 1 : -1, 0]); { const y = stage.project(gx, 0, gz).y; o += `<path d="M${L.see[0]} ${y}H${L.see[2]}" class="dx"/>`; } return o;
 }
 function loop(t) {
   requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden || S.live) { prev = t; return; }

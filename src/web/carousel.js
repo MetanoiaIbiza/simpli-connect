@@ -1,19 +1,19 @@
-// 3D-Karussell: vier Reihen (80er, 40er, Eckstücke, Extras: 20er-Aufsatz und Füße), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
+// 3D-Karussell: fünf Reihen (80er, 40er, Eckstücke mit Eckfeld und ohne, Extras: 20er-Aufsatz und Füße), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
 // Das mittlere Modul zeigt kurz, wie es aufgeht, und lässt sich mit dem Finger ans Möbel ziehen.
 import { damp, FOOT } from './scene.js';
 import { COLORS } from './design.js';
-const POSES = 10, ARM = .185; // so weit rechts der Mitte eines Eckstücks sitzt das angedeutete Nachbarfach am Eckfeld
+const POSES = 10, ARM = .185, BUTT = { 80: -.185, 40: 0 }; // so weit rechts der Mitte eines Eckstücks sitzt das angedeutete Nachbarfach am Eckfeld, ohne Eckfeld so weit davor
 export function createCarousel(stage) {
   const { THREE, carScene, M } = stage; let rows = [], todo = [], look = 0, color = 3, tick = 0; const pos = [], target = [], arm = new THREE.Color('#74777e'), cur = new THREE.Color(COLORS[color].hex), want = cur.clone();
   /** held 0..1: am Finger · snap 0..1: am Magneten · fade: Rest des Karussells ausgeblendet */
   let row = 0; const c = { rowPos: 0, rowGo: 0, take: 0, fade: 0, tfade: 0, drag: null, held: 0, snap: 0, dock: null, mirror: false, out: false, slim: false, enter: 1, airy: 0, inside: 0,
     get pos() { return pos[row]; }, set pos(v) { pos[row] = v; }, get target() { return target[row]; }, set target(v) { target[row] = v; },
-    get row() { return row; }, set row(v) { if (v === 2) while (todo.length) rows[2].push(make(todo.shift(), look)); row = v; } };
+    get row() { return row; }, set row(v) { todo = todo.filter(([r, q]) => r !== v || !rows[r].push(make(q, look))); row = v; } };
   const SHINY = new Set(['paint', 'chrome', 'steel', 'inlay']), quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { half_: { value: new THREE.Vector2() }, k: { value: 0 }, fall: { value: 9 } },
     vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k,fall; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(0.,0.,0.,k*exp(-max(d,0.)*fall)*smoothstep(.45,.15,d)); }' });
   const make = (q, m) => {
-    const { type, w, nook, low, foot } = q, wide = w === 80, shapes = foot >= 0 ? [stage.footGeometry(foot)] : low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), inner = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
+    const { type, w, nook, direct, low, foot } = q, wide = w === 80, kind = (wide ? 1 : 0) | (nook ? 2 : 0) | (direct ? 16 : 0), shapes = foot >= 0 ? [stage.footGeometry(foot)] : low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, kind, m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), inner = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
     const fill = (src, into, a, low) => { for (const k of Object.keys(M)) if (src[k] && !(low && !SHINY.has(k))) {
       const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : foot >= 0 && k === 'foot' ? new THREE.Color('#1d1e21') : M[k].color.clone(), a, low, env: M[k].envMapIntensity * (foot >= 0 && k === 'foot' ? 2.2 : 1) });
       const me = new THREE.Mesh(src[k], mt); me.frustumCulled = false; into.add(me);
@@ -22,14 +22,14 @@ export function createCarousel(stage) {
     const form = (into, ...a) => { if (!low) return fill(g, into, ...a); shapes.forEach((s, i) => { const h = new THREE.Group(); h.visible = !i; fill(s, h, ...a); into.add(h); twins.push({ h, slim: !!i }); }); };
     if (g.arm) { fill(g.arm, side, true); inner.add(side); } form(inner); g.fronts.forEach(f => { const h = new THREE.Group(); fill(f, h); inner.add(h); fronts.push({ poses: f.poses, on: [h] }); }); body.add(inner); node.add(body);
     /** Dasselbe Eckstück für eine Außenecke, der Flügel geht nach hinten ab. Es entsteht erst, wenn es gebraucht wird. */
-    const outer = () => { const o = stage.moduleGeometry(type, (wide ? 1 : 0) | 10, m), h = new THREE.Group(), side = new THREE.Group(); fill(o.arm, side, true); h.add(side); fill(o, h); o.fronts.forEach(f => fill(f, h)); body.add(h); return { h, side }; };
+    const outer = () => { const o = stage.moduleGeometry(type, kind | 8, m), h = new THREE.Group(), side = new THREE.Group(); fill(o.arm, side, true); h.add(side); fill(o, h); o.fronts.forEach(f => fill(f, h)); body.add(h); return { h, side }; };
     if (!g.bb) { g.bb = new THREE.Box3(); for (const k of Object.keys(M)) if (g[k]) { g[k].computeBoundingBox(); g.bb.union(g[k].boundingBox); } }
     /** Spiegelbild und weicher Schatten unter dem Modul, erst wenn es nach vorn kommt */
     const ground = () => { const low = new THREE.Group(), y = g.bb.min.y; low.scale.y = -1; low.position.y = 2 * y; form(low, false, true); g.fronts.forEach((f, i) => { const h = new THREE.Group(); fill(f, h, false, true); low.add(h); fronts[i].on.push(h); }); for (const m of mats) if (m.low) m.mt.userData.sink.value.set(y, 1);
       const s = new THREE.Mesh(quad, shadeM.clone()), a = g.bb.getSize(new THREE.Vector3()); s.material.uniforms.half_.value.set(a.x / 2 - .02, a.z / 2 - .02); s.position.set((g.bb.min.x + g.bb.max.x) / 2, y, (g.bb.min.z + g.bb.max.z) / 2); s.scale.set(a.x + .9, 1, a.z + .9); s.frustumCulled = false; node.add(low, s); return { low, s, w: a.x }; };
-    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, body, inner, side, outer, ground, mats, fronts, twins, thin: 0, fold: 1, size: nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
+    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, body, inner, side, outer, ground, mats, fronts, twins, thin: 0, fold: 1, size: direct ? wide ? .72 : .86 : nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
   };
-  c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [...lists[2]]; rows = lists.map((l, r) => r === 2 ? [] : l.map(q => make(q, m))); lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden
+  c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [2, 3].flatMap(r => lists[r].map(q => [r, q])); rows = lists.map((l, r) => r === 2 || r === 3 ? [] : l.map(q => make(q, m))); lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden, die ohne Eckfeld erst, wenn jemand bei den Ecken ist
   c.list = () => rows[row]; c.color = i => { want.set(COLORS[i].hex); };
   c.index = () => { const n = rows[row].length; return ((Math.round(c.target) % n) + n) % n; };
   /** Steht in der Reihe nur ein Modul, federt es beim Blättern kurz und bleibt */
@@ -42,7 +42,7 @@ export function createCarousel(stage) {
   /** L = {cx, y, unit, gap, step, rowGap, phone}: Pixelmaße aus dem Layout */
   c.update = (dt, L, time, day, inside) => {
     const calmDown = c.first === undefined ? 1e3 : 6; c.first = 0; c.airy = damp(c.airy, day || inside ? 1 : 0, calmDown, dt); c.inside = damp(c.inside, inside ? 1 : 0, calmDown, dt); const photoLike = stage.photoOn || c.inside > .5, haze = stage.haze;
-    const R = rows.length; if (todo.length && !c.tfade && c.fade < .05 && !c.drag && ++tick % 5 === 0) rows[2].push(make(todo.shift(), look));
+    const R = rows.length; if (todo.length && (todo[0][0] === 2 || row === 2) && !c.tfade && c.fade < .05 && !c.drag && ++tick % 5 === 0) { const [r, q] = todo.shift(); rows[r].push(make(q, look)); }
     pos.forEach((v, r) => { pos[r] = damp(v, target[r], 9, dt); }); { let k = ((row - Math.round(c.rowGo)) % R + R) % R; if (k > R / 2) k -= R; c.rowGo += k; } c.rowPos = damp(c.rowPos, c.rowGo, 8, dt); // reihum: nach den Eckstücken kommen wieder die 80er
     c.take = damp(c.take, 0, 3.2, dt); c.fade = damp(c.fade, c.tfade, 8, dt); cur.lerp(want, 1 - Math.exp(-7 * dt));
     c.held = damp(c.held, c.drag ? 1 : 0, c.drag ? 13 : 9, dt); c.snap = damp(c.snap, c.drag && c.dock ? 1 : 0, 15, dt);
@@ -63,7 +63,7 @@ export function createCarousel(stage) {
       const nx = X / W * 2 - 1, ny = 1 - Y / H * 2, D = held > .001 ? away : D9, E = held > .001 ? fl : el, P1 = E[5], P0 = E[0], cx = -E[8], cy = -E[9], px = 2 * D / (P1 * H); it.at = [nx, ny, size]; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D)); if (en < 1) { const f = 1 - en, w = (d + .4) * 1.1 + f * 2.6, o = f * f; it.holder.position.x += Math.sin(w) * o * 5; it.holder.position.y -= o * 1.6; it.holder.position.z -= f * 9 + Math.cos(w) * o * 2; } // Einstieg: die Module kommen in einer Spirale aus der Tiefe
       const sway = near * (it.foot >= 0 ? .26 + Math.sin(time * .8) * .42 : Math.sin(time * .5) * .10) + d * .05 + (1 - en) * 4.2; // ein Fuß dreht sich weiter, die verchromte Haube bleibt vorn
       if (it.nook) { // Eckstück von der offenen Seite, für die linke Ecke gespiegelt, für eine Außenecke nach hinten geklappt; am Finger zieht sich das angedeutete Nachbarfach ein
-        it.mir = damp(it.mir, c.mirror ? -1 : 1, 15, dt); const g = it.mir < 0 ? Math.min(-.04, it.mir) : Math.max(.04, it.mir), k = Math.max(0, 1 - held * 1.5), z = it.fold = damp(it.fold, c.out && mine ? -1 : 1, 15, dt); if (z < 0) it.back ||= it.outer(); it.inner.visible = z >= 0; if (it.back) it.back.h.visible = z < 0; e.set(.46, g * z * .62 + sway, 0, 'XYZ'); it.node.scale.x = g; it.node.scale.z = Math.max(.04, Math.abs(z)); for (const s of [it.side, it.back?.side]) if (s) { s.visible = k > .02; s.scale.x = Math.max(.02, k); s.position.x = ARM * (1 - k); }
+        it.mir = damp(it.mir, c.mirror ? -1 : 1, 15, dt); const g = it.mir < 0 ? Math.min(-.04, it.mir) : Math.max(.04, it.mir), k = Math.max(0, 1 - held * 1.5), z = it.fold = damp(it.fold, c.out && mine ? -1 : 1, 15, dt); if (z < 0) it.back ||= it.outer(); it.inner.visible = z >= 0; if (it.back) it.back.h.visible = z < 0; e.set(.46, g * z * .62 + sway, 0, 'XYZ'); it.node.scale.x = g; it.node.scale.z = Math.max(.04, Math.abs(z)); for (const s of [it.side, it.back?.side]) if (s) { s.visible = k > .02; if (it.direct) { s.scale.z = Math.max(.02, k); s.position.z = BUTT[it.w] * (1 - k) * (s === it.side ? 1 : -1); } else { s.scale.x = Math.max(.02, k); s.position.x = ARM * (1 - k); } }
       } else e.set(.32, -.56 + sway, 0, 'XYZ');
       if (it.low) { // beim Wechsel zwischen breiter und schmaler Spalte zieht sich der Aufsatz zusammen
         const t = it.thin = damp(it.thin, c.slim ? 1 : 0, 15, dt), f = 1 - t * .493; for (const q of it.twins) { q.h.visible = q.slim === t >= .5; q.h.scale.x = q.slim ? f / .507 : f; }

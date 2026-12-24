@@ -28,7 +28,7 @@ const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13,
 const rings = new Map(), one = (t, m, w) => ({ w, cells: [{ t, c: 3, m }] });
 /** Reihenfolge im Karussell nach Preis: Das günstigste Modul steht beim Start in der Mitte, die nächsten abwechselnd rechts und links davon. Zu sehen sind am Anfang also die fünf günstigsten. */
 function ring(key, list, cols) {
-  if (!rings.has(key)) { const o = [], n = list.length; list.map(q => [bom({ cols: cols(q) }).totalPrice, q]).sort((a, b) => a[0] - b[0]).forEach(([, q], i) => { o[i % 2 ? (i + 1) / 2 : (n - i / 2) % n] = q; }); rings.set(key, o); }
+  if (!rings.has(key)) { const o = [], n = list.length; list.map(q => [cost({ cols: cols(q) }).sum, q]).sort((a, b) => a[0] - b[0]).forEach(([, q], i) => { o[i % 2 ? (i + 1) / 2 : (n - i / 2) % n] = q; }); rings.set(key, o); }
   return rings.get(key);
 }
 export const carouselTypes = (w, m) => ring(`${w} ${m}`, LIST[m ? 'glass' : 'metal'][w], t => [one(t, m, w)]);
@@ -76,6 +76,8 @@ export function roomy(d) {
   const zone = r => { const b = box(r, CM); b[[3, 0, 2, 1][r.t]] += [40, -40, -40, 40][r.t]; return b; }, Z = runs(d, 0, CM).map(zone);
   return Z.every((a, i) => Z.every((b, j) => j < i + 2 || Math.min(a[1], b[1]) - Math.max(a[0], b[0]) <= 0 || Math.min(a[3], b[3]) - Math.max(a[2], b[2]) <= 0));
 }
+/** Kann das tragende Modul eines direkten Eckanschlusses ihn nach einem Umbau nicht mehr halten, trägt ihn das andere, wenn es das darf */
+export function mend(d) { for (const q of d.cols) if (q.j !== undefined && !valid(d)) { q.j ^= 2; if (!valid(d)) q.j ^= 2; } }
 export const clone = d => JSON.parse(JSON.stringify(d));
 /** Leere Bühne: Das Hologramm zeigt den Platz für das erste Modul */
 export const EMPTY = () => ({ cols: [] });
@@ -101,8 +103,12 @@ export function toCorner(d) {
     joints: C.map(k => ({ direction: k.out ? 'left' : 'right', ...(k.field < 0 ? { variant: 'through-hole', hostArm: k.far === k.left ? 'a' : 'b' } : { variant: 'corner40', fieldArm: k.left ? 'b' : 'a', cornerHeight: q[k.field].cells.length, cornerColors: q[k.field].cells.map(m => COLORS[m.c].key) }) })) };
 }
 export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (d.cols.some((c, i) => lifted(c) && !fitsLow(d, i))) throw new TypeError('Hier passt kein 20er-Aufsatz'); if (d.foot && bent(d)) throw new TypeError('An der Ecke gibt es nur schwarze Füße'); return bent(d) ? calculateCornerBom(toCorner(d)) : calculateReferenceBom(toConfig(d)); };
+/** Preis aus der Stückliste. open: Ein direkter Eckanschluss braucht gebohrte Stangen und einzelne Verbinder, die gibt es nur auf Anfrage. sum ist dann der Preis der bekannten Teile. */
+export const cost = d => { const b = bom(d), open = b.totalPrice === null; return { sum: open ? b.knownSubtotal : b.totalPrice, open }; };
+/** Was es dafür nur auf Anfrage gibt: [Name, Stückzahl] */
+export const asked = d => [...(bom(d).manufacturingRequirements || []).reduce((m, q) => m.set(q.name, (m.get(q.name) || 0) + q.quantity), new Map())];
 /** Was die Füße an diesem Möbel kosten */
-export const footPrice = (d, foot) => Math.round((bom({ ...d, foot }).totalPrice - bom(d).totalPrice) * 100) / 100;
+export const footPrice = (d, foot) => Math.round((cost({ ...d, foot }).sum - cost(d).sum) * 100) / 100;
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
 /** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link. A und B sind Spalten, C, D, G und H Eckfelder, K mit Ziffer steht vor einer Spalte mit direktem Eckanschluss. */

@@ -10,7 +10,7 @@ const HUES = { flaeche: 3, klapp: 5, tuer: 4, sfront: 6, front: 2, schloss: 1 },
 /** Stimmung eines Bildes: die mittlere Farbe der Module, wie auf der Bühne */
 const tintOf = d => { const o = [0, 0, 0]; let k = 0; d.cols.forEach(q => q.cells.forEach(m => { const g = m.m ? .4 : 1; TINT[m.c].forEach((v, i) => { o[i] += v * g; }); k += g; })); return o.map(v => v / k); };
 const prices = new Map(); /** Preis zu einem Kurzcode, gemerkt */
-export const priceOf = code => { if (!prices.has(code)) prices.set(code, D.bom(D.decode(code)).totalPrice); return prices.get(code); };
+export const priceOf = code => { if (!prices.has(code)) prices.set(code, D.cost(D.decode(code)).sum); return prices.get(code); };
 
 /** hooks: day() ist es Tag, turn() anderes Regal, tick() Klick, pick(kachel, code) Möbel gewählt, module(it, farbe) Modul gewählt, add(was, kachel) in den Warenkorb, later() Bühne neu zeichnen */
 export function createShop({ stage, wasm, tilt, calm, hooks }) {
