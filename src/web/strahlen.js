@@ -93,7 +93,11 @@ const TRACE = `precision highp int; layout(location=0) out vec4 oE; layout(locat
       #ifdef RAUM
         if(sh){ if(k==0){ if(t<far) E-=f; continue; } if(wkM<0.) continue; vec3 wn=wkN, wc=wkC; L=min(skin(o+d*t,wn,wc,t,d),vec3(9.))-min(rest(o,d,false,0.),vec3(9.)); E+=L; continue; }
       #endif
-      if(k==0){ if(t>=far) E+=f; continue; }
+      if(k==0){ if(t>=far) E+=f;
+        #ifndef RAUM
+          else if(gl) E+=f*.42*smoothstep(.09,.03,t); // dicht vor dem Lack steht nur blankes Chrom, etwa ein Griff: Es wirft Licht zurück, sein Schatten bleibt durchsichtig
+        #endif
+        continue; }
       
       #ifdef RAUM
         L=wkM>=0.?skin(o+d*t,wkN,wkC,t,d):rest(o,d,k==2,ru*ru*.6);

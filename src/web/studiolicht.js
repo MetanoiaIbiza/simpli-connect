@@ -37,7 +37,7 @@ export function createPanels() {
     // schmale Leuchte dicht hinter dem Möbel: Sie zeichnet die Oberkante nach
     set(1, [hx, top + 1.65 * s, -1.45 * s], [hx, top * .9, 0], W + .9 * s, .13 * s, [1, .97, .925], [.35, 1, .5, lerp(1, .5)], lerp(.42, .40), [hx, top, 0], [0, 1, 0]);
     set(2, [x0 - 3.3 * s, 1.65 * s, front + 1.05 * s], [x0 * .7, mid * .5, front], .72 * s, 1.0 * s, [1, .925, .79], [.3, 1, .7, lerp(1, .6)], lerp(.36, .30), [x0, mid, 0], [-1, 0, 0]);
-    set(3, [x1 + 2.1 * s, 1.2 * s, -.5 * s], [x1, mid, 0], .13 * s, 1.15 * s, [.92, .96, 1], [.35, 1, .7, lerp(1, .6)], lerp(.27, .26), [x1, mid, 0], [1, 0, 0]);
+    set(3, [x1 + 2.1 * s, 1.2 * s, front + .75 * s], [x1, mid, 0], .17 * s, 1.15 * s, [.92, .96, 1], [.35, 1, .7, lerp(1, .6)], lerp(.27, .26), [x1, mid, 0], [1, 0, 0]);
     set(4, [x0 - 2.1 * s, 1.2 * s, front + 1.4 * s], [x0, mid, 0], .10 * s, 1.15 * s, [1, .95, .88], [.35, 1, .5, lerp(.9, .5)], lerp(.02, .05), [x0, mid, 0], [-1, 0, 0]);
     set(5, [hx, top + .9 * s, -2.9 * s], [hx, mid, -.19], Math.max(1.1, W * .8), .5 * s, [.90, .95, 1], [.4, 1, .5, .6], lerp(.40, .34), [hx, mid, -.19], [0, 0, -1]);
     // Der helle Schein auf den Fronten: eine kleine Leuchte wie ein Fenster, die nur gespiegelt zu sehen ist. Sie wandert langsamer mit als die Kamera, darum gleitet der Glanz beim Drehen über den Lack

@@ -254,9 +254,9 @@ export async function createStage(canvas, engine, assets, tier) {
       vec4 s=texture2D(h,vec2(b.x,a.y))*w.x*w0.y+texture2D(h,vec2(a.x,b.y))*w0.x*w.y+texture2D(h,b)*w.x*w.y+texture2D(h,vec2(d.x,b.y))*w3.x*w.y+texture2D(h,vec2(b.x,d.y))*w.x*w3.y; return s/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y); }
     void main(){ ivec2 p=ivec2(gl_FragCoord.xy), M=ivec2(res)-1; vec3 c=T(texelFetch(t,p,0).rgb), lo=c, hi=c, a=c, b=c*c; for(int i=0;i<9;i++){ if(i==4) continue; vec3 q=T(texelFetch(t,clamp(p+ivec2(i%3-1,i/3-1),ivec2(0),M),0).rgb); lo=min(lo,q); hi=max(hi,q); a+=q; b+=q*q; }
       if(on<.5){ gl_FragColor=vec4(c,1.); return; } ivec2 G=textureSize(g,0), o=ivec2(vUv*vec2(G)), k=o; float z=1e3; for(int i=0;i<9;i++){ ivec2 q=clamp(o+ivec2(i%3-1,i/3-1),ivec2(0),G-1); float w=texelFetch(g,q,0).w; if(w>0.&&w<z){ z=w; k=q; } }
-      vec3 v=vec3(0.); if(z<9e2) v=texelFetch(m,k,0).xyz; else z=60.; vec4 q=pV*vec4(eC+(eB+vUv.x*eX+vUv.y*eY)*z-v,1.); vec2 u=q.xy/q.w*.5+.5; bool still=length((u-vUv)*res)<.03; if(q.w<=0.||u.x<0.||u.y<0.||u.x>1.||u.y>1.){ gl_FragColor=vec4(c,1.); return; }
+      vec3 v=vec3(0.); if(z<9e2) v=texelFetch(m,k,0).xyz; else z=60.; vec4 q=pV*vec4(eC+(eB+vUv.x*eX+vUv.y*eY)*z-v,1.); vec2 u=q.xy/q.w*.5+.5; bool still=length((u-vUv)*res)<.03; bool fly=dot(v,v)>1e-8; if(q.w<=0.||u.x<0.||u.y<0.||u.x>1.||u.y>1.){ gl_FragColor=vec4(c,1.); return; }
       vec4 H=still?texelFetch(h,p,0):past(u); float n=H.a; vec3 x;
-      if(still){ vec3 e=(hi-lo)*.35+.012+calm*.3; x=clamp(H.rgb,lo-e,hi+e); n=min(n,40.+calm*40.); } else { a/=9.; vec3 e=sqrt(max(b/9.-a*a,0.))*1.25+.002; x=clamp(H.rgb,max(lo,a-e),min(hi,a+e)); n=min(n,9.); }
+      if(still){ vec3 e=(hi-lo)*.35+.012+calm*.3; x=clamp(H.rgb,lo-e,hi+e); n=min(n,40.+calm*40.); } else { a/=9.; vec3 e=sqrt(max(b/9.-a*a,0.))*1.25+.002; x=clamp(H.rgb,max(lo,a-e),min(hi,a+e)); n=min(n,fly?.5:9.); /* fliegende Teile: Dünne Rohre lösen sich in alten Bildern auf */ }
       n*=1.-.7*smoothstep(.03,.25,length(x-H.rgb)); gl_FragColor=vec4(mix(x,c,1./(n+1.)),n+1.); }`);
   const unP = pass({ t: { value: null } }, 'uniform sampler2D t; void main(){ vec3 c=max(texture2D(t,vUv).rgb,0.); gl_FragColor=vec4(c/max(1.-max(c.r,max(c.g,c.b)),.1),1.); }');
   const uk = { value: new THREE.Vector2(1, 1) }; // Anteil der Leinwand, der benutzt wird: im Shop ein Bild in Kachelgröße
