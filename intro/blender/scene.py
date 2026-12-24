@@ -5,6 +5,7 @@ import numpy as np
 from mathutils import Matrix, Vector, Quaternion, Euler
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from words import SIMPLI, CONNECT, place, U
+from farben import FARBEN, simpli_farben
 P, D, Y0 = .38, .19, .0473; LOW = .20; CAP = .0185
 FPS = 30
 C, PI = bpy.context, math.pi
@@ -38,19 +39,21 @@ def math_node(nt, op, a, b=None, c=None, cl=False):
         else: nt.links.new(v, n.inputs[i])
     return n.outputs[0]
 MAT = {}; WAVE = {}
-def materials(white='#f1f0ea', yellow='#f6c01b', wave_center=(0, 0, 0)):
-    # Pulverlack: Farbe je Wort, gelbe Welle läuft vom Helden aus durch SIMPLI
+def materials(wave_center=(0, 0, 0)):
+    # Pulverlack: jedes Modul hat seine Farbe (Objekteigenschaft 'farbe'). SIMPLI ist weiß, bis die Welle vom Helden aus hindurchläuft
     m, b, nt = mat('lack', rough=.38, coat=.10); L = nt.links.new; N = nt.nodes.new
     at = N('ShaderNodeAttribute'); at.attribute_type = 'OBJECT'; at.attribute_name = 'word'
     geo = N('ShaderNodeNewGeometry'); vd = N('ShaderNodeVectorMath'); vd.operation = 'DISTANCE'; L(geo.outputs['Position'], vd.inputs[0]); vd.inputs[1].default_value = wave_center
     r = N('ShaderNodeValue'); r.name = 'welle'; r.outputs[0].default_value = -1; WAVE['node'] = r; WAVE['tree'] = nt
     d = math_node(nt, 'SUBTRACT', r.outputs[0], vd.outputs['Value'])                       # >0: Welle ist durch
     past = math_node(nt, 'MULTIPLY_ADD', d, 14, .5, True)
-    simpli = math_node(nt, 'COMPARE', at.outputs['Fac'], 0, .1); hero = math_node(nt, 'COMPARE', at.outputs['Fac'], 2, .1)
-    f = math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', simpli, past), hero, None, True)
-    mx = N('ShaderNodeMix'); mx.data_type = 'RGBA'; L(f, mx.inputs['Factor']); mx.inputs['A'].default_value = lin(white); mx.inputs['B'].default_value = lin(yellow); L(mx.outputs['Result'], b.inputs['Base Color'])
+    simpli = math_node(nt, 'COMPARE', at.outputs['Fac'], 0, .1)
+    f = math_node(nt, 'ADD', math_node(nt, 'MULTIPLY', simpli, past), math_node(nt, 'SUBTRACT', 1, simpli), None, True)
+    fa = N('ShaderNodeAttribute'); fa.attribute_type = 'OBJECT'; fa.attribute_name = 'farbe'
+    mx = N('ShaderNodeMix'); mx.data_type = 'RGBA'; L(f, mx.inputs['Factor']); mx.inputs['A'].default_value = lin(FARBEN['weiss']); L(fa.outputs['Color'], mx.inputs['B']); L(mx.outputs['Result'], b.inputs['Base Color'])
     g = math_node(nt, 'POWER', math_node(nt, 'SUBTRACT', 1, math_node(nt, 'MULTIPLY', math_node(nt, 'ABSOLUTE', d), 3.2, None, True)), 3)
-    em = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', g, simpli), 5.); L(em, b.inputs['Emission Strength']); b.inputs['Emission Color'].default_value = lin('#ffcf3a')
+    em = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY', g, simpli), 5.); L(em, b.inputs['Emission Strength'])
+    gl = N('ShaderNodeMix'); gl.data_type = 'RGBA'; gl.inputs['Factor'].default_value = .5; gl.inputs['A'].default_value = lin('#ffcf3a'); L(fa.outputs['Color'], gl.inputs['B']); L(gl.outputs['Result'], b.inputs['Emission Color'])
     tc = N('ShaderNodeTexCoord'); no = N('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = 900; no.inputs['Detail'].default_value = 2; L(tc.outputs['Object'], no.inputs['Vector'])
     bp = N('ShaderNodeBump'); bp.inputs['Strength'].default_value = .035; bp.inputs['Distance'].default_value = .0006; L(no.outputs['Fac'], bp.inputs['Height']); L(bp.outputs['Normal'], b.inputs['Normal'])
     MAT['paint'] = m
@@ -94,10 +97,8 @@ def kit():
         combo('shelf'+tag, [('shelf'+tag, Sc(k, 1, 1))]); combo('back'+tag, [('back'+tag, Sc(k, 1, 1))])
     combo('screw', [('head', I4)])
     combo('screwlong', [('head', I4), ('thread', I4)])
-    combo('seg40', [('seg40', I4)]); combo('seg20', [('seg20', I4)])
+    combo('leiter20', [('seg20', T(0, 0, -LOW/2)), ('cap', T(0, 0, LOW/2))]+[('plug', T(0, s*D, LOW/2)) for s in (-1, 1)])      # Aufsatz SIM001B, ein Teil
     combo('base', [('base', I4)]+[('foot', T(0, s*D)) for s in (-1, 1)])
-    combo('bottom', [('base', I4)]+[('plug', T(0, s*D, -.012) @ Rx(PI)) for s in (-1, 1)])
-    combo('cap', [('cap', I4)]+[('plug', T(0, s*D)) for s in (-1, 1)])
     combo('side', [('side', I4)]); combo('wall', [('wall', I4), ('wallh', I4)])
     combo('flap', [('front', Sc(1.012, 1, 1)), ('hfront', I4), ('strip', T(-.342)), ('strip', T(.342) @ QZ), ('bracket', T(-(.375-.0235), .025, -.135)), ('bracket', T(.375-.0235, .025, -.135) @ QZ)])
     combo('door', [('door', I4), ('hdoor', I4), ('strip', T(-.1575))])
@@ -110,10 +111,16 @@ def flap_pose(v):
 def door_pose(v, right=False):
     s = 1. if right else -1.; piv = Vector((s*.1822, -.009, 0)); return Matrix.Translation(piv) @ Rz(s*v*1.52) @ Matrix.Translation(-piv)
 
+def leiter(n, unten, kappe):
+    """Eine Leiter ist ein fertiges Teil: n Fächer hoch (40 bis 200 cm), Ursprung in der Mitte. unten = 'fuss', 'stopfen' oder None"""
+    h = n*P/2; it = [('seg40', T(0, 0, k*P-h)) for k in range(n)]
+    if unten: it += [('base', T(0, 0, -h))]+[('foot', T(0, s*D, -h)) if unten == 'fuss' else ('plug', T(0, s*D, -h-.012) @ Rx(PI)) for s in (-1, 1)]
+    if kappe: it += [('cap', T(0, 0, h))]+[('plug', T(0, s*D, h)) for s in (-1, 1)]
+    name = 'leiter%d_%s%s' % (n*40, unten or 'offen', '_kappe' if kappe else ''); combo(name, it); return name
 class Part:
-    __slots__ = ('mesh', 'm', 'kind', 'cell', 'front', 'letter', 'ob', 'seed', 'dirn')
-    def __init__(s, mesh, m, kind, cell=None, front=None): s.mesh, s.m, s.kind, s.cell, s.front, s.ob = mesh, m, kind, cell, front, None; s.seed = rnd.random()
-def layout(cells, feet=True, open_top=None):
+    __slots__ = ('mesh', 'm', 'kind', 'cell', 'front', 'letter', 'ob', 'seed', 'pivot')
+    def __init__(s, mesh, m, kind, cell=None, front=None): s.mesh, s.m, s.kind, s.cell, s.front, s.ob, s.pivot = mesh, m, kind, cell, front, None, None; s.seed = rnd.random()
+def layout(cells, feet=True, open_top=None, stack=None, split=False):
     """Fächer nach Bauteilen, Regeln wie im Baukern der Website. cells = [(Reihe, a, b)], Einheiten"""
     out = []; S = set(cells); byrow = {}
     for r, a, b in cells: byrow.setdefault(r, []).append((a, b))
@@ -121,10 +128,12 @@ def layout(cells, feet=True, open_top=None):
     for r, a, b in cells: L.setdefault(a, set()).add(r); L.setdefault(b, set()).add(r)
     for x, rows in L.items():
         for r in sorted(rows):
-            lv = Y0+r*P
-            if r-1 not in rows: out.append(Part('base' if r == 0 and feet else 'bottom', T(X(x), 0, lv), 'ladder', (r, x)))
-            out.append(Part('seg40', T(X(x), 0, lv), 'ladder', (r, x)))
-            if r+1 not in rows and not (open_top is not None and r+1 == open_top): out.append(Part('cap', T(X(x), 0, lv+P), 'ladder', (r, x)))
+            if r-1 in rows: continue
+            n = 1
+            while r+n in rows: n += 1
+            m = T(X(x), 0, Y0+(r+n/2)*P); low = 'fuss' if r == 0 and feet else 'stopfen'; top = r+n not in (open_top, stack)          # stack: darauf kommt ein Aufsatz, also ohne Kappen
+            out.append(Part(leiter(n, None if split else low, top), m, 'ladder', (r, x)))
+            if split: q = Part('base', T(X(x), 0, Y0+r*P), 'ladder', (r, x)); q.pivot = m; out.append(q)                  # Held: Füße verschwinden beim Einrasten, fliegen aber fest an der Leiter mit
     seen = set(); at = lambda r, a=None, b=None: any((a is None or q[0] == a) and (b is None or q[1] == b) for q in byrow.get(r, ()))
     for r, a, b in cells:
         w = b-a; tag = '80' if w == 2 else '40'; x = X((a+b)/2); y = Y0+r*P; zm = y+P/2
@@ -154,8 +163,8 @@ def empty(name, parent=None, m=I4):
     o = bpy.data.objects.new(name, None); C.scene.collection.objects.link(o); o.rotation_mode = 'QUATERNION'
     if parent: o.parent = parent
     o.matrix_local = m; return o
-def make(p, parent, word):
-    o = bpy.data.objects.new(p.mesh, MESH[p.mesh]); C.scene.collection.objects.link(o); o.rotation_mode = 'QUATERNION'; o.parent = parent; o.matrix_local = p.m; o['word'] = float(word); p.ob = o; return o
+def make(p, parent, word, farbe='weiss'):
+    o = bpy.data.objects.new(p.mesh, MESH[p.mesh]); C.scene.collection.objects.link(o); o.rotation_mode = 'QUATERNION'; o.parent = parent; o.matrix_local = p.m; o['word'] = float(word); o['farbe'] = lin(FARBEN[farbe])[:3]; p.ob = o; return o
 def curves(idb, chans, frames):
     """chans = {(Pfad, Index): Werte}; lineare Schlüssel, unveränderte Bilder fallen weg"""
     if idb.animation_data is None: idb.animation_data_create()

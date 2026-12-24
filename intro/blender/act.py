@@ -101,8 +101,14 @@ def hero(t):
     return letter(5, t) @ T(X(29), 0, 4*P) @ squash(1+b), v
 
 # --- Geburt des Helden: letzte Schraube zuerst in Nahaufnahme, dann alles auf einmal ---
+_B = {}
 def birth(p, k):
-    """(Einrastzeit, Flugdauer, Startversatz, Startdrehung)"""
+    """(Einrastzeit, Flugdauer, Startversatz, Startdrehung), je Leiter nur einmal"""
+    if p.kind == 'ladder':
+        if p.cell not in _B: _B[p.cell] = birth1(p)
+        return _B[p.cell]
+    return birth1(p)
+def birth1(p):
     x, y, z = p.m.translation; kd = p.kind; r = rnd.random; s = 1 if x > .01 else -1
     if kd == 'ladder' and x > 0: return None
     if kd == 'rail' and y < 0 and z > .2: return (.60, .60, Vector((-.34, 0, 0)), Quaternion())
@@ -112,9 +118,10 @@ def birth(p, k):
     if kd == 'shelf' and z < .2: o = (-1.3, .2, .1)
     ax = Vector((r()-.5, r()-.5, r()-.5)).normalized(); a = 1.5 if kd not in ('screw',) else 0; q = Quaternion(ax, a) if kd != 'screw' else Quaternion((1, 0, 0), 30*s)
     return (d, .62 if kd != 'screw' else .34, Vector(o), q)
-def fly(m, b, t):
-    """Flug zur Ruhelage m: Bogen, letzte Strecke gerade ins Gewinde"""
+def fly(m, b, t, pivot=None):
+    """Flug zur Ruhelage m: Bogen, letzte Strecke gerade ins Gewinde. pivot: starr mit einem anderen Teil fliegen"""
     if b is None: return m
+    if pivot: return fly(pivot, b, t) @ pivot.inverted() @ m
     td, dur, off, q = b; x = (t-(td-dur))/dur
     if x >= 1: return m
     if x <= 0: return m @ I4 if False else Matrix.Translation(m.translation+off) @ (q @ m.to_quaternion()).to_matrix().to_4x4() @ Sc(1e-4, 1e-4, 1e-4)
@@ -122,13 +129,14 @@ def fly(m, b, t):
     pos = m.translation+off*(1-e); return Matrix.Translation(pos) @ (rot @ m.to_quaternion()).to_matrix().to_4x4() @ Sc(w, w, w)
 
 # --- CONNECT baut sich im Sprung zusammen ---
-def assemble(p, li, n, beam=False):
-    x, y, z = p.m.translation; r = rnd.random; kd = p.kind; row = p.cell[0] if p.cell else 5
-    late = (n-1-li)*.012+{'ladder': 0, 'rail': .05, 'shelf': .10, 'back': .11, 'wall': .09, 'side': .13, 'screw': .15, 'front': .19}[kd]+row*.018+r()*.05
-    td = JUMP+.36+late+(.10 if beam else 0); a = r()*2*PI
-    side = 1 if x > X(15) else -1
+def assemble(p, beam=False):
+    """Zuerst schwingt jede Leiter als ganzes Teil ein, sobald SIMPLI hoch genug ist, dann Stangen, Flächen, Schrauben und Fronten"""
+    x, y, z = p.m.translation; r = rnd.random; kd = p.kind; row = p.cell[0] if p.cell else 5; side = 1 if x > X(15) else -1
+    up = JUMP+(5-clamp(x/X(30)*6-.5, 0, 5))*LAG+(.08 if beam else 0)
+    if kd == 'ladder': return (up+.38+r()*.035, .56+.06*r(), Vector((side*(1.6+2.2*r()), (-1 if r() < .6 else 1)*(1.6+2.4*r()), .10+.35*r())), Quaternion(Vector(((r()-.5)*.5, (r()-.5)*.5, side)).normalized(), 1.3+1.1*r()))
+    td = up+.43+{'rail': 0, 'shelf': .05, 'back': .06, 'wall': .05, 'side': .08, 'screw': .10, 'front': .14}[kd]+row*.016+r()*.04; a = r()*2*PI
     o = {'front': Vector((side*(1+2*r()), -5.5-2.5*r(), .4+1.6*r())), 'back': Vector((side*2*r(), 5+2*r(), 1.5*r()))}.get(kd) or Vector((side*(2.5+4*r()), (r()-.5)*7, .4+2.4*r()))
-    return (td, .50+.10*r(), o, Quaternion(Vector((r()-.5, r()-.5, r()-.5)).normalized(), 1.2+1.4*r()))
+    return (td, .46+.10*r(), o, Quaternion(Vector((r()-.5, r()-.5, r()-.5)).normalized(), 1.2+1.4*r()))
 def flap_connect(t, seed, x): return burst(t-(LANDED+(5-x*5)*LAG)-.02-seed*.07, .16+.14*seed, .27)
 if __name__ == '__main__':
     print('START %.2f LAND %.2f LEAP %.2f T0 %.2f JUMP %.2f LANDED %.2f WINK %.2f END %.2f' % (START, LAND, LEAP, T0, JUMP, LANDED, WINK, END), 'Bilder', END*FPS)

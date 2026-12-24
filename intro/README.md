@@ -1,7 +1,8 @@
 # Logo-Intro „SIMPLI CONNECT“
 
 Ein kleines gelbes Klappenmodul hüpft über die Buchstaben, rastet als fehlendes Teil im letzten „I“ ein,
-SIMPLI wird gelb, springt hoch, und CONNECT baut sich darunter aus Einzelteilen zusammen.
+eine Welle färbt SIMPLI in den Originalfarben der Module, das Wort springt hoch, und CONNECT baut sich darunter zusammen:
+zuerst jede Leiter als ein ganzes, fertiges Teil, dann Stangen, Flächen und Fronten.
 Eine Kamerafahrt ohne Schnitt, 11,8 Sekunden, 30 Bilder je Sekunde, quer (1920 × 1080) und hoch (1080 × 1920).
 
 Danach gibt es keinen Schnitt: Auf dem letzten Filmbild übernehmen dessen Schichten im Browser. Die Kamera zieht zurück
@@ -46,6 +47,7 @@ Ausprobieren: Ordner `player/` über einen Webserver öffnen (`index.html` ist e
 1. `blender/import_hi.py` macht aus den Original-CAD-Teilen `parts-hi.blend`. Die Originale und alle `.blend`-Dateien
    liegen absichtlich nicht in diesem öffentlichen Repository.
 2. `blender/film.py` baut Szene, Bewegung und beide Kameras und schreibt `intro.blend` und `events.json`.
+   `FARBWEISE=modul`, `buchstabe` oder `alles` legt fest, wie `blender/farben.py` die sieben Originalfarben verteilt.
 3. `blender -b intro.blend -P render_pc.py -- Quer 1920 1080 160` (und `Hoch 1080 1920 160`) rendert auf der Grafikkarte.
 4. `blender/layers.py` rendert das letzte Bild in Schichten, `blender/plates.py` bearbeitet sie wie den Film,
    `blender/shotjs.py` trägt Kamera und Buchstabenlage in `player/intro.js` ein.

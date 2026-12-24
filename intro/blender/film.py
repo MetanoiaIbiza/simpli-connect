@@ -16,20 +16,21 @@ def sparks(n, t0, origin, speed, spread, frames, size=.006, life=.55, seed=3):
 def main(out):
     t_ = time.time(); s = setup(HERE+'/parts-hi.blend'); stage(); NF = int(END*FPS)+1; frames = list(range(0, NF+1)); s.frame_start, s.frame_end = 0, NF; tt = [f/FPS for f in frames]; count = 0
     # SIMPLI
+    WEISE = os.environ.get('FARBWEISE', 'modul'); FS = simpli_farben(LET, WEISE)                 # modul, buchstabe oder alles (auch CONNECT bunt)
     for i, (ch, x0, cells) in enumerate(LET):
         e = empty('S%d' % i); bake(e, [letter(i, t) for t in tt], frames)
         for p in layout(cells, open_top=4 if i == 5 else None):
-            o = make(p, e, 0); count += 1
+            o = make(p, e, 0, FS.get((i, p.cell), 'weiss')); count += 1
             if p.front:
                 r, a, b = p.cell; u = (a+b)/2; vs = [flap_simpli(i, r, u, t, p.seed) for t in tt]; right = p.front == 'door' and False
                 bake(o, [p.m @ ((flap_pose(v) if p.front == 'flap' else door_pose(v*.9)) if v > 1e-4 else I4) for v in vs], frames)
     # Held
     H = [hero(t) for t in tt]; e = empty('Held'); bake(e, [h[0] for h in H], frames)
-    for p in layout([(0, -1, 1)]):
-        o = make(p, e, 2); b = birth(p, 0); base = p.mesh == 'base'; ms = []
+    for p in layout([(0, -1, 1)], split=True):
+        o = make(p, e, 2, 'gelb'); b = birth(p, 0); base = p.mesh == 'base'; ms = []
         if p.kind == 'screw': o.data = MESH['screwlong']
         for t, h in zip(tt, H):
-            m = fly(p.m, b, t) if t < 2.2 else p.m
+            m = fly(p.m, b, t, p.pivot) if t < 2.2 else p.m
             if p.front: v = h[1] if t > BORN else .9*(1-s5(t, BORN-.30, BORN)); m = m @ flap_pose(v) if v > 1e-4 else m
             if base and t >= T0-1e-6: m = p.m @ Sc(1e-5, 1e-5, 1e-5)
             ms.append(m)
@@ -45,18 +46,18 @@ def main(out):
             x = t-DOT; k = 1e-5 if x <= 0 else (1+.9*math.exp(-9*x)*math.sin(x*22))*ss(x, 0, .10); k *= 1+(.10 if r0 else .05)*math.sin(x*7.5); k *= 1-ss(t, T0-.20, T0-.06); k = max(k, 1e-5); ms.append(T(X(29), -D+.02, Y0+4.5*P) @ Sc(k, k, k))
         bake(o, ms, frames)
     # CONNECT und Träger
-    L, _ = place(CONNECT); rnd.seed(5)
+    L, _ = place(CONNECT); rnd.seed(5); FC = simpli_farben(L, seed=9, held=False) if WEISE == 'alles' else {}
     ends = lambda b, t: b[0]
     def fly_in(p, li, beam=False):
-        o = make(p, None, 1); b = assemble(p, li, len(L), beam); sd = p.seed
+        o = make(p, None, 1, FC.get((li, p.cell), 'weiss')); b = assemble(p, beam); sd = p.seed
         if p.front: bake(o, [fly(p.m, b, t) @ (flap_pose(v) if p.front == 'flap' else door_pose(v*.9)) if (v := flap_connect(t, sd, p.m.translation.x/X(30))) > 1e-4 else fly(p.m, b, t) for t in tt], frames)
         else: bake(o, [fly(p.m, b, t) for t in tt], frames)
     for li, (ch, x0, cells) in enumerate(L):
-        for p in layout(cells): fly_in(p, li); count += 1
+        for p in layout(cells, stack=5): fly_in(p, li); count += 1
     bs = sorted({b for _, _, cs in L for q in cs for b in q[1:]})
     for i, b in enumerate(bs):
         li = b/30*6
-        for q in (Part('seg20', T(X(b), 0, Y0+5*P), 'ladder'), Part('cap', T(X(b), 0, Y0+5*P+LOW), 'ladder')): fly_in(q, li, True)
+        fly_in(Part('leiter20', T(X(b), 0, Y0+5*P+LOW/2), 'ladder'), li, True)
         if i:
             a = bs[i-1]; tag = '80' if b-a == 2 else '40'
             for lv in (0, 1):
@@ -72,4 +73,4 @@ def main(out):
     bake_camera('Quer', False, frames); bake_camera('Hoch', True, frames); s.camera = bpy.data.objects['Quer']
     json.dump(dict(fps=FPS, frames=NF+1, end=END, t0=T0, events=EV), open(HERE+'/events.json', 'w'), indent=1)
     render(1920, 1080, 96); bpy.ops.wm.save_as_mainfile(filepath=out, compress=True); print('Teile', count, 'Objekte', len(bpy.data.objects), 'Bilder', NF+1, round(time.time()-t_, 1), 's', os.path.getsize(out)//1024, 'KB')
-if __name__ == '__main__': main(HERE+'/intro.blend')
+if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else HERE+'/intro.blend')

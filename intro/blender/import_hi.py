@@ -167,12 +167,13 @@ size = lambda q: len(q[1])
 def real(name, q, target, angle=38, extra=(), **k): return finish(name, join(slim(q, target, **k), *extra), angle, size(q))
 pair = lambda q: join(move(q, z=-D), move(q, z=D))
 
-post, rung = slim(move(C['post-section'], y=-Y0), 150, flat=6), turn(slim(C['ladder-rung'], 110, flat=6), math.pi/2)
+upright = lambda n, y: turn(slim(move(C[n], y=y), 150 if n == 'post-section' else 110, flat=6), math.pi/2)   # Gewindelöcher zeigen in Breitenrichtung, wie im CAD (dort Breite = z)
+post, rung = upright('post-section', -Y0), turn(slim(C['ladder-rung'], 110, flat=6), math.pi/2)
 low = lambda q, k: (q[0]*np.array([1, k, 1]), q[1])
-finish('base', join(pair(slim(move(C['post-base'], y=-Y0), 110, flat=6)), rung), 38, 2*size(C['post-base'])+size(C['ladder-rung']))
+finish('base', join(pair(upright('post-base', -Y0)), rung), 38, 2*size(C['post-base'])+size(C['ladder-rung']))
 finish('seg40', join(pair(post), move(rung, y=P)), 38, 2*size(C['post-section'])+size(C['ladder-rung']))
 finish('seg20', join(pair(low(post, .20/P)), move(rung, y=.20)), 38)                      # Aufsatzleiter SIM001b: Sprosse 20 cm höher
-finish('cap', pair(slim(move(C['post-top'], y=-Y0-P), 110, flat=6)), 38, 2*size(C['post-top']))
+finish('cap', pair(upright('post-top', -Y0-P)), 38, 2*size(C['post-top']))
 real('plug', move(C['cap'], y=-Y0-P), 130)
 def upper(q, ax, c, keep_low=True):
     """Nur die Dreiecke auf einer Seite der Ebene behalten (Kopf oder Fuß ohne Gewinde)"""
