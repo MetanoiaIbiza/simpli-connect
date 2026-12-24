@@ -2,7 +2,7 @@
 Über das Studio gelegt ergibt der Schriftzug genau das letzte Filmbild.   python plates.py quer|hoch Ziel [Filmende.png]"""
 import sys, os, numpy as np, cv2
 from PIL import Image
-n, dst = sys.argv[1], sys.argv[2]; HERE = os.path.dirname(os.path.abspath(__file__)); L = HERE+'/out/layers/'
+n, dst = sys.argv[1], sys.argv[2]; os.makedirs(dst, exist_ok=True); HERE = os.path.dirname(os.path.abspath(__file__)); L = HERE+'/out/layers/'
 rd = lambda f: cv2.imread(f, cv2.IMREAD_UNCHANGED).astype(np.float32)/65535
 w, s = rd(L+n+'_wort.png'), rd(L+n+'_studio.png'); H, W = w.shape[:2]; OH, OW = s.shape[:2]; y0, x0 = (OH-H)//2, (OW-W)//2
 yy, xx = np.mgrid[0:OH, 0:OW].astype(np.float32); d = np.hypot(((xx-x0)/W-.5)*1.05, (yy-y0)/H-.5); VIG = (1-.36*np.clip((d-.30)/.45, 0, 1)**1.7)[..., None]; k = max(W, H)/1920
