@@ -213,11 +213,11 @@ export async function createStage(canvas, engine, assets, tier) {
   // ---------- Funken ----------
   const SN = 420, sp = new Float32Array(SN * 3), sv = new Float32Array(SN * 3), sl = new Float32Array(SN), sg = new THREE.BufferGeometry(); let si = 0;
   sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('life', new THREE.BufferAttribute(sl, 1));
-  const sparks = new THREE.Points(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: { value: 1 } }, vertexShader: 'attribute float life; varying float l; uniform float px; void main(){ l=life; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=px*(.5+life)*16./-p.z; }',
+  const sparks = new THREE.Points(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: { value: 1 } }, vertexShader: 'attribute float life; varying float l; uniform float px; void main(){ l=life; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=px*(.5+life)*4.287*projectionMatrix[1][1]/-p.z; }',
     fragmentShader: 'varying float l; void main(){ if(l<=0.) discard; float d=length(gl_PointCoord-.5)*2.; float a=pow(max(0.,1.-d),3.)*l; gl_FragColor=vec4(vec3(1.,.78,.32)*a*3.5,a); }' })); sparks.frustumCulled = false; sparks.renderOrder = 8; scene.add(sparks);
   const DN = 110, dp = new Float32Array(DN * 3), dg = new THREE.BufferGeometry(); for (let i = 0; i < DN; i++) dp.set([(Math.random() - .5) * 4.6, Math.random() * 2.4, (Math.random() - .5) * 3.4], i * 3); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
   const dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: sparks.material.uniforms.px, time: { value: 0 }, col: bgT }, vertexShader: `float sq(float x){ return x*x; } uniform float px,time; varying float f; void main(){ float s=fract(position.x*7.3+position.z*3.1)*6.28; vec3 q=position; q.y=mod(q.y+time*(.010+.014*fract(s)),2.4); q.x+=sin(time*.13+s)*.16; q.z+=cos(time*.11+s*2.)*.16;
-      vec4 p=modelViewMatrix*vec4(q,1.); float dz=-p.z; f=(.35+.65*fract(s*1.7))*(.6+.4*sin(time*.7+s*3.))*smoothstep(.0,.25,q.y)*smoothstep(2.4,1.9,q.y)*smoothstep(.4,1.4,dz)*exp(-sq(q.x*.42+(q.y-1.)*.35)); gl_Position=projectionMatrix*p; gl_PointSize=min(px*(5.+7.*fract(s*3.1))/max(dz,.3),px*9.); }`,
+      vec4 p=modelViewMatrix*vec4(q,1.); float dz=-p.z; f=(.35+.65*fract(s*1.7))*(.6+.4*sin(time*.7+s*3.))*smoothstep(.0,.25,q.y)*smoothstep(2.4,1.9,q.y)*smoothstep(.4,1.4,dz)*exp(-sq(q.x*.42+(q.y-1.)*.35)); gl_Position=projectionMatrix*p; gl_PointSize=min(px*(5.+7.*fract(s*3.1))*.268*projectionMatrix[1][1]/max(dz,.3),px*9.); }`,
     fragmentShader: 'uniform vec3 col; varying float f; void main(){ float a=smoothstep(1.,.1,length(gl_PointCoord-.5)*2.); gl_FragColor=vec4((vec3(.5,.46,.38)+col*4.)*a*f*.42,0.); }' })); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust);
   function spark(x, y, z, n, f) { for (let i = 0; i < n; i++) { const j = si++ % SN, a = Math.random() * 6.28, u = Math.random() * 2 - 1, s = f * (.25 + Math.random()); sp.set([x, y, z], j * 3); sv.set([Math.cos(a) * s * (1 - u * u), u * s + .25, Math.sin(a) * s * .6 + .15], j * 3); sl[j] = .7 + Math.random() * .4; } }
   function stepSparks(dt) { let any = false; for (let j = 0; j < SN; j++) if (sl[j] > 0) { any = true; sl[j] -= dt * 1.9; for (let k = 0; k < 3; k++) { sp[j * 3 + k] += sv[j * 3 + k] * dt; sv[j * 3 + k] *= 1 - 2.2 * dt; } sv[j * 3 + 1] -= 1.4 * dt; } sparks.visible = any; if (any) { sg.attributes.position.needsUpdate = sg.attributes.life.needsUpdate = true; } }
@@ -253,7 +253,7 @@ export async function createStage(canvas, engine, assets, tier) {
 
   // ---------- Größe, Kamera ----------
   let W = 1, H = 1, dpr = 1;
-  const view = { yaw: -.47, pitch: .20, zoom: 1, tyaw: -.47, tpitch: .20, tzoom: 1, sweep: 0, gx: 0, gy: 0, swing: 5, fov: 30, near: 1, min: 0, hold: false, dist: 4, base: 1, grip: false, tx: 0, ty: .4, tz: 0, cx: 0, cy: 0, first: true };
+  const view = { yaw: -.47, pitch: .20, zoom: 1, tyaw: -.47, tpitch: .20, tzoom: 1, sweep: 0, gx: 0, gy: 0, swing: 5, fov: 30, near: 1, min: 0, hold: false, flat: 0, cut: null, dist: 4, base: 1, grip: false, tx: 0, ty: .4, tz: 0, cx: 0, cy: 0, first: true };
   let resized = true;
   function resize(w, h, ratio) { if (w === W && h === H && ratio === dpr) return; W = w; H = h; dpr = ratio; resized = true; cam.aspect = carCam.aspect = w / h; }
   /** Erst unmittelbar vor dem Zeichnen: Eine neue Größe leert die Leinwand, sie bliebe sonst bis zum nächsten Bild leer */
@@ -280,19 +280,19 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Kamera so weit weg, dass die Hülle b genau in die freie Fläche rect (px) passt */
   function frame(b, rect, dt, hull = b, snap = false) {
     const k = view.first || snap ? 1e3 : view.grip ? 4 : 1;
-    view.yaw = damp(view.yaw, view.tyaw + view.sweep + view.gx, 9 * k, dt); view.pitch = damp(view.pitch, Math.max(.015, view.tpitch + view.gy), 9 * k, dt); view.zoom = damp(view.zoom, view.tzoom, 8 * k, dt);
+    view.yaw = damp(view.yaw, view.tyaw + view.sweep + view.gx, 9 * k, dt); view.pitch = damp(view.pitch, Math.max(.015 * (1 - view.flat), view.tpitch + view.gy), 9 * k, dt); view.zoom = damp(view.zoom, view.tzoom, 8 * k, dt);
     const cx = ((rect.x + rect.w / 2) / W) * 2 - 1, cy = 1 - ((rect.y + rect.h / 2) / H) * 2; view.cx = damp(view.cx, cx, view.swing * k, dt); view.cy = damp(view.cy, cy, view.swing * k, dt);
     const fov = view.fov, P1 = 1 / Math.tan(fov * Math.PI / 360), P0 = P1 / (W / H), least = 1.2 * P1 / 3.732, hold = view.hold ? 1e3 : k; // hold: Dolly-Zoom, der Abstand folgt dem Objektiv ohne Verzug
     axes(view.yaw, view.pitch);
     const mx = (b[0] + b[3]) / 2, my = (b[1] + b[4]) / 2, tz = b[7] || 0, hw = rect.w / W, need = reach(b, P0, P1, hw, rect.h / H, view.min ? view.min / 2 * P0 / hw : least);
     view.dist = damp(view.dist, need / view.zoom / view.near, 4.2 * hold, dt); view.tx = damp(view.tx, mx, 4.2 * k, dt); view.ty = damp(view.ty, my, 4.2 * k, dt); view.tz = damp(view.tz, tz, 4.2 * k, dt); view.first = false;
     v.set(view.tx, view.ty, view.tz); cam.position.copy(fw).multiplyScalar(view.dist).add(v); cam.position.y = Math.max(.06, cam.position.y); cam.lookAt(v);
-    const [n, f] = depth(view.dist, hull); lens(cam, fov, view.cx, view.cy, n, f); lens(flyCam, fov, view.cx, view.cy, n, f); lens(carCam, 30, view.cx, view.cy); view.base = need / P1;
+    const [n, f] = depth(view.dist, hull), cut = view.cut === null || view.flat < .9 ? n : n + (Math.max(n, view.dist - view.cut) - n) * Math.min(1, (view.flat - .9) * 10.1); lens(cam, fov, view.cx, view.cy, cut, f); lens(flyCam, fov, view.cx, view.cy, n, f); lens(carCam, 30, view.cx, view.cy); view.base = need / P1;
     cam.updateMatrixWorld(); carCam.updateMatrixWorld();
     sky.material.uniforms.c.value.set((view.cx + 1) / 2, (view.cy + 1) / 2 + .05); dust.position.set((hull[0] + hull[3]) / 2, 0, 0); dust.scale.x = Math.max(1, (hull[3] - hull[0]) / 4);
     // Licht, Schatten und Raum richten sich nach dem ganzen Möbel, nicht nach dem Bildausschnitt
     b = hullB = hull; stand(b, k, dt);
-    sky.material.uniforms.hz.value = (1 + view.cy + Math.tan(view.pitch) * P1 * .42) / 2;
+    { const rise = Math.tan(view.pitch) * P1 * .42, line = view.flat * Math.max(0, 1 - view.pitch * 3); sky.material.uniforms.hz.value = (1 + view.cy + rise + (-view.ty * P1 / view.dist - rise) * line) / 2; } // genau von vorn: Der Boden ist nur noch eine Linie
     if (roomV > .5) { rooms.layout(b, H > W * 1.05, dt, k); rooms.lamps(b, dayV > .5, now); rooms.peek(cam, dt); return; }
     beam(b);
   }
@@ -361,9 +361,11 @@ export async function createStage(canvas, engine, assets, tier) {
     const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
     if (rm) { rooms.air(s.lift > .5); if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(rooms.count ? rooms.count < 40 ? tier ? 4 : 3 : 2 : 14); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; carScene.environment = scene.environment; } scene.environmentIntensity = 1; }
     else strong(dayV > .5);
+    // Ohne Fluchten spiegelt jede Fläche überall dasselbe. Von oben wäre das der ganze Deckenstrahler, von vorn die Lichtwand: beide zurücknehmen, sonst verblassen die Farben.
+    const straight = rm || ph ? 0 : view.flat, down = straight * Math.min(1, Math.max(0, (view.pitch - .6) / .8)), shine = rm || ph ? 0 : 4.4 - 2.1 * dayV; if (down) { scene.environmentIntensity = 1 - .52 * down; key.intensity *= 1 - .12 * down; }
     if (ph) { const l = shot.light; scene.environmentIntensity = 1.12 * l.wall / l.fill; key.intensity = .78 * l.wall * Math.PI * Math.pow(key.userData.d, key.decay); key.color.setRGB(...l.tint); rim.intensity = 0; furniture.visible = !s.hide; floorU.solid.value = (s.solid ?? 1) * (1 - (s.hollow || 0)); cast.dark.value = (.24 + .16 * Math.min(1, Math.abs(l.side))) * floorU.solid.value; wallS.forEach(m => { m.userData.u.ao.value = .85 * floorU.solid.value; }); } else { furniture.visible = true; floorU.solid.value = 1 - (s.hollow || 0); }
     if (s.guide) { floorU.guide.value.set(s.guide.grid, s.guide.ring, s.guide.r, s.guide.wave); floorU.foot.value = Math.min(1, s.guide.foot || 0); } outP.u.scan.value = s.scan ?? 2;
-    carScene.environmentIntensity = 1; gloss.value = rm || ph ? 0 : 4.4 - 2.1 * dayV; R.info.reset();
+    carScene.environmentIntensity = 1; gloss.value = shine * (1 - .85 * straight); R.info.reset();
     if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } // Schatten einmal vorab
     // Spiegelung: Kamera unter den Boden klappen
     floor.visible = false; const dv = dust.visible, zv = pads.map(p => p.visible); dust.visible = false; pads.forEach(p => { p.visible = false; }); shade.visible = wallG.visible = false; const under = on => { if (!rm) return; const q = on ? -1 : 1; rooms.U.flip.value = q; rooms.face[0].visible = !on; for (const l of [key, lampL]) { l.position.y = Math.abs(l.position.y) * q; l.target.position.y *= -1; l.updateMatrixWorld(); l.target.updateMatrixWorld(); } }; under(true); const gv = ghost.visible, sv = select.visible; ghost.visible = select.visible = false;
@@ -374,13 +376,13 @@ export async function createStage(canvas, engine, assets, tier) {
     R.shadowMap.autoUpdate = true;
     R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!ph) R.render(skyScene, quadCam); R.render(scene, cam);
     if (ph && s.scrim) { scrimP.u.y.value.set(s.scrim[0], s.scrim[1], s.scrim[2]); scrimP.u.c.value.copy(dayV > .5 ? DAY.b : NIGHT.b); R.render(scrimP, quadCam); }
-    if (s.car) { // Karussell: hinten weich, vorne scharf
+    gloss.value = shine; if (s.car) { // Karussell: hinten weich, vorne scharf
       s.car.show('soft'); R.setRenderTarget(soft); R.setClearColor(0, 0); R.clear(); R.render(carScene, carCam); R.setClearColor(0, 1);
       R.shadowMap.autoUpdate = false; R.setRenderTarget(main); R.render(softP, quadCam); R.clearDepth(); s.car.show('sharp'); R.render(carScene, carCam); if (s.car.show('held')) R.render(carScene, flyCam); R.shadowMap.autoUpdate = true;
     }
     let src = main; if (s.shutter > 0) { // schnelle Teile verwischen entlang ihrer Bewegung
       velM.uniforms.shut.value = s.shutter; R.setClearColor(0, 0); R.setRenderTarget(velT); R.clear(); R.render(velScene, cam); R.setClearColor(0, 1); R.setRenderTarget(smear); R.render(smearP, quadCam); src = smear; }
-    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.ev.value = rm ? rooms.ev : 1; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : dayV > .5 ? .18 : .55; R.setRenderTarget(null); R.render(outP, quadCam);
+    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.ev.value = rm ? rooms.ev : 1; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : (dayV > .5 ? .18 : .55) * (1 - .6 * down); R.setRenderTarget(null); R.render(outP, quadCam);
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
