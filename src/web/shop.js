@@ -1,7 +1,7 @@
 // Shop: Jede Kachel ist ein echtes 3D-Bild. Eine Leinwand zeichnet alle nacheinander, jede Kachel behält ihre Kopie.
 // Beim Rollen sieht man von oben nach unten anders auf die Möbel, wie auf eine Wand voller Schaukästen.
 import { createEngine, palette, centre } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js'; import { runs, plots } from './chain.js';
-import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data.js'; import { $, euro, esc, icon, icons, dialog } from './ui.js';
+import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data.js'; import { $, euro, esc, icon, icons, dialog } from './ui.js'; import { T } from './i18n.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const TINT = D.COLORS.map(c => { const n = parseInt(c.hex.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); }), STEEL = [.30, .34, .40];
@@ -30,16 +30,16 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   function draw(cv, v, o) { const [q, b, plots] = pose(v), w = cv.width, h = cv.height; if (!stage.shoot(q, b, w, h, { ...o, plots })) return false; cv.getContext('2d', { alpha: false }).drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h); return true; }
   /** Was eine Kachel gerade zeigt */
   function look(it) {
-    if (it.kind === 'part') { const c = it.paint || it.id === 'schloss' ? Q.color ?? HUES[it.id] ?? 0 : 0, l = variants(it, D.COLORS[it.paint ? c : 0].key).map(a => a.price), a = Math.min(...l), o = defaults(it); return { key: it.id + c, v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, c, price: (Math.max(...l) > a ? 'ab ' : '') + euro(a) }; }
+    if (it.kind === 'part') { const c = it.paint || it.id === 'schloss' ? Q.color ?? HUES[it.id] ?? 0 : 0, l = variants(it, D.COLORS[it.paint ? c : 0].key).map(a => a.price), a = Math.min(...l), o = defaults(it); return { key: it.id + c, v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, c, price: Math.max(...l) > a ? T`ab ${euro(a)}` : euro(a) }; }
     const code = Q.color === null ? it.code : hue(it.code, Q.color); if (it.shown?.code !== code) { const d = D.decode(code); it.shown = { code, key: code, v: { d }, tint: tintOf(d), c: d.cols[0].cells[0].c, price: euro(priceOf(code)) }; } return it.shown;
   }
   /** Zweite Zeile: Maße oder Packung */
-  const meta = it => { if (it.kind !== 'part') return `${it.size} cm`; const o = it.opts.find(([k]) => k === 'h' || k === 'w'); if (o) { const l = o[2].map(q => q[0]).sort((a, b) => a - b); return l.length > 2 ? `${l[0]}–${l.at(-1)} cm` : `${l[0]} oder ${l[1]} cm`; } const n = article(it.sku(defaults(it), 'weiss')).packSize; return n > 1 ? `${n} Stück` : 'Einzeln'; };
+  const meta = it => { if (it.kind !== 'part') return `${it.size} cm`; const o = it.opts.find(([k]) => k === 'h' || k === 'w'); if (o) { const l = o[2].map(q => q[0]).sort((a, b) => a - b); return l.length > 2 ? `${l[0]}–${l.at(-1)} cm` : T`${l[0]} oder ${l[1]} cm`; } const n = article(it.sku(defaults(it), 'weiss')).packSize; return n > 1 ? T`${n} Stück` : T('Einzeln'); };
   function make(it) {
     const el = document.createElement('article'); el.className = `tile${it.plain ? ' plain' : ''}${it.id === 'schloss' || it.id === 'kappe' ? ' crop' : ''}`; el.innerHTML = `${it.plain ? `<p>${esc(it.text)}</p>` : '<canvas aria-hidden="true" width="0" height="0"></canvas>'}<button class="go"></button><div class="txt"><b>${esc(it.name)}</b><small><span>${meta(it)}</span><span class="pr"></span></small></div><button class="add rd" data-i="plus"></button>`; icons(el); grid.append(el);
     const t = { it, el, cv: el.querySelector('canvas'), x: 0, y: 0, w: 1, h: 1, key: '', at: 0, yaw: 0, pitch: 0, open: 0 }; el.tile = t; return t;
   }
-  function label(t) { const { price } = look(t.it), n = t.it.name; t.el.querySelector('.pr').textContent = price; t.el.querySelector('.go').ariaLabel = `${n}, ${meta(t.it)}, ${price}, ansehen`; t.el.querySelector('.add').ariaLabel = `${n} in den Warenkorb`; }
+  function label(t) { const { price } = look(t.it), n = t.it.name; t.el.querySelector('.pr').textContent = price; t.el.querySelector('.go').ariaLabel = T`${n}, ${meta(t.it)}, ${price}, ansehen`; t.el.querySelector('.add').ariaLabel = T`${n} in den Warenkorb`; }
 
   // ---------- Aufteilung ----------
   /** Kacheln dicht an dicht, Spalten nach Platz. Beim Filtern gleiten sie an ihren neuen Ort. */
@@ -107,12 +107,12 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
     let n = 1; const key = () => D.COLORS[it.paint ? c : 0].key, art = () => article(it.sku(o, key()));
     dialog(`${it.plain ? '' : '<canvas id="part" aria-hidden="true"></canvas>'}<h2>${esc(it.name)}</h2><p id="pText"></p>
       ${it.opts.map(([k, name, l]) => `<div class="opt" role="group" aria-label="${name}"><span class="lab">${name}</span><div>${l.map(([v, s]) => `<button data-a="opt" data-v="${k} ${v}">${s}</button>`).join('')}</div></div>`).join('')}
-      ${it.paint ? `<div class="opt" role="group" aria-label="Farbe"><span class="lab">Farbe</span><div class="sws">${D.COLORS.map((q, i) => `<button class="sw" data-c="${i}" data-a="hue" data-v="${i}" style="background:${q.hex};--c:${q.hex}" aria-label="${q.name}" title="${q.name}"></button>`).join('')}</div></div>` : ''}
-      <div class="buy">${stepper(0)}<div><b id="pPrice"></b><small id="pSku"></small></div></div><button class="cta w" data-a="add" data-i="cart">In den Warenkorb</button>`,
+      ${it.paint ? `<div class="opt" role="group" aria-label="${T('Farbe')}"><span class="lab">${T('Farbe')}</span><div class="sws">${D.COLORS.map((q, i) => `<button class="sw" data-c="${i}" data-a="hue" data-v="${i}" style="background:${q.hex};--c:${q.hex}" aria-label="${q.name}" title="${q.name}"></button>`).join('')}</div></div>` : ''}
+      <div class="buy">${stepper(0)}<div><b id="pPrice"></b><small id="pSku"></small></div></div><button class="cta w" data-a="add" data-i="cart">${T('In den Warenkorb')}</button>`,
     { opt: v => { const [k, w] = v.split(' '); o = { ...o, [k]: isNaN(w) ? w : +w }; upd(); }, hue: v => { c = +v; upd(); }, qty: v => { n = clamp(n + +v, 1, 99); upd(); }, add: () => hooks.add({ sku: art().artNr, n, name: it.name }, null) });
     const cv = $('#part'), upd = () => {
       const a = art(), box = $('#dlgIn'); $('#pText').textContent = typeof it.text === 'function' ? it.text(o) : it.text; box.querySelectorAll('[data-a=opt]').forEach(b => { const [k, v] = b.dataset.v.split(' '); b.setAttribute('aria-pressed', String(o[k]) === v); }); box.querySelectorAll('[data-a=hue]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === c));
-      box.querySelector('.qty b').textContent = n; $('#pPrice').textContent = euro(a.price * n); $('#pSku').innerHTML = `${esc(a.artNr)}${a.packSize > 1 ? ` · ${a.packSize} Stück` : ''}<br>inkl. MwSt., zzgl. Versand`; if (Q.sheet) Object.assign(Q.sheet, { v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, dirty: true });
+      box.querySelector('.qty b').textContent = n; $('#pPrice').textContent = euro(a.price * n); $('#pSku').innerHTML = `${esc(a.artNr)}${a.packSize > 1 ? T` · ${a.packSize} Stück` : ''}<br>${T('inkl. MwSt., zzgl. Versand')}`; if (Q.sheet) Object.assign(Q.sheet, { v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, dirty: true });
     };
     if (cv) { const w = cv.clientWidth, h = cv.clientHeight, s = Q.sheet = { cv, w, h, yaw: -.47, pitch: .24, vy: 0, t0: performance.now(), drag: null, dirty: true }; cv.width = Math.round(w * Q.dpr); cv.height = Math.round(h * Q.dpr); size();
       cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); s.drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }; s.vy = 0; }; cv.onpointermove = e => { const g = s.drag; if (!g) return; const d = -(e.clientX - g.x) * .009; s.yaw += d; s.vy = d / Math.max(.004, (e.timeStamp - g.t) / 1000); s.pitch = clamp(s.pitch + (e.clientY - g.y) * .005, .03, 1.1); s.drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }; s.dirty = s.held = true; }; cv.onpointerup = cv.onpointercancel = () => { s.drag = null; };
@@ -175,4 +175,4 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
     setColor(i, from) { Q.color = Q.color === i ? null : i; Q.list.forEach(t => { t.flash = true; label(t); }); wave(middle(from)); return Q.color; } };
 }
 /** Menge ändern: − n + */
-export const stepper = (i, n = 1, bin = false) => `<div class="qty" role="group" aria-label="Menge"><button data-a="qty" data-v="-1" data-k="${i}" aria-label="${bin && n < 2 ? 'Entfernen' : 'Weniger'}">${icon(bin && n < 2 ? 'trash' : 'minus')}</button><b>${n}</b><button data-a="qty" data-v="1" data-k="${i}" aria-label="Mehr">${icon('plus')}</button></div>`;
+export const stepper = (i, n = 1, bin = false) => `<div class="qty" role="group" aria-label="${T('Menge')}"><button data-a="qty" data-v="-1" data-k="${i}" aria-label="${bin && n < 2 ? T('Entfernen') : T('Weniger')}">${icon(bin && n < 2 ? 'trash' : 'minus')}</button><b>${n}</b><button data-a="qty" data-v="1" data-k="${i}" aria-label="${T('Mehr')}">${icon('plus')}</button></div>`;

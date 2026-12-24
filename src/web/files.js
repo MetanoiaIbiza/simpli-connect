@@ -1,10 +1,10 @@
 // Entwurf und Stückliste als Datei. Liest auch Dateien und Links aus dem früheren Konfigurator.
 import * as D from './design.js';
-import { toCornerChain } from '../domain/reference-bom.mjs';
+import { toCornerChain } from '../domain/reference-bom.mjs'; import { T, LANG, known } from './i18n.js';
 
 /** Größte Entwurfsdatei in Bytes, wie im früheren Konfigurator */
 export const LIMIT = 150000;
-const NONE = 'Darin steckt kein Simpli-Entwurf', fail = text => { throw Object.assign(new Error(text), { plain: true }); }; // plain: ein Satz für den Menschen davor
+const NONE = T('Darin steckt kein Simpli-Entwurf'), fail = text => { throw Object.assign(new Error(text), { plain: true }); }; // plain: ein Satz für den Menschen davor
 
 /** Entwurf als Datei. Eckmöbel stehen darin so, wie sie auch der frühere Konfigurator öffnet. code ist unser Kurzcode, config das Raster der Stückliste. */
 export const toFile = (d, name) => JSON.stringify({ format: D.bent(d) ? 'simpli-connect-corner' : 'simpli-connect', version: 1, name, code: D.encode(d), config: D.bent(d) ? D.toCorner(d) : D.toConfig(d) }, null, 1);
@@ -26,7 +26,7 @@ function straight(all) {
   const old = all.material === undefined, up = l => old ? [...l].reverse() : l, grid = up(all.grid), high = up(all.rowHeights || grid.map(() => 38)), parts = []; let part = null, lost = 0, flat = false;
   all.columnWidths.forEach((w, i) => {
     const q = { w: w > 60 ? 80 : 40, cells: [] }; let gap = false; if (![38, 40, 75, 80].includes(w)) fail(NONE);
-    grid.forEach((row, r) => { if (!full(row[i])) gap = true; else if (gap) fail('In der Datei schwebt ein Modul ohne Halt'); else if (D.lifted(q)) lost++; else { q.cells.push(cell(row[i], all, old, high[r] === 20)); if (high[r] > 40) flat = true; } });
+    grid.forEach((row, r) => { if (!full(row[i])) gap = true; else if (gap) fail(T('In der Datei schwebt ein Modul ohne Halt')); else if (D.lifted(q)) lost++; else { q.cells.push(cell(row[i], all, old, high[r] === 20)); if (high[r] > 40) flat = true; } });
     if (all.top20?.[i]) q.cells.push(cell(all.top20[i], all, old, true));
     if (!q.cells.length) part = null; else { if (!part) parts.push(part = { cols: [] }); part.cols.push(q); }
   });
@@ -62,18 +62,18 @@ export function read(text) {
   try { v = JSON.parse(!link ? text : link[1] === 'reference' ? atob(link[2].replace(/-/g, '+').replace(/_/g, '/')) : decodeURIComponent(link[2])); } catch { fail(NONE); }
   const mine = typeof v?.code === 'string' && D.decode(v.code), all = find(v); if (mine) return one(mine); if (!all) fail(NONE);
   try {
-    const { parts, ...r } = all.layout === 'corner' ? corner(all) : straight(all); if (!parts.length) fail('Der Entwurf in der Datei ist leer');
-    return { ...r, designs: parts.map(d => { const n = d.cols.length; if (n > D.MAX_COLS) fail(`Der Entwurf hat ${n} Spalten, hier gehen bis zu ${D.MAX_COLS}`); r.lost += D.tidy(d).length; D.bom(d); return D.decode(D.encode(d)) || fail(NONE); }), lost: r.lost };
-  } catch (e) { return fail(e.plain || e.name === 'ConfigValidationError' ? e.message : NONE); }
+    const { parts, ...r } = all.layout === 'corner' ? corner(all) : straight(all); if (!parts.length) fail(T('Der Entwurf in der Datei ist leer'));
+    return { ...r, designs: parts.map(d => { const n = d.cols.length; if (n > D.MAX_COLS) fail(T`Der Entwurf hat ${n} Spalten, hier gehen bis zu ${D.MAX_COLS}`); r.lost += D.tidy(d).length; D.bom(d); return D.decode(D.encode(d)) || fail(NONE); }), lost: r.lost };
+  } catch (e) { return fail(e.plain ? e.message : e.name === 'ConfigValidationError' && known(e.message) ? T(e.message) : NONE); }
 }
 
 // ---------- Stückliste ----------
-const money = v => v.toFixed(2).replace('.', ','), amount = v => String(v).replace('.', ',');
-/** Stückliste als Tabelle für Excel und Co.: Semikolon, Dezimalkomma und die Kennung am Anfang, damit Umlaute stimmen */
+const [SPLIT, DOT] = LANG === 'de' ? [';', ','] : [',', '.'], money = v => v.toFixed(2).replace('.', DOT), amount = v => String(v).replace('.', DOT);
+/** Stückliste als Tabelle für Excel und Co.: Trennzeichen und Komma so, wie Excel sie in der Sprache erwartet, und die Kennung am Anfang, damit Umlaute stimmen */
 export function csv(d) {
-  const b = D.bom(d), open = b.totalPrice === null, rows = [['Artikel', 'Bezeichnung', 'Menge', 'Einheit', 'Einzelpreis in EUR', 'Summe in EUR', 'Hinweis'],
-    ...b.items.map(i => [i.id, i.name, amount(i.quantity), i.packSize > 1 ? 'Set' : 'Stück', money(i.pricePerUnit), money(i.total), i.manufacturingPieces ? `${i.standardPieces} Standardstangen und ${i.manufacturingPieces} Stangen mit Durchgangsbohrung, in den Sets enthalten` : i.usage.map(u => `${u.label}: ${amount(u.quantity)}`).join(' / ')]),
-    ...D.asked(d).map(([name, n]) => ['', name, amount(n), 'Stück', '', '', 'Preis auf Anfrage']),
-    ['', open ? 'Bekannte Teile inkl. 19 % MwSt.' : 'Gesamt inkl. 19 % MwSt., zzgl. Versand', '', '', '', money(open ? b.knownSubtotal : b.totalPrice), '']];
-  return '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n') + '\r\n';
+  const b = D.bom(d), open = b.totalPrice === null, rows = [[T('Artikel'), T('Bezeichnung'), T('Menge'), T('Einheit'), T('Einzelpreis in EUR'), T('Summe in EUR'), T('Hinweis')],
+    ...b.items.map(i => [i.id, T(i.name), amount(i.quantity), i.packSize > 1 ? T('Set') : T('Stück'), money(i.pricePerUnit), money(i.total), i.manufacturingPieces ? T`${i.standardPieces} Standardstangen und ${i.manufacturingPieces} Stangen mit Durchgangsbohrung, in den Sets enthalten` : i.usage.map(u => `${T(u.label)}: ${amount(u.quantity)}`).join(' / ')]),
+    ...D.asked(d).map(([name, n]) => ['', T(name), amount(n), T('Stück'), '', '', T('Preis auf Anfrage')]),
+    ['', open ? T('Bekannte Teile inkl. 19 % MwSt.') : T('Gesamt inkl. 19 % MwSt., zzgl. Versand'), '', '', '', money(open ? b.knownSubtotal : b.totalPrice), '']];
+  return '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(SPLIT)).join('\r\n') + '\r\n';
 }

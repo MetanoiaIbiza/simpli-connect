@@ -7,8 +7,8 @@ const ROWS = [T('80 cm breit'), T('40 cm breit'), T('Ecken'), T('Extras')], KIND
 /** Vorschläge unter dem Suchfeld: beim Bauen und im Shop */
 const TAGS = [T('Türen'), T('Schubladen'), T('Klappen'), T('Ecke'), T('Glas'), T('Rollen'), T('Abschließbar')], WARES = [T('Lowboard'), T('Sideboard'), T('Regal'), T('Türen'), T('Schubladen'), T('Klappen'), T('Glas')];
 
-/** Lange Wörter trennen nur an ihrer Fuge */
-const soft = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau)(?=[a-zäöüß]{4})/g, '$1\u00ad');
+/** Lange Wörter trennen nur an ihrer Fuge, „Lift-up“ bleibt zusammen */
+const soft = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau)(?=[a-zäöüß]{4})/g, '$1\u00ad').replace(/lift-(?=up)/gi, '$&\u2060');
 
 /** host: now() was gerade eingestellt ist { row, direct, color, mat, type, w, shop }, extra(e) zweite Zeile eines Extras,
  *  take(e, { color, mat, direct }, bild) Modul gewählt, piece(it, code, kasten) Möbel gewählt, part(it, o, c) Einzelteil gewählt */

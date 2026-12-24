@@ -1,7 +1,7 @@
 // Live-Kamera (WebXR): Das Möbel steht in echter Größe im eigenen Raum. Kamerabild und Raumdaten bleiben im Browser, nichts wird gesendet.
 import * as THREE from 'three';
 import { createEngine, palette, centre, solids, outer } from './engine.js'; import { mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js';
-import { hasFront, COLORS } from './design.js'; import * as audio from './audio.js'; import { $, icons } from './ui.js';
+import { hasFront, COLORS } from './design.js'; import * as audio from './audio.js'; import { $, icons } from './ui.js'; import { T } from './i18n.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-k * dt), smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 /** Kürzester Weg von einem Winkel zum anderen */
@@ -63,7 +63,7 @@ function rulers([w, h, t], z) {
 export async function startLive({ wasm, geo, ao: shade }, d, { open = [], calm = false, name = '', paint, end = () => {} } = {}) {
   const box = $('#live'), say$ = box.querySelector('.say'), q$ = s => box.querySelector(s); let phase = '', over = false, R;
   const set = p => { box.dataset.phase = phase = p; }; let said = 0, clock = 0, tip = ''; const say = (t, sec = 1e9) => { said = clock + sec; if (t && say$.textContent !== t) say$.textContent = t; say$.classList.toggle('on', !!t); }, known = () => { tip = ''; if (said < 1e8) say(''); };
-  box.hidden = false; set('seek'); say('Richte die Kamera auf den Boden\nund bewege das Handy langsam.');
+  box.hidden = false; set('seek'); say(T('Richte die Kamera auf den Boden\nund bewege das Handy langsam.'));
   let session; try { session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'anchors', 'light-estimation'], domOverlay: { root: box } }); } catch (e) { box.hidden = true; throw e; }
   const off = new AbortController(), on = (el, n, f) => el.addEventListener(n, f, { signal: off.signal });
   session.addEventListener('end', () => { if (over) return; over = true; off.abort(); box.hidden = true; setTimeout(() => { R?.setAnimationLoop(null); R?.dispose(); R?.forceContextLoss(); end(); }, 0); });
@@ -120,14 +120,14 @@ export async function startLive({ wasm, geo, ao: shade }, d, { open = [], calm =
     let backed = false, fade = 0, build = 0, dims = 0, dimsOn = false, all = false, apart = false, held = null, yaws = null, tap = null, anchor = null, zero = null, pin = false, stamp = 0; const doors = new Set(), fingers = new Map(), buzz = n => navigator.vibrate?.(n);
     const fronts = () => d.cols.flatMap((q, c) => q.k ? [] : q.cells.flatMap((m, r) => hasFront(m.t) ? [[r, c]] : []));
     const press = (n, v) => q$(`[data-l=${n}]`).setAttribute('aria-pressed', v), hue = (a, k) => a.forEach((v, i) => { const h = U.hue.value; h.setComponent(i, h.getComponent(i) + (v - h.getComponent(i)) * k); });
-    function found() { set('aim'); say('Ziel auf die Stelle, an der es stehen soll.'); buzz(12); stand.visible = true; ghost.g.visible = true; real.g.visible = false; build = 0; U.rise.value = calm ? 1 : 0; fade = 1; shown = 0; }
+    function found() { set('aim'); say(T('Ziel auf die Stelle, an der es stehen soll.')); buzz(12); stand.visible = true; ghost.g.visible = true; real.g.visible = false; build = 0; U.rise.value = calm ? 1 : 0; fade = 1; shown = 0; }
     /** Leere Bühne für den nächsten Aufbau, damit wieder alle Teile einfliegen */
     function blank() { core.setGrid({ cols: [] }, x0); core.x.rebuild(3, 0, 0); core.x.update(9, 9); core.x.update(9, 9); core.setGrid(d, x0); }
     function place() {
       if (phase !== 'aim') return; set('stand'); audio.unlock(); audio.whoosh(true, .16); buzz(22); Object.assign(aim, docked || aim); blank(); core.x.rebuild(calm ? 3 : 1, 0, 0); core.x.clear_open(); doors.clear(); all = apart = dimsOn = false; for (const n of ['open', 'apart', 'dims']) press(n, false); core.x.set_targets(0, 0); real.g.visible = true; build = 1e-4; F.wave.value = 0; fade = calm ? 0 : .5; pin = true;
-      say('Mit einem Finger schieben, mit zwei Fingern drehen.', 6); tip = list.length ? 'Tippe auf eine Front, dann öffnet sie sich.' : ''; for (const [r, c] of open) toggle(r, c, true);
+      say(T('Mit einem Finger schieben, mit zwei Fingern drehen.'), 6); tip = list.length ? T('Tippe auf eine Front, dann öffnet sie sich.') : ''; for (const [r, c] of open) toggle(r, c, true);
     }
-    function again() { release(); set('aim'); say('Ziel auf die Stelle, an der es stehen soll.'); audio.whoosh(false, .12); real.g.visible = false; ghost.g.visible = true; build = 0; U.rise.value = calm ? 1 : 0; fade = 1; dimsOn = false; press('dims', false); shown = 0; }
+    function again() { release(); set('aim'); say(T('Ziel auf die Stelle, an der es stehen soll.')); audio.whoosh(false, .12); real.g.visible = false; ghost.g.visible = true; build = 0; U.rise.value = calm ? 1 : 0; fade = 1; dimsOn = false; press('dims', false); shown = 0; }
     /** Verankerung lösen: Was der Anker verschoben hat, geht in die Lage des Möbels über */
     function release() { stand.updateWorldMatrix(true, false); const p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(); stand.matrixWorld.decompose(p, q, new THREE.Vector3()); e.setFromQuaternion(q, 'YXZ'); pos.x = p.x; pos.z = p.z; pos.yaw = e.y; Object.assign(aim, pos); root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); try { anchor?.delete(); } catch { } anchor = zero = null; stamp++; pin = false; }
     function toggle(r, c, v) { const k = r + ' ' + c; v ??= !doors.has(k); doors[v ? 'add' : 'delete'](k); core.x.set_open(r, c, v ? 1 : 0); all = doors.size > 0 && doors.size === fronts().length; press('open', all); }
@@ -175,15 +175,15 @@ export async function startLive({ wasm, geo, ao: shade }, d, { open = [], calm =
     const A = new THREE.Matrix4(), C = new THREE.Matrix4(), cp = new THREE.Vector3(), cq = new THREE.Quaternion(), cs = new THREE.Vector3(), ce = new THREE.Euler();
     function tick(ms, frame) {
       const dt = clamp((ms - last) / 1000, .001, .05); last = ms; clock += dt; if (clock > said) { say(tip, tip ? 6 : 1e9); tip = ''; } U.t.value = clock % 1000;
-      const ref = R.xr.getReferenceSpace(), view = frame.getViewerPose(ref); if (!view) { lost += dt; if (lost > 1.5 && phase !== 'seek') say('Bewege das Handy langsam,\ndann findet sich der Raum wieder.', 2); return; } lost = 0;
+      const ref = R.xr.getReferenceSpace(), view = frame.getViewerPose(ref); if (!view) { lost += dt; if (lost > 1.5 && phase !== 'seek') say(T('Bewege das Handy langsam,\ndann findet sich der Raum wieder.'), 2); return; } lost = 0;
       const m = view.transform.matrix; eye.set(m[12], m[13], m[14]); look.set(-m[8], -m[9], -m[10]);
       for (const h of frame.getHitTestResults(source)) { const p = h.getPose(ref)?.transform.matrix; if (!p) continue; if (p[5] > .92) { ground(p[13]); if (floor !== null && p[13] > floor + .15) continue; break; } if (Math.abs(p[5]) < .25) { wall(p); break; } }
       if (low) for (const h of frame.getHitTestResults(low)) { const p = h.getPose(ref)?.transform.matrix; if (p?.[5] > .92) { ground(p[13]); break; } }
-      if (phase === 'seek' && (tried += dt) > 15) { tried = -1e9; say('Noch kein Boden zu sehen. Mehr Licht hilft,\nund eine Stelle mit Fugen, Muster oder Kante.'); }
+      if (phase === 'seek' && (tried += dt) > 15) { tried = -1e9; say(T('Noch kein Boden zu sehen. Mehr Licht hilft,\nund eine Stelle mit Fugen, Muster oder Kante.')); }
       if (level !== null) level += (floor - level) * ease(phase === 'stand' ? 3 : 9, dt);
       if (phase === 'aim') {
         const flat = Math.hypot(look.x, look.z) || 1e-3, far = look.y < -.04 ? (eye.y - floor) / -look.y * flat : 9, s = clamp(far, .8, 4.5), p = { x: eye.x + look.x / flat * s, z: eye.z + look.z / flat * s }; p.yaw = Math.atan2(eye.x - p.x, eye.z - p.z);
-        const w = dock(p, .28); if (!!w !== !!docked) { if (w) { audio.tick(); buzz(8); } say(w ? 'Rastet mit dem Rücken an der Wand ein.' : 'Ziel auf die Stelle, an der es stehen soll.'); } docked = w && { x: w.x, z: w.z, yaw: w.yaw }; backed = !!w; Object.assign(aim, docked || p); if (!shown++) Object.assign(pos, aim);
+        const w = dock(p, .28); if (!!w !== !!docked) { if (w) { audio.tick(); buzz(8); } say(w ? T('Rastet mit dem Rücken an der Wand ein.') : T('Ziel auf die Stelle, an der es stehen soll.')); } docked = w && { x: w.x, z: w.z, yaw: w.yaw }; backed = !!w; Object.assign(aim, docked || p); if (!shown++) Object.assign(pos, aim);
       }
       const k = ease(phase === 'aim' ? 8 : 16, dt); pos.x += (aim.x - pos.x) * k; pos.z += (aim.z - pos.z) * k; pos.yaw += arc(pos.yaw, aim.yaw) * ease(phase === 'aim' ? 7 : 11, dt); stand.position.set(pos.x, level ?? 0, pos.z); stand.rotation.y = pos.yaw;
       // Anker: Das Handy verfeinert sein Bild vom Raum laufend, das Möbel bleibt dabei an seinem Platz

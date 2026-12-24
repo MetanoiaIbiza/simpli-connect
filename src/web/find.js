@@ -6,19 +6,19 @@ import * as D from './design.js'; import { pieces, modules, parts, variants, def
 export const plain = s => String(s).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d)\s*[×x*]\s*(?=\d)/g, '$1x');
 const split = s => plain(s).match(/\d+(?:x\d+)+|\d+|[a-z]+/g) || [], tight = s => plain(s).replace(/[^a-z0-9]/g, '');
 /** Füllwörter, nach denen niemand sucht */
-const STOP = new Set(split('mit und oder für der die das den ein eine einen einem cm er zum zur im in am an auf nach bitte ich suche möchte brauche will wie was wo wann welche welches modul module möbel the with and for a an of how what where which module modules furniture'));
+const STOP = new Set(split('mit und oder für der die das den ein eine einen einem cm er zum zur im in am an auf nach bitte ich suche möchte brauche will wie was wo wann welche welches modul module möbel the with and for a an of how what where which is are do does can my me you i we it to on need want looking show find module modules furniture'));
 /** Farben und Glas, wie sie jemand tippt */
-const HUES = ['weiss white', 'grau schwarzgrau dunkelgrau anthrazit schwarz grey gray black', 'blau hellblau turkis blue', 'gelb yellow', 'grun green', 'orange', 'rot red'].map(split);
-const GLASS = ['metall metal blech lackiert', 'glas glass satiniert milchglas satin', 'klarglas klar transparent clear', 'schwarzglas'].map(split);
+const HUES = ['weiss white', 'grau schwarzgrau dunkelgrau anthrazit schwarz grey gray black anthracite charcoal', 'blau hellblau turkis blue', 'gelb yellow', 'grun green', 'orange', 'rot red'].map(split);
+const GLASS = ['metall metal blech lackiert', 'glas glass satiniert milchglas satin frosted', 'klarglas klar transparent clear', 'schwarzglas'].map(split);
 /** Andere Wörter für ein Modul, nach Typ */
 const ALSO = [, 'offen Gestell Regal Fach durchsichtig open frame shelf', 'offen Regal Fach Rückwand Seitenwände open shelf sides back panel', 'offen Regal Fach Seitenwände Durchreiche open shelf without back',
   'Regal Bücher Rückwand Seitenwände Bücherregal open compartment shelf back panel', 'Klapptür Klappfach nach unten geschlossen flap door down', 'Klapptür Hochklappe nach oben Dämpfer geschlossen flap door up lift', 'Schubladen Schubkasten Auszug zwei Kommode Schubfach double drawer drawers', 'Schubladen Schubkasten Auszug Einzelschublade Kommode Schubfach single drawer drawers',
   'Tür Doppeltür Flügeltüren Schrank geschlossen doors cabinet', 'Türen Schrank geschlossen Anschlag left door cabinet', 'Türen Schrank geschlossen Anschlag right door cabinet', 'Türen Tür Schloss Schlüssel Schrank sicher absperrbar verschließbar lockable doors lock key', 'Tür Türen Schloss Schlüssel Schrank sicher absperrbar verschließbar lockable door lock key'];
-const WIDE = { 80: '80 75 breit groß wide', 40: '40 38 schmal klein Nachttisch narrow small' }, NOOK = 'Ecke Eckmodul Eckstück Eckregal Eckschrank über Eck Winkel Eckfeld corner';
+const WIDE = { 80: '80 75 breit groß wide large', 40: '40 38 schmal klein Nachttisch narrow small slim bedside' }, NOOK = 'Ecke Eckmodul Eckstück Eckregal Eckschrank über Eck Winkel Eckfeld corner';
 /** Ecke ohne Eckfeld und mit, so ausgeschrieben */
 const BARE = /\bohne eckfeld\b|\bdirekt\w*|\bwithout corner module\b|\bdirect\b/g, FIELD = /\bmit eckfeld\b|\bwith corner module\b/g;
 /** Wofür jemand ein fertiges Möbel sucht, nach Höhe */
-const USE = { low: 'niedrig TV Fernseher Fernsehschrank Bank Flur', side: 'Kommode Anrichte Flur Esszimmer', high: 'Kommode halbhoch Büro', wall: 'hoch Bücherregal Bücher Büro Akten Raumteiler Schrankwand' };
+const USE = { low: 'niedrig TV Fernseher Fernsehschrank Bank Flur low television bench hallway', side: 'Kommode Anrichte Flur Esszimmer dresser hallway dining', high: 'Kommode halbhoch Büro dresser office', wall: 'hoch Bücherregal Bücher Büro Akten Raumteiler Schrankwand tall bookcase bookshelf books office files divider' };
 /** Andere Wörter für ein Einzelteil */
 const SPARE = { leiter: 'Leiter Seitenteil Gestell Rahmen ladder frame', flaeche: 'Boden Böden Rückwand Blech Platte Regalboden panel shelf', rollen: 'Räder Rad Füße castors casters wheels', klapp: 'Klappe flap door', stangen: 'Stange Rohr Querstange Gestell rod tube', tuer: 'Türen door', glas: 'Glasboden Glasplatte Boden Rückwand glass panel', fuss: 'Füße Fuß Chromfüße Standfüße Tellerfüße feet', korpus: 'Schublade Schubladen Auszug drawer', sfront: 'Schublade Schubladen Blende drawer', eck: 'Ecke Verbinder corner connector', front: 'Klappe Schublade Blende', wand: 'Seitenwand Wand wall', aufsatz: 'Leiter Verlängerung höher extension', daempfer: 'Klappe oben Gasfeder Lift damper', griff: 'Griffe Griffstange handle', schloss: 'Schlüssel abschließbar lock key', glasecke: 'Glashalter Halter corner', kappe: 'Abdeckung Stopfen cap', schiene: 'Akten Ordner Büro rail', duebel: 'Befestigung plug' };
 
@@ -30,7 +30,7 @@ function build() {
   const sku = (t, w) => modules.find(q => q.t === t && q.w === w)?.sku || '';
   const plainMods = [80, 40].flatMap((w, row) => cheap(D.carouselTypes(w, 0).map(t => ({ kind: 'module', row, t, w, name: D.TYPES[t].name, mats: [true, D.carouselTypes(w, 1).includes(t)], fields: [field(10, D.TYPES[t].name), field(6, ALSO[t], WIDE[w], sku(t, w))] }))));
   const metal = D.nookTypes(0), clear = D.nookTypes(1), nooks = cheap([...metal, ...clear.filter(([t, w]) => !metal.some(q => q[0] === t && q[1] === w))].map(([t, w, name]) => ({ kind: 'module', row: 2, t, w, name, nook: true, mats: [metal, clear].map(l => l.some(q => q[0] === t && q[1] === w)), fields: [field(10, name), field(6, ALSO[t], WIDE[w], NOOK)] })));
-  const top = { kind: 'module', row: 3, t: D.LOW, w: 80, name: T('+20 cm'), mats: [true, true], fields: [field(10, '20 Aufsatz'), field(6, 'Extras oben halb flach zwanzig Zentimeter 60 100 top')] };
+  const top = { kind: 'module', row: 3, t: D.LOW, w: 80, name: T('+20 cm'), mats: [true, true], fields: [field(10, '20 Aufsatz'), field(6, 'Extras oben halb flach zwanzig Zentimeter 60 100 top extension')] };
   const feet = [1, 2, 0].map(foot => ({ kind: 'module', row: 3, t: `fuss${foot}`, w: 80, foot, name: D.FEET[foot].name, fields: [field(10, D.FEET[foot].name), field(6, 'Extras Füße Fuß Standfüße feet', ['Standard Kunststoff black', 'Stellfüße Tellerfüße Chrom silber chrome adjustable', 'Räder Rad rollbar fahrbar mobil Rollenset castors casters wheels'][foot])] }));
   const inside = d => [...new Set(d.cols.flatMap(c => c.cells.flatMap(m => [D.TYPES[m.t].name, ALSO[m.t], m.m ? 'Glas glass' : ''])))];
   return [...plainMods, ...nooks, top, ...feet,

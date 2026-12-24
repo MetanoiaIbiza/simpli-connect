@@ -1,28 +1,28 @@
 // Entwurf: Datenmodell, Regeln, Preis. Die Preisrechnung ist unverändert euer Original (src/domain).
 import { calculateReferenceBom, calculateCornerBom } from '../domain/reference-bom.mjs';
-import { CM, cuts, runs, box, hull, hanging } from './chain.js';
+import { CM, cuts, runs, box, hull, hanging } from './chain.js'; import { T } from './i18n.js';
 
 /** Farbwerte aus den Original-Dateien des Herstellers (Materialfarben der Teile), dieselben wie im Logo-Film */
 export const COLORS = [
-  { key: 'weiss', name: 'Weiß', hex: '#f0ede2' }, { key: 'grau', name: 'Schwarzgrau', hex: '#3e3e3c' }, { key: 'blau', name: 'Blau', hex: '#00baf6' },
-  { key: 'gelb', name: 'Gelb', hex: '#f5df00' }, { key: 'gruen', name: 'Grün', hex: '#009e23' }, { key: 'orange', name: 'Orange', hex: '#f86b00' }, { key: 'rot', name: 'Rot', hex: '#eb2b18' },
+  { key: 'weiss', name: T('Weiß'), hex: '#f0ede2' }, { key: 'grau', name: T('Schwarzgrau'), hex: '#3e3e3c' }, { key: 'blau', name: T('Blau'), hex: '#00baf6' },
+  { key: 'gelb', name: T('Gelb'), hex: '#f5df00' }, { key: 'gruen', name: T('Grün'), hex: '#009e23' }, { key: 'orange', name: T('Orange'), hex: '#f86b00' }, { key: 'rot', name: T('Rot'), hex: '#eb2b18' },
 ];
 export const MATERIALS = [
-  { name: 'Metall', material: 'metal' }, { name: 'Satiniert', material: 'glass', glassFinish: 'satin' },
-  { name: 'Klarglas', material: 'glass', glassFinish: 'clear' }, { name: 'Schwarzglas', material: 'glass', glassFinish: 'black' },
+  { name: T('Metall'), material: 'metal' }, { name: T('Satiniert'), material: 'glass', glassFinish: 'satin' },
+  { name: T('Klarglas'), material: 'glass', glassFinish: 'clear' }, { name: T('Schwarzglas'), material: 'glass', glassFinish: 'black' },
 ];
 // Index = CellType im C++-Kern
 export const TYPES = [null,
-  { key: 'offenes-fach', name: 'Rahmen', many: 'Rahmen' }, { key: 'ohne-seitenwaende', name: 'Ohne Seiten', many: 'Fächer' }, { key: 'ohne-rueckwand', name: 'Ohne Rückwand', many: 'Fächer' },
-  { key: 'mit-rueckwand', name: 'Offenes Fach', many: 'Fächer' }, { key: 'mit-klapptuer', name: 'Klappe', many: 'Klappen' }, { key: 'mit-klapptuer-oben', name: 'Klappe oben', many: 'Klappen' },
-  { key: 'mit-doppelschublade', name: 'Doppelschublade', many: 'Schubladen' }, { key: 'mit-einzelschublade', name: 'Schublade', many: 'Schubladen' },
-  { key: 'mit-tueren', name: 'Türen', many: 'Türen' }, { key: 'mit-tuere-links', name: 'Tür links', many: 'Türen' }, { key: 'mit-tuere-rechts', name: 'Tür rechts', many: 'Türen' },
-  { key: 'abschliessbare-tueren', name: 'Abschließbar', many: 'Türen' }, { key: 'abschliessbar-rechts', name: 'Abschließbar', many: 'Türen' },
-  { key: 'offenes-fach', name: 'Aufsatz 20 cm' }];
+  { key: 'offenes-fach', name: T('Rahmen'), many: T('Rahmen') }, { key: 'ohne-seitenwaende', name: T('Ohne Seiten'), many: T('Fächer') }, { key: 'ohne-rueckwand', name: T('Ohne Rückwand'), many: T('Fächer') },
+  { key: 'mit-rueckwand', name: T('Offenes Fach'), many: T('Fächer') }, { key: 'mit-klapptuer', name: T('Klappe'), many: T('Klappen') }, { key: 'mit-klapptuer-oben', name: T('Klappe oben'), many: T('Klappen') },
+  { key: 'mit-doppelschublade', name: T('Doppelschublade'), many: T('Schubladen') }, { key: 'mit-einzelschublade', name: T('Schublade'), many: T('Schubladen') },
+  { key: 'mit-tueren', name: T('Türen'), many: T('Türen') }, { key: 'mit-tuere-links', name: T('Tür links'), many: T('Türen') }, { key: 'mit-tuere-rechts', name: T('Tür rechts'), many: T('Türen') },
+  { key: 'abschliessbare-tueren', name: T('Abschließbar'), many: T('Türen') }, { key: 'abschliessbar-rechts', name: T('Abschließbar'), many: T('Türen') },
+  { key: 'offenes-fach', name: T('Aufsatz 20 cm') }];
 /** Der 20er-Aufsatz sitzt als letztes Fach oben auf seiner Spalte, ist offen und nur 20 cm hoch */
 export const LOW = 14;
 /** Füße: Die schwarzen gehören zu jeder Leiter. Die beiden anderen ersetzen sie am ganzen Möbel und kommen in Vierersets (src/domain). */
-export const FEET = [{ name: 'Schwarze Füße', key: 'black-plastic' }, { name: 'Chromfüße', key: 'chrome-adjustable' }, { name: 'Rollen', key: 'casters' }];
+export const FEET = [{ name: T('Schwarze Füße'), key: 'black-plastic' }, { name: T('Chromfüße'), key: 'chrome-adjustable' }, { name: T('Rollen'), key: 'casters' }];
 export const hasFront = t => t >= 5 && t !== LOW;
 const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2, 1] } }; // ohne-rueckwand gibt es nur in 80
 const rings = new Map(), one = (t, m, w) => ({ w, cells: [{ t, c: 3, m }] });
@@ -33,8 +33,8 @@ function ring(key, list, cols) {
 }
 export const carouselTypes = (w, m) => ring(`${w} ${m}`, LIST[m ? 'glass' : 'metal'][w], t => [one(t, m, w)]);
 /** Eckstücke: Eckfeld plus Flügel. Der Name sagt, was der Flügel kann. */
-const NOOKS = { metal: [[4, 80, 'Offene Ecke'], [9, 80, 'Ecke mit Türen'], [5, 80, 'Ecke mit Klappe'], [7, 80, 'Ecke, Doppelschublade'], [8, 80, 'Ecke mit Schublade'], [6, 80, 'Ecke, Klappe oben'], [12, 80, 'Ecke, abschließbar'], [4, 40, 'Kleine Ecke'], [11, 40, 'Kleine Ecke mit Tür']], // Türanschlag vorn, damit sie nicht vor der anderen Front aufgeht
-  glass: [[4, 80, 'Offene Ecke'], [3, 80, 'Ecke ohne Rückwand'], [2, 80, 'Ecke ohne Seiten'], [4, 40, 'Kleine Ecke']] };
+const NOOKS = { metal: [[4, 80, T('Offene Ecke')], [9, 80, T('Ecke mit Türen')], [5, 80, T('Ecke mit Klappe')], [7, 80, T('Ecke, Doppelschublade')], [8, 80, T('Ecke mit Schublade')], [6, 80, T('Ecke, Klappe oben')], [12, 80, T('Ecke, abschließbar')], [4, 40, T('Kleine Ecke')], [11, 40, T('Kleine Ecke mit Tür')]], // Türanschlag vorn, damit sie nicht vor der anderen Front aufgeht
+  glass: [[4, 80, T('Offene Ecke')], [3, 80, T('Ecke ohne Rückwand')], [2, 80, T('Ecke ohne Seiten')], [4, 40, T('Kleine Ecke')]] };
 export const nookTypes = m => ring(`k ${m}`, NOOKS[m ? 'glass' : 'metal'], ([t, w]) => [one(4, 0, 80), { ...one(4, 0, 40), k: true }, one(t, m, w)]);
 /** Spiegelbild: Tür links wird Tür rechts */
 export const flip = t => t === 10 ? 11 : t === 11 ? 10 : t;
@@ -84,9 +84,13 @@ export const EMPTY = () => ({ cols: [] });
 export const empty = d => !d.cols.length;
 export const START = () => ({ cols: [0, 1].map(() => ({ w: 80, cells: [0, 1].map(() => ({ t: 5, c: 3, m: 0 })) })) });
 /** Grundform eines Eckmöbels, kurz genug für die Zeile neben dem Preis */
-export function shape(d) { const k = cuts(d); return k.length > 2 ? `${k.length} Ecken` : k.length < 2 ? 'Ecke' : k[0].out === k[1].out ? 'U' : 'Z'; }
-export function kind(d) { const k = cuts(d), up = height(d) > 2; if (k.length > 2) return `${up ? 'Regal' : 'Sideboard'} mit ${shape(d)}`; if (k.length) return (k.length > 1 ? shape(d) + '-' : 'Eck') + (up ? k.length > 1 ? 'Regal' : 'regal' : k.length > 1 ? 'Sideboard' : '-Sideboard'); const { w, h } = size(d), n = count(d); return !n ? 'Noch leer' : n === 1 ? 'Würfel' : h <= 40 ? 'Lowboard' : h > w ? 'Regal' : h <= 100 ? 'Sideboard' : 'Highboard'; }
-export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.filter(m => m.t !== LOW).map(m => TYPES[m.t].many))); return s.size === 1 ? [...s][0] : 'Module'; }
+export function shape(d) { const k = cuts(d); return k.length > 2 ? T`${k.length} Ecken` : k.length < 2 ? T('Ecke') : k[0].out === k[1].out ? 'U' : 'Z'; }
+export function kind(d) {
+  const k = cuts(d), up = height(d) > 2, form = shape(d), { w, h } = size(d), n = count(d); if (k.length > 2) return up ? T`Regal mit ${form}` : T`Sideboard mit ${form}`;
+  if (k.length > 1) return up ? T`${form}-Regal` : T`${form}-Sideboard`; if (k.length) return up ? T('Eckregal') : T('Eck-Sideboard');
+  return !n ? T('Noch leer') : n === 1 ? T('Würfel') : h <= 40 ? T('Lowboard') : h > w ? T('Regal') : h <= 100 ? T('Sideboard') : T('Highboard');
+}
+export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.filter(m => m.t !== LOW).map(m => TYPES[m.t].many))); return s.size === 1 ? [...s][0] : T('Module'); }
 
 const look = m => ({ color: COLORS[m.c].key, material: MATERIALS[m.m].material, ...(m.m ? { glassFinish: MATERIALS[m.m].glassFinish } : {}) });
 export function toConfig(d) {

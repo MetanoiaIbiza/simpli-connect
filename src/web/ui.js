@@ -1,6 +1,7 @@
 // Kleine Helfer für die Oberfläche: Symbole, Fenster, Hinweise
+import { T, LANG, LOCALE } from './i18n.js';
 export const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-export const euro = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+export const num = (v, digits) => v.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }), euro = v => LANG === 'de' ? num(v, 2) + ' €' : '€' + num(v, 2);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const I = {
   undo: '<path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 11h-2"/>', redo: '<path d="m16 5 4 4-4 4M20 9h-9a6 6 0 0 0 0 11h2"/>',
@@ -28,7 +29,7 @@ let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open &
 export const hush = () => { clearTimeout(tt); $('#toast').classList.remove('on'); };
 /** cls: Klasse für ein Fenster mit eigener Aufteilung. label: sein Name für Vorleseprogramme, sonst zählt die Überschrift. */
 export function dialog(html, on = {}, cls = '', label = '') {
-  const d = $('#dlg'), i = $('#dlgIn'); i.className = cls; i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i); d.ariaLabel = label || i.querySelector('h2')?.textContent || 'Fenster';
+  const d = $('#dlg'), i = $('#dlgIn'); i.className = cls; i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="${T('Schließen')}">${icon('x')}</button>${html}`; icons(i); d.ariaLabel = label || i.querySelector('h2')?.textContent || T('Fenster');
   i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };
   d.onclick = e => { if (e.target === d) d.close(); }; if (!d.open) d.showModal();
   // Handy: Blatt nach unten ziehen schließt
@@ -38,5 +39,5 @@ export function dialog(html, on = {}, cls = '', label = '') {
   g.onpointerup = g.onpointercancel = () => { i.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)'; if (dy > 90) { i.style.transform = 'translateY(105%)'; setTimeout(() => { d.close(); i.style.transform = ''; }, 200); } else i.style.transform = ''; };
 }
 export const closeDialog = () => $('#dlg').close();
-export async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch { const f = $('#dlgIn input[readonly]'); if (f) { f.focus(); f.select(); } toast('Bitte markieren und kopieren'); } }
+export async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch { const f = $('#dlgIn input[readonly]'); if (f) { f.focus(); f.select(); } toast(T('Bitte markieren und kopieren')); } }
 const mem = {}; export const store = { get(k) { try { return JSON.parse(localStorage.getItem('simpli.' + k)); } catch { return mem[k] ?? null; } }, set(k, v) { mem[k] = v; try { localStorage.setItem('simpli.' + k, JSON.stringify(v)); return true; } catch { return false; } } };

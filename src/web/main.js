@@ -1,7 +1,7 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
 import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
 import { createEngine, palette, centre, solids, outer, high as tall, base, PARTS, W80, W40, H, H20, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T } from './i18n.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { read, toFile, csv, LIMIT } from './files.js'; import '../../intro/player/intro.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T, LANG, LOCALE, low, localize } from './i18n.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store, num } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { read, toFile, csv, LIMIT } from './files.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
 const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, direct: false, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
@@ -11,6 +11,7 @@ let engine, stage, car, holo, shop, finder, tour, camera, L, rect, wide, high, l
 
 // ---------- Start ----------
 /** Ein Link auf #shop öffnet direkt den Shop */
+localize();
 const direct = location.hash === '#shop';
 /** Möbel aus der Adresse. Links aus dem früheren Konfigurator öffnen genauso. */
 const given = (() => { try { return read(location.href).designs[0]; } catch { return null; } })();
@@ -27,7 +28,7 @@ async function boot() {
   S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && origin(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = given; // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
   build(); match(); fillCar(); // das günstigste zuerst
-  addEventListener('resize', measure); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure(); snug();
+  let span = innerWidth; addEventListener('resize', () => { measure(); if (ready && span !== innerWidth) refresh(); span = innerWidth; }); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure(); snug();
   apply(direct ? 3 : 1); if (S.bullet && !calm && !direct && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
   if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; snug(); }, on ? 1600 : 0)); shown = price - .01;
   if (dolly) { dollyTo(.6); step(.02); cam(.02); draw(.02); dollyTo(0); stage.view.first = true; } // einmal alles zeichnen, damit der Einstieg nicht stockt
@@ -40,13 +41,13 @@ const lane = () => S.row < 2 ? S.row : S.row === 2 ? 2 + S.direct : 4;
 /** Platz des Moduls q in der Reihe, sonst der erste mit demselben Typ */
 const seek = (q = {}) => { const l = car.list(), i = l.findIndex(k => k.type === q.type && k.w === q.w); return Math.max(0, i < 0 ? l.findIndex(k => k.type === q.type) : i); };
 function fillCar(q) {
-  const nooks = D.nookTypes(S.mat).map(([type, w, name]) => ({ type, w, name, nook: true }));
+  const nooks = D.nookTypes(S.mat).map(([type, w, name]) => ({ type, w, name, nook: true, brief: type === 4 ? name : w === 40 ? T('Klein, mit Tür') : D.TYPES[type].name }));
   car.fill([...[80, 40].map(w => D.carouselTypes(w, S.mat).map(t => ({ type: t, w }))), nooks, nooks.map(q => ({ ...q, direct: true })), EXTRAS], S.mat); car.row = lane(); car.pos = car.target = seek(q); car.color(S.color);
 }
 // ---------- Einstieg ----------
 let built, ready = false, revealed = false, begun = false; const done = new Promise(ok => { built = ok; });
 /** Der Logo-Film läuft einmal je Besuch, während im Hintergrund die Szene entsteht. Geteilte Links gehen direkt zum Möbel. */
-const film = !calm && !direct && !given && FILMS[innerWidth < innerHeight ? 'hoch' : 'quer'] && SimpliIntro.wanted() ? SimpliIntro.play({ base: 'intro/', ready: done, onReveal() { revealed = true; begin(); }, onFlight(p) { if (dolly?.film) dolly.p = p; }, onEnd() { if (dolly?.film) dolly.p = 1; } }) : null;
+const film = !calm && !direct && !given && FILMS[innerWidth < innerHeight ? 'hoch' : 'quer'] && SimpliIntro.wanted() ? SimpliIntro.play({ base: 'intro/', text: { skip: T('Überspringen'), on: T('Ton an'), off: T('Ton aus') }, ready: done, onReveal() { revealed = true; begin(); }, onFlight(p) { if (dolly?.film) dolly.p = p; }, onEnd() { if (dolly?.film) dolly.p = 1; } }) : null;
 /** Sobald Szene und Film so weit sind. Fehlt der Film oder wurde er übersprungen, fährt die Kamera allein. */
 function begin() {
   if (!ready || film && !revealed || begun) return; begun = true; const ran = film && film.phase !== 'raus'; document.body.classList.remove('loading');
@@ -110,16 +111,16 @@ let marked = null; const STEEL = 'linear-gradient(135deg,#f3f4f6,#8b9097 55%,#df
 function listParts() {
   const items = D.bom(S.d).items.map(q => { const t = TONE[q.id.split('-').pop()], g = GLASS[q.id]; return { ...q, mask: (SORT.find(([r]) => r.test(q.id)) || [0, 0])[1], color: t ?? RUNGS[q.id] ?? -1, mat: g ?? (t === undefined ? -1 : 0), look: t !== undefined ? D.COLORS[t].hex : g ? ['', '#cfd8dd', 'linear-gradient(135deg,#e8f1f6,#a9c0cc)', '#15171a'][g] : STEEL }; }), n = k => (k % 1 ? `${Math.floor(k) || ''}½` : k) + ' ×';
   const row = $('#parts .row'), key = items.map(q => q.id).join(), left = key === S.partKey ? row.scrollLeft : 0; S.partKey = key; S.items = items; if (marked && !items.some(q => q.id === marked)) marked = null;
-  row.innerHTML = items.map(q => { const t = q.mask ? 'button' : 'span'; return `<${t}${q.mask ? ` data-part="${q.id}" aria-pressed="${q.id === marked}"` : ''}><i style="--c:${q.look}"></i><b>${n(q.quantity)} ${esc(q.name)}</b><small>${euro(q.total)}</small></${t}>`; }).join('') + D.asked(S.d).map(([name, k]) => `<span><i style="--c:${STEEL}"></i><b>${k} × ${esc(name)}</b><small>auf Anfrage</small></span>`).join(''); row.scrollLeft = left; say();
+  row.innerHTML = items.map(q => { const t = q.mask ? 'button' : 'span'; return `<${t}${q.mask ? ` data-part="${q.id}" aria-pressed="${q.id === marked}"` : ''}><i style="--c:${q.look}"></i><b>${n(q.quantity)} ${esc(T(q.name))}</b><small>${euro(q.total)}</small></${t}>`; }).join('') + D.asked(S.d).map(([name, k]) => `<span><i style="--c:${STEEL}"></i><b>${k} × ${esc(T(name))}</b><small>${T('auf Anfrage')}</small></span>`).join(''); row.scrollLeft = left; say();
 }
-const say = () => { const q = S.items?.find(q => q.id === marked); $('#partSay').textContent = q ? q.name : 'Antippen zeigt dir, wo sie sitzen'; };
+const say = () => { const q = S.items?.find(q => q.id === marked); $('#partSay').textContent = T(q ? q.name : 'Antippen zeigt dir, wo sie sitzen'); };
 function markPart(id) { marked = marked === id ? null : id; audio.unlock(); audio.tick(); press($$('[data-part]'), e => e.dataset.part === marked); say(); const e = $(`[data-part="${marked}"]`); e?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' }); }
 
 // ---------- Entwurf ändern ----------
 /** Leere Bühne: Das Hologramm steht mittig und ist so groß wie das gewählte Modul */
 const hollow = () => D.empty(S.d);
 function vacant() { if (S.row > 1) { S.row = car.row = 0; } const w = wNow(); S.x0 = -w / 2; S.b = [-w / 2, 0, -Z, w / 2, Y0 + H, Z]; S.wings = [0, 0]; S.outs = [false, false]; S.L = S.z = 0; stage.plots = [[-w / 2, w / 2, -Z, Z]]; S.open.clear(); level(null); if (S.room || S.dims || S.explode) S.room = S.dims = S.explode = false; }
-const blocked = () => hollow() && (toast('Setz zuerst dein erstes Modul'), true);
+const blocked = () => hollow() && (toast(T('Setz zuerst dein erstes Modul')), true);
 const wid = q => q.w === 80 ? W80 : W40, colX = c => S.d.cols.slice(0, c).reduce((x, q) => x + wid(q), S.x0), wOf = c => wid(S.d.cols[c]);
 /** Die Reihen des Möbels um seine Ecken (chain.js), neu gerechnet nur, wenn sich Breiten, Ecken oder der Standort ändern */
 let rowKey = '', rowList = []; const lines = () => { const k = S.x0 + S.d.cols.map(q => `${q.w}${q.k || ''}${q.j ?? ''}`).join(); if (k !== rowKey) { rowKey = k; rowList = runs(S.d, S.x0); } return rowList; };
@@ -146,7 +147,7 @@ let flat = 0; const TOP = 1.5693, TURN = [0, -Math.PI / 2, Math.PI, Math.PI / 2]
 const faces = () => lines().map((_, i) => i - lines().base).sort((a, b) => (a < 0) - (b < 0) || Math.abs(a) - Math.abs(b));
 /** Kamera vor die Reihe f. Weiter hinten im Verlauf geht es auf dem kürzeren Weg herum. */
 const facing = f => { const v = stage.view, a = TURN[arm(f).t]; v.tyaw = Math.abs(f) < 2 ? a : a + Math.round((v.tyaw - a) / (2 * Math.PI)) * 2 * Math.PI; unwind(); };
-const FACE = f => { const n = f < 0 ? lines().base : lines().length - 1 - lines().base; return !f ? 'Die Reihe von vorn' : `Der ${n > 1 ? `${Math.abs(f)}. Flügel ${f < 0 ? 'links' : 'rechts'}` : f < 0 ? 'linke Flügel' : 'rechte Flügel'} von vorn`; };
+const FACE = f => { const n = f < 0 ? lines().base : lines().length - 1 - lines().base, k = Math.abs(f); return !f ? T('Die Reihe von vorn') : n > 1 ? f < 0 ? T`Der ${k}. Flügel links von vorn` : T`Der ${k}. Flügel rechts von vorn` : f < 0 ? T('Der linke Flügel von vorn') : T('Der rechte Flügel von vorn'); };
 /** k: 'front', 'top' oder null für räumlich. Noch einmal „Vorn“ zeigt bei Eckmöbeln erst die Flügel, dann geht es zurück. */
 function level(k) {
   const v = stage.view, was = S.look; if (!k && !was) return; if (!was) S.from = [v.tyaw, v.tpitch];
@@ -178,7 +179,7 @@ const moveOpen = f => { S.open = new Set([...S.open].map(k => f(...k.split(' ').
 
 /** Punkt p = {kind:'left'|'right'|'top', c}, bei Eckstücken dazu side: 1 rechts, 2 links, und out: Die Ecke geht nach außen. Das Modul landet genau dort. */
 function connect(p) {
-  if (!p) return toast(S.row === 3 ? noExtra() : S.d.cols.length > D.MAX_COLS - (S.row === 2 && !S.direct ? 2 : 1) ? `Mehr als ${D.MAX_COLS} Spalten gehen nicht` : S.row === 2 ? S.direct && mod().w === 40 ? 'Ohne Eckfeld braucht die Ecke ein 80er ohne Klappe und Schublade' : !D.bent(S.d) && S.d.cols.length > 12 ? 'Mit einer Ecke hat jede Reihe höchstens 12 Spalten' : 'Hier passt keine Ecke mehr' : 'Hier passt kein Modul mehr'); if (!allowed(p)) return; if (mod().nook) return connectNook(p); if (isFoot(mod())) return connectFoot(p); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
+  if (!p) return toast(S.row === 3 ? noExtra() : S.d.cols.length > D.MAX_COLS - (S.row === 2 && !S.direct ? 2 : 1) ? T`Mehr als ${D.MAX_COLS} Spalten gehen nicht` : S.row === 2 ? S.direct && mod().w === 40 ? T('Ohne Eckfeld braucht die Ecke ein 80er ohne Klappe und Schublade') : !D.bent(S.d) && S.d.cols.length > 12 ? T('Mit einer Ecke hat jede Reihe höchstens 12 Spalten') : T('Hier passt keine Ecke mehr') : T('Hier passt kein Modul mehr')); if (!allowed(p)) return; if (mod().nook) return connectNook(p); if (isFoot(mod())) return connectFoot(p); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null);
   const m = p.kind === 'top' && S.d.cols[p.c].k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }; let r = 0, c;
   if (p.kind === 'first') { c = 0; S.x0 = -wNow() / 2; S.d.cols.push({ w: mod().w, cells: [m] }); } else if (p.kind === 'top') { c = p.c; r = D.stack(S.d.cols[c], m); trim(c); } else if (p.kind === 'left') { c = 0; S.d.cols.unshift({ w: mod().w, cells: [m] }); S.x0 -= wNow(); engine.x.shift_open(0, 1); moveOpen((a, b) => `${a} ${b + 1}`); } else { c = S.d.cols.push({ w: mod().w, cells: [m] }) - 1; }
   fly(r, c, p.kind === 'left');
@@ -191,16 +192,16 @@ function fly(r, c, left, nook = 0) {
 /** Andere Füße: immer am ganzen Möbel, der Wechsel beginnt an der angetippten Leiter */
 function connectFoot(p) {
   const q = mod(); release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null); car.origin(engine.io); if (q.foot) S.d.foot = q.foot; else delete S.d.foot; S.footAt = colX(p.c); S.picked = true; S.bought = false;
-  audio.whoosh(true, .10); navigator.vibrate?.(12); front(); apply(2); refresh(); status(`${q.name} montiert`); setTimeout(refresh, 2200);
+  audio.whoosh(true, .10); navigator.vibrate?.(12); front(); apply(2); refresh(); status(T`${q.name} montiert`); setTimeout(refresh, 2200);
 }
 /** Nach einem Umbau an Spalte c: Aufsätze, die nicht mehr passen, gehen weg */
-function trim(c) { const gone = D.tidy(S.d); D.mend(S.d); if (gone.length) toast(gone.some(i => i !== c) ? 'Neben einer höheren Leiter geht kein Aufsatz' : 'Den Aufsatz gibt es nur bei 60 cm und 1 m'); }
+function trim(c) { const gone = D.tidy(S.d); D.mend(S.d); if (gone.length) toast(gone.some(i => i !== c) ? T('Neben einer höheren Leiter geht kein Aufsatz') : T('Den Aufsatz gibt es nur bei 60 cm und 1 m')); }
 /** Passt dieses Extra gerade irgendwo? */
 const fits = q => isFoot(q) ? !D.bent(S.d) && q.foot !== (S.d.foot || 0) : D.lowSpots(S.d).length > 0;
 /** Warum das gewählte Extra gerade nirgends passt */
-const noExtra = () => { const q = mod(); if (isFoot(q)) return D.bent(S.d) && q.foot ? BLACK : `${q.name} sind schon dran`; const l = S.d.cols.filter(c => !c.k); return l.every(c => D.own(c) > 2) ? 'Den Aufsatz gibt es nur auf 40 und 80 cm Höhe' : l.some(c => !D.lifted(c) && D.own(c) < 3) ? 'Neben einer höheren Leiter geht kein Aufsatz' : 'Mehr Aufsätze passen hier nicht'; };
+const noExtra = () => { const q = mod(); if (isFoot(q)) return D.bent(S.d) && q.foot ? BLACK : T`${q.name} sind schon dran`; const l = S.d.cols.filter(c => !c.k); return l.every(c => D.own(c) > 2) ? T('Den Aufsatz gibt es nur auf 40 und 80 cm Höhe') : l.some(c => !D.lifted(c) && D.own(c) < 3) ? T('Neben einer höheren Leiter geht kein Aufsatz') : T('Mehr Aufsätze passen hier nicht'); };
 /** Blättert jemand zu einem Extra, das nirgends passt, steht der Grund dabei */
-const why = () => { if (S.row === 3 && !S.pts.length) toast(noExtra()); }, BLACK = 'Mit Ecke gibt es nur die schwarzen Füße';
+const why = () => { if (S.row === 3 && !S.pts.length) toast(noExtra()); }, BLACK = T('Mit Ecke gibt es nur die schwarzen Füße');
 /** Entwurf mit dem gewählten Eckstück an Punkt p: Eckfeld plus Flügel, ohne Eckfeld nur der Flügel. Dann trägt ein 80er die Ecke: möglichst das, was schon dasteht. Darf es das nicht, trägt das neue und ist gleich so hoch wie sein Nachbar.
  *  Stoßen dort Griffe zusammen, bleibt das neue Fach offen (Originalregel). */
 function nook(p) {
@@ -216,7 +217,7 @@ function nook(p) {
   } return null;
 }
 function connectNook(p) {
-  const n = nook(p), left = p.side === 2, top = p.kind === 'top', plus = mod().direct ? 1 : 2; if (n.open) toast('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen'); else if (S.d.foot) toast(BLACK); else if (n.gone.length) toast(n.far ? 'An dieser Seite der Ecke geht kein Aufsatz' : 'Neben einer höheren Leiter geht kein Aufsatz');
+  const n = nook(p), left = p.side === 2, top = p.kind === 'top', plus = mod().direct ? 1 : 2; if (n.open) toast(T('An der Ecke bleibt das Fach offen, damit sich die Griffe nicht stoßen')); else if (S.d.foot) toast(BLACK); else if (n.gone.length) toast(n.far ? T('An dieser Seite der Ecke geht kein Aufsatz') : T('Neben einer höheren Leiter geht kein Aufsatz'));
   release(); if (S.explode) toggleView('explode'); audio.unlock(); remember(); select(null); setHot(null); S.d = n.d; if (left && !top) { S.x0 -= (plus - 1) * W40 + wNow(); engine.x.shift_open(0, plus); moveOpen((a, b) => `${a} ${b + plus}`); }
   const c = top ? p.c + (left ? -1 : 1) : left ? 0 : S.d.cols.length - 1; fly(top ? D.own(S.d.cols[c]) - 1 : 0, c, left, p.side);
 }
@@ -253,22 +254,22 @@ function socketBox(p) {
 }
 function remove(r, c) {
   const col = S.d.cols[c], cap = col.cells[r].t === D.LOW; if (!cap && D.count(S.d) === 1) { load(D.EMPTY()); return; } // das letzte Modul: zurück zum Hologramm
-  if (!cap && r < D.own(col) - 1) return toast('Nimm zuerst das Modul darüber weg');
+  if (!cap && r < D.own(col) - 1) return toast(T('Nimm zuerst das Modul darüber weg'));
   const last = !cap && r === 0, side = wing(c), w = wOf(c), i = lines().base + side, mates = S.d.cols.filter((q, j) => !q.k && wing(j) === side).length;
-  if (last && D.bent(S.d) && (col.k || mates === 1 && (!side || i > 0 && i < lines().length - 1))) return toast('Die Ecke braucht auf beiden Seiten ein Modul');
-  const cut = d => { const q = d.cols[c]; q.cells.splice(r, 1); if (!last) return; if (q.j !== undefined && mates > 1) d.cols[c + (q.j & 4 ? -1 : 1)].j = q.j; d.cols.splice(c, 1); delete d.cols[0].k; delete d.cols.at(-1).k; }; if (!could(cut, true)) return toast('Hier hält das Modul die Ecke'); // ohne Flügel ist das Eckfeld wieder ein gewöhnliches Fach, ein direkter Anschluss geht auf die nächste Spalte über
+  if (last && D.bent(S.d) && (col.k || mates === 1 && (!side || i > 0 && i < lines().length - 1))) return toast(T('Die Ecke braucht auf beiden Seiten ein Modul'));
+  const cut = d => { const q = d.cols[c]; q.cells.splice(r, 1); if (!last) return; if (q.j !== undefined && mates > 1) d.cols[c + (q.j & 4 ? -1 : 1)].j = q.j; d.cols.splice(c, 1); delete d.cols[0].k; delete d.cols.at(-1).k; }; if (!could(cut, true)) return toast(T('Hier hält das Modul die Ecke')); // ohne Flügel ist das Eckfeld wieder ein gewöhnliches Fach, ein direkter Anschluss geht auf die nächste Spalte über
   remember(); select(null); S.open.delete(`${r} ${c}`); engine.x.set_open(r, c, 0); cut(S.d); trim(c);
   if (last) { if (side < 0 || c === 0) S.x0 += w; if (side || c) engine.x.shift_from(c, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
   audio.whoosh(false); apply(2); opens(); refresh();
 }
-function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (S.row === 3 || S.d.cols[c].w !== mod().w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; }, true)) return toast(t > 4 && t < 9 && joint(c)?.bears ? 'Dieses Modul trägt die Ecke, darum geht hier keine Klappe oder Schublade' : 'An der Ecke würden sich die Griffe stoßen'); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; D.mend(S.d); S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
+function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast(T('Das Eckfeld bleibt offen')); if (S.row === 3 || S.d.cols[c].w !== mod().w) return toast(T`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; }, true)) return toast(t > 4 && t < 9 && joint(c)?.bears ? T('Dieses Modul trägt die Ecke, darum geht hier keine Klappe oder Schublade') : T('An der Ecke würden sich die Griffe stoßen')); if (m.t === t && m.m === S.mat && m.c === S.color) return toast(T('Dieses Modul steht schon hier. Blättere unten zu einem anderen.')); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; D.mend(S.d); S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
 /** Eine fertige Spalte auf die andere Breite umschalten. Wer gleich wieder zurückschaltet, bekommt seine Module unverändert zurück. */
 function widen(r, c) {
   const q = S.d.cols[c], was = wid(q), p = D.decode(S.past.at(-1)?.c || ''), back = p?.cols[c] && p.cols[c].w !== q.w && D.encode({ ...p, cols: p.cols.map((k, i) => i === c ? q : k) }) === D.encode(S.d);
-  if (!could(d => D.widen(d, c), true)) return toast(joint(c) ? 'Ohne Eckfeld braucht die Ecke hier ein 80er' : 'Zwischen den beiden Ecken müssen es 80 cm bleiben');
+  if (!could(d => D.widen(d, c), true)) return toast(joint(c) ? T('Ohne Eckfeld braucht die Ecke hier ein 80er') : T('Zwischen den beiden Ecken müssen es 80 cm bleiben'));
   release(); audio.unlock(); remember(); const made = back ? [] : D.widen(S.d, c); if (back) S.d.cols[c] = p.cols[c]; else D.mend(S.d); const w = S.d.cols[c].w, dx = wOf(c) - was, lost = made.find(([t]) => t < 9);
-  S.open.forEach(k => { if (+k.split(' ')[1] === c) S.open.delete(k); }); if (wing(c) < 0) S.x0 -= dx; engine.x.shift_from(c, dx); audio.whoosh(w > 40); navigator.vibrate?.(12); apply(2); opens(); S.bought = false; refresh(); select({ r, c }); status(`${w} cm breit`); setTimeout(refresh, 2200);
-  if (lost) toast(`„${D.TYPES[lost[0]].name}“ gibt es nur in 80 cm. Hier sitzt jetzt „${D.TYPES[lost[1]].name}“.`);
+  S.open.forEach(k => { if (+k.split(' ')[1] === c) S.open.delete(k); }); if (wing(c) < 0) S.x0 -= dx; engine.x.shift_from(c, dx); audio.whoosh(w > 40); navigator.vibrate?.(12); apply(2); opens(); S.bought = false; refresh(); select({ r, c }); status(T`${w} cm breit`); setTimeout(refresh, 2200);
+  if (lost) toast(T`„${D.TYPES[lost[0]].name}“ gibt es nur in 80 cm. Hier sitzt jetzt „${D.TYPES[lost[1]].name}“.`);
 }
 function toggleOpen(r, c) { release(); const k = `${r} ${c}`; S.open.has(k) ? S.open.delete(k) : S.open.add(k); engine.x.set_open(r, c, S.open.has(k) ? 1 : 0); audio.whoosh(S.open.has(k), .07); popover(); }
 function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = h.c ? D.decode(h.c) : D.EMPTY(); holo.fast = !hollow(); S.x0 = h.x0; select(null); S.open.clear(); opens(); match(); audio.whoosh(false); apply(2); refresh(); }
@@ -276,8 +277,8 @@ function load(d) { release(); remember(); whole(false); level(null); S.d = d; S.
 /** Neu starten: leere Bühne mit Hologramm. „Zurück“ holt das Möbel wieder. */
 const single = () => ({ cols: [{ w: 80, cells: [{ t: 4, c: S.color, m: 0 }] }] });
 function restart() {
-  audio.unlock(); if (hollow()) return toast('Schon am Anfang. Setz dein erstes Modul auf das Hologramm.');
-  if (S.explode) toggleView('explode'); S.dims = false; S.look = S.focus = null; Object.assign(stage.view, { tzoom: 1, tyaw: -.47, tpitch: .20 }); vyaw = 0; load(D.EMPTY()); S.picked = false; refresh(); toast('Neu gestartet. „Zurück“ holt dein Möbel wieder.');
+  audio.unlock(); if (hollow()) return toast(T('Schon am Anfang. Setz dein erstes Modul auf das Hologramm.'));
+  if (S.explode) toggleView('explode'); S.dims = false; S.look = S.focus = null; Object.assign(stage.view, { tzoom: 1, tyaw: -.47, tpitch: .20 }); vyaw = 0; load(D.EMPTY()); S.picked = false; refresh(); toast(T('Neu gestartet. „Zurück“ holt dein Möbel wieder.'));
 }
 /** Ist das Möbel einfarbig, liegen auch die nächsten Module in dieser Farbe bereit */
 function match() { const c = new Set(S.d.cols.flatMap(q => q.cells.filter(m => !m.m).map(m => m.c))); if (c.size === 1 && !c.has(S.color)) { S.color = [...c][0]; car?.color(S.color); } }
@@ -289,14 +290,14 @@ function setColor(i) {
 }
 function setMat(i) {
   audio.unlock(); audio.tick(); const s = S.sel, m = s && S.d.cols[s.c].cells[s.r];
-  if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast('Das Eckfeld gibt es aus Metall'); const low = m.t === D.LOW; if (i && !low && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast('Glas gibt es für offene Fächer'); remember(); if (!i && !low && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; m.m = i; apply(2); }
-  if (S.mat !== i) { const q = mod(); S.mat = i; fillCar(q); } if (!s && i) toast(`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
+  if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast(T('Das Eckfeld gibt es aus Metall')); const low = m.t === D.LOW; if (i && !low && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast(T('Glas gibt es für offene Fächer')); remember(); if (!i && !low && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; m.m = i; apply(2); }
+  if (S.mat !== i) { const q = mod(); S.mat = i; fillCar(q); } if (!s && i) toast(T`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
 }
 /** Passt das Eckstück in der Mitte gerade an keine Ecke, kommt das günstigste, das passt */
 function suit() { const n = car.list().length, i = car.index(); for (const k of [i, ...Array.from({ length: n }, (_, k) => (k & 1 ? (k + 1) / 2 : n - k / 2) % n)]) { car.go(k); if (sockets().some(p => !nook(p).open)) return; } car.go(i); }
 /** Ecken mit Eckfeld oder ohne: Dasselbe Modul liegt danach in der anderen Bauart bereit */
 function rejoin() { if (hollow()) return; audio.unlock(); audio.tick(); const q = mod(); S.direct = !S.direct; car.row = lane(); car.pos = car.target = seek(q); suit(); S.picked = true; refresh(); if (!S.pts.length) connect(); }
-const FIRST = ['', '', 'Ecken kommen an dein erstes Modul', 'Extras gibt es für dein erstes Modul'];
+const FIRST = ['', '', T('Ecken kommen an dein erstes Modul'), T('Extras gibt es für dein erstes Modul')];
 /** Knopf unter dem Karussell: 0 = 80er, 1 = 40er, 2 = Eckstücke, 3 = Extras */
 function setFormat(row) {
   if (S.row === row) { if (row === 2) rejoin(); return; } audio.unlock(); if (row > 1 && hollow()) return toast(FIRST[row]); audio.tick(); const q = mod(); S.row = row; car.row = lane(); car.go(row === 3 ? Math.max(0, car.list().findIndex(fits)) : seek({ type: q.type })); if (row === 2) suit();
@@ -344,7 +345,7 @@ function lay(e, { color, mat, direct }, cv) {
   if (hollow() && e.row > 1) return toast(FIRST[e.row]); audio.unlock(); audio.whoosh(true, .08); const r = cv?.getBoundingClientRect(); if ($('#dlg').open) closeDialog(); closeShop(); if (S.explode) toggleView('explode');
   const q = { type: e.t, w: e.w }, was = S.mat; S.row = e.row; S.direct = direct ?? S.direct; S.mat = mat ?? S.mat; S.picked = true; if (color !== null) { S.color = color; car.color(color); }
   if (S.mat !== was) fillCar(q); else { car.row = lane(); car.go(seek(q)); } if (e.row === 3) { select(null); front(); } refresh(); if (r) hop(cv, r);
-  if (S.pts.length) toast(hollow() ? 'Zieh das Modul auf das Hologramm' : 'Jetzt einen leuchtenden Punkt antippen'); else connect();
+  if (S.pts.length) toast(hollow() ? T('Zieh das Modul auf das Hologramm') : T('Jetzt einen leuchtenden Punkt antippen')); else connect();
 }
 /** Das kleine Bild aus der Übersicht fliegt an seinen Platz im Karussell */
 function hop(cv, r) {
@@ -357,8 +358,14 @@ function openFinder(text) { if (S.scan || S.lift || S.hero || S.live || !landed)
 const coarse = () => matchMedia('(pointer:coarse)').matches;
 function helpDialog() {
   if (S.scan || S.lift || S.hero || S.live || !landed) return; audio.unlock(); audio.tick(); release(); setHot(null); tour.stop(); const touch = coarse();
-  dialog(`<h2>${T('Hilfe')}</h2><button class="cta w" data-a="tour" data-i="play">${T('Anleitung starten')}</button><ul class="moves">${moves(touch).map(([i, a, b]) => `<li>${icon(i)}<span><b>${a}</b><small>${b}</small></span></li>`).join('')}</ul>
-    ${FAQ.map(([name, l]) => `<h3>${name}</h3>${l.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}`).join('')}${touch ? '' : `<h3>${T('Tasten')}</h3><dl class="keys">${KEYS.map(([k, t]) => `<div><dt><kbd>${k}</kbd></dt><dd>${t}</dd></div>`).join('')}</dl>`}`, { tour: startTour }, 'help');
+  dialog(`<h2>${T('Hilfe')}</h2><div class="lang" role="group" aria-label="Sprache, language">${[['de', 'Deutsch'], ['en', 'English']].map(([l, name]) => `<button data-a="lang" data-v="${l}" lang="${l}" aria-pressed="${l === LANG}">${name}</button>`).join('')}</div><button class="cta w" data-a="tour" data-i="play">${T('Anleitung starten')}</button><ul class="moves">${moves(touch).map(([i, a, b]) => `<li>${icon(i)}<span><b>${a}</b><small>${b}</small></span></li>`).join('')}</ul>
+    ${FAQ.map(([name, l]) => `<h3>${name}</h3>${l.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}`).join('')}${touch ? '' : `<h3>${T('Tasten')}</h3><dl class="keys">${KEYS.map(([k, t]) => `<div><dt><kbd>${k}</kbd></dt><dd>${t}</dd></div>`).join('')}</dl>`}`, { tour: startTour, lang: speak }, 'help');
+}
+/** Sprache wechseln: Die Seite lädt neu, das Möbel steht im Link und bleibt. Darf der Browser sich nichts merken, steht auch die Sprache im Link. */
+function speak(l) {
+  if (l === LANG) return; const q = new URLSearchParams(location.search), kept = store.set('lang', l), code = D.encode(S.d); q.delete('lang'); q.delete('ar'); if (!kept) q.set('lang', l);
+  const to = `${location.pathname}${String(q) && '?' + q}${code ? '#m-' + code : shop.on ? '#shop' : ''}`; if (!kept) { location.href = to; return; }
+  try { window.history.replaceState(null, '', to); } catch { location.hash = to.split('#')[1] || ''; } location.reload();
 }
 /** Rahmen um Bedienelemente und um Punkte im Raum, als Stelle auf dem Bildschirm */
 const enclose = l => l.length ? [0, 1, 2, 3].map(i => Math[i < 2 ? 'min' : 'max'](...l.map(q => q[i]))) : null;
@@ -384,10 +391,10 @@ function startTour() {
 }
 /** what: { code } für Möbel und Module, { sku, n } für Einzelteile */
 function toCart(what, t) {
-  audio.unlock(); audio.snap(); navigator.vibrate?.(12); if (what.code) S.parked.push(what.code); else S.extra[what.sku] = Math.min(99, (S.extra[what.sku] || 0) + what.n); keep(); if (t) { shop.toss(t, desk.matches ? $('#cartTop') : $('#bag')); setTimeout(refresh, calm ? 0 : 640); } else { closeDialog(); refresh(); } toast(`Im Warenkorb: ${what.name}`);
+  audio.unlock(); audio.snap(); navigator.vibrate?.(12); if (what.code) S.parked.push(what.code); else S.extra[what.sku] = Math.min(99, (S.extra[what.sku] || 0) + what.n); keep(); if (t) { shop.toss(t, desk.matches ? $('#cartTop') : $('#bag')); setTimeout(refresh, calm ? 0 : 640); } else { closeDialog(); refresh(); } toast(T`Im Warenkorb: ${what.name}`);
 }
 function aboutDialog() {
-  const p = S.prod, q = D.size(S.d); dialog(`<h2>${esc(p.name)}</h2><p>${esc(p.text)}</p><dl class="facts"><div><dt>Maße</dt><dd>${q.w} × ${q.h} × 40 cm</dd></div><div><dt>Module</dt><dd>${D.count(S.d)}</dd></div>${p.sku ? `<div><dt>Artikel</dt><dd>${p.sku}</dd></div>` : ''}</dl>${partsList(S.d)}${WHEN}<div class="sum"><span>Preis</span><b>${worth(S.d)}</b></div><small class="fine">inkl. 19 % MwSt., ${beside(D.cost(S.d).sum)[1]}</small><button class="cta w" data-a="add" data-i="cart">In den Warenkorb</button>`, { add: cartDialog, csv: saveTable });
+  const p = S.prod, q = D.size(S.d); dialog(`<h2>${esc(p.name)}</h2><p>${esc(p.text)}</p><dl class="facts"><div><dt>${T('Maße')}</dt><dd>${q.w} × ${q.h} × 40 cm</dd></div><div><dt>${T('Module')}</dt><dd>${D.count(S.d)}</dd></div>${p.sku ? `<div><dt>${T('Artikel')}</dt><dd>${p.sku}</dd></div>` : ''}</dl>${partsList(S.d)}${WHEN}<div class="sum"><span>${T('Preis')}</span><b>${worth(S.d)}</b></div><small class="fine">${T`inkl. 19 % MwSt., ${beside(D.cost(S.d).sum)[1]}`}</small><button class="cta w" data-a="add" data-i="cart">${T('In den Warenkorb')}</button>`, { add: cartDialog, csv: saveTable });
 }
 
 // ---------- Dein Zimmer: Möbel im eigenen Foto ----------
@@ -400,8 +407,8 @@ const middle = () => [(S.b[0] + S.b[3]) / 2, (S.b[2] + S.b[5]) / 2];
 /** Freier Ausschnitt des Fotos zwischen Kopfzeile und Karussell */
 const clear = () => { const r = S.prectT, ph = !desk.matches, y0 = Math.max(r.y, ph ? L.roof - 8 : 176), y1 = Math.min(r.y + r.h * .97, L.top + (ph ? 6 : 0)), x0 = Math.max(r.x, L.phone ? 0 : 130) + 10, x1 = Math.min(r.x + r.w, L.phone ? L.right : innerWidth - 230) - (L.phone ? 14 : 0); return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; };
 async function openPhoto(file) {
-  if (!file || S.scan) return; audio.unlock(); warm(); if (shop.on) closeShop(); if (!/^image\//.test(file.type || 'image/')) return toast('Das ist kein Bild'); document.body.classList.add('reading'); let p;
-  try { reader ||= await createReader(roomWasm); p = await loadPhoto(file, reader, desk.matches ? 2048 : 1800); } catch (e) { console.warn(e); return toast('Dieses Bild kann der Browser nicht öffnen. Nimm ein JPG oder PNG.'); } finally { document.body.classList.remove('reading'); }
+  if (!file || S.scan) return; audio.unlock(); warm(); if (shop.on) closeShop(); if (!/^image\//.test(file.type || 'image/')) return toast(T('Das ist kein Bild')); document.body.classList.add('reading'); let p;
+  try { reader ||= await createReader(roomWasm); p = await loadPhoto(file, reader, desk.matches ? 2048 : 1800); } catch (e) { console.warn(e); return toast(T('Dieses Bild kann der Browser nicht öffnen. Nimm ein JPG oder PNG.')); } finally { document.body.classList.remove('reading'); }
   if (hollow()) { holo.fast = true; S.d = single(); apply(3); } release(); select(null); setHot(null); S.explode = S.tune = S.clean = false; S.focus = null; S.photo = p; p.walls = !!p.room; S.prect = null; S.room = true; S.place.h = 1.45; loosen(); stage.setPhoto(p); refresh(); measure(); const put = () => PL.settle(p, S.prectT, S.place, S.b, clear()); goal = put(); if (goal) { p.foot = PL.ground({ ...S.place, u: goal[0], d: goal[1] }, S.place.px, S.b[5]); S.prect = null; measure(); goal = put(); }
   if (goal && Math.hypot(goal[0] - S.place.u, goal[1] - S.place.d) < .01) { S.dock = { back: 1e-6 }; goal = null; } S.guide.wave = -9;
   if (calm) { S.hide = false; return arrive(); } S.hide = true; S.scan = { t: -.42 }; audio.whoosh(true, .12);
@@ -418,7 +425,7 @@ function footline() {
 const atWall = (k, a, b) => k === 'back' || apart(a, b) < 12;
 /** Das Möbel baut sich vorn groß auf und gleitet dann an seinen Platz an der Wand */
 let goal = null, glideAt = 0;
-function arrive() { S.scan = null; S.hide = false; S.guide.wave = 0; if (goal) { if (calm) { [S.place.u, S.place.d] = goal; goal = null; hug(atWall); } else glideAt = clock + 1.25; } if (!calm) { intro = false; apply(1); audio.whoosh(true, .2); } if (S.photo.sure) toast(matchMedia('(pointer:coarse)').matches ? 'Ein Finger schiebt, zwei Finger drehen' : 'Ziehen schiebt das Möbel, am Ring drehst du es'); else { S.tune = true; refresh(); toast('Stell den Blickwinkel ein, bis das Raster auf dem Boden liegt'); } }
+function arrive() { S.scan = null; S.hide = false; S.guide.wave = 0; if (goal) { if (calm) { [S.place.u, S.place.d] = goal; goal = null; hug(atWall); } else glideAt = clock + 1.25; } if (!calm) { intro = false; apply(1); audio.whoosh(true, .2); } if (S.photo.sure) toast(matchMedia('(pointer:coarse)').matches ? T('Ein Finger schiebt, zwei Finger drehen') : T('Ziehen schiebt das Möbel, am Ring drehst du es')); else { S.tune = true; refresh(); toast(T('Stell den Blickwinkel ein, bis das Raster auf dem Boden liegt')); } }
 function closePhoto() { loosen(); S.photo = null; S.scan = null; S.hide = S.tune = S.clean = false; trace(false); stage.setPhoto(null); audio.whoosh(false); refresh(); measure(); }
 /** Alles loslassen, was das Möbel gerade von selbst bewegt */
 function loosen() { S.dock = {}; S.slip = [0, 0]; S.swing = S.glide = goal = null; }
@@ -450,7 +457,7 @@ function cling(on) { const p = S.photo; p.free = !on; p.room = on ? reader.room(
 function regrab(x, y) { const q = spot(), a = PL.toScreen(S.photo, S.prect, q.u, q.d); Object.assign(G, { x, y, ax: a.x, ay: a.y, turn: q.turn, push: 0 }); }
 function twist(da) { S.swing = null; G.turn += da; const [t, on] = PL.align(G.turn, S.photo.yaw || 0); S.place.turn = t; if (on && !snapped) { navigator.vibrate?.(9); audio.tick(); hug((k, a, b) => S.dock[k] || apart(a, b) < 34); } snapped = on; }
 const rescale = k => { S.place.h = Math.max(.7, Math.min(2.6, S.place.h * k)); tuneText(); };
-function tuneText() { if (!S.photo) return; const a = $('#tPitch'), b = $('#tHigh'), d = S.photo.pitch * 180 / Math.PI; a.value = d; b.value = S.place.h; $('#tPitchV').textContent = `${Math.round(d)}°`; $('#tHighV').textContent = `${S.place.h.toFixed(2).replace('.', ',')} m`; $('#walls').hidden = !S.photo.walls; $('#walls').setAttribute('aria-checked', !S.photo.free); }
+function tuneText() { if (!S.photo) return; const a = $('#tPitch'), b = $('#tHigh'), d = S.photo.pitch * 180 / Math.PI; a.value = d; b.value = S.place.h; $('#tPitchV').textContent = `${Math.round(d)}°`; $('#tHighV').textContent = `${num(S.place.h, 2)} m`; $('#walls').hidden = !S.photo.walls; $('#walls').setAttribute('aria-checked', !S.photo.free); }
 /** Neigung nachstellen: Das Möbel bleibt dabei an seinem Platz im Bild */
 function setPitch(deg) { S.slip = [0, 0]; S.dock = {}; S.swing = S.glide = goal = null; S.photo.room = null; PL.pivot(S.place, ...middle()); const a = PL.toScreen(S.photo, S.prect, S.place.u, S.place.d); S.photo.pitch = deg * Math.PI / 180; [S.place.u, S.place.d] = PL.toFloor(S.photo, S.prect, a.x, a.y); tuneText(); }
 
@@ -470,18 +477,18 @@ function build() {
     else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
     else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), wide: () => widen(r, c), del: () => remove(r, c) })[q.p](); }
     else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), all: () => openFinder(), seek: () => openFinder(), help: helpDialog, joint: rejoin, fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
-      tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
+      tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast(T('Der Browser gibt die Bewegung nicht frei')); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast(T('Neige dein Handy, das Möbel dreht sich mit')); },
       camera: () => { if (!blocked()) camera.open(); }, photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
       fit: () => { audio.unlock(); audio.whoosh(false, .07); whole(); },
       last: () => { const d = D.decode(store.get('last') || ''); audio.unlock(); wake(); load(d || D.START()); },
-      bullet: () => { S.bullet = !S.bullet; store.set('bullet', S.bullet); audio.tick(); toast(S.bullet ? 'Zeitlupe an, ab dem nächsten Modul' : 'Zeitlupe aus'); refresh(); } })[b.id]?.();
+      bullet: () => { S.bullet = !S.bullet; store.set('bullet', S.bullet); audio.tick(); toast(S.bullet ? T('Zeitlupe an, ab dem nächsten Modul') : T('Zeitlupe aus')); refresh(); } })[b.id]?.();
   });
   const sb = $('#sockets'); const of = e => { const b = e.target.closest?.('button'); return b && S.pts[+b.dataset.k]; };
   sb.addEventListener('click', e => { const p = of(e); if (p) { e.stopPropagation(); if (!swiped) connect(p); swiped = false; } }); sb.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') setHot(of(e) || null); }); sb.addEventListener('pointerout', () => setHot(null)); sb.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setHot(of(e)); }); sb.addEventListener('focusout', () => setHot(null));
   addEventListener('keydown', e => {
     if ($('#dlg').open || e.target.matches('input')) return; const k = e.key.toLowerCase(), z = e.ctrlKey || e.metaKey; if (z ? k === 'k' : k === '/') { e.preventDefault(); return openFinder(); } if (k === '?') return helpDialog(); if (tour.on && k === 'escape') return tour.stop(); if (shop.on) { if (k === 'escape') closeShop(); return; }
     if (z && k === 'z') { e.preventDefault(); e.shiftKey ? history(S.next, S.past) : history(S.past, S.next); } else if (z && k === 'y') { e.preventDefault(); history(S.next, S.past); } else if (z || e.altKey) return;
-    else if (k === 'arrowleft') go(-1); else if (k === 'arrowright') go(1); else if (k === 'escape') select(null); else if ((k === 'delete' || k === 'backspace') && S.sel) remove(S.sel.r, S.sel.c); else if (k === 'enter' && e.target === $('#gl')) connect(best()); else if ('+-=0'.includes(k) && !inPhoto()) k === '0' ? whole() : zoomAt(k === '-' ? .8 : 1.25); else if ((k === 'v' || k === 'o') && !S.room) show(k === 'v' ? 'front' : 'top'); else if (k === 'm') { audio.sound.on = !audio.sound.on; toast(audio.sound.on ? 'Ton an' : 'Ton aus'); }
+    else if (k === 'arrowleft') go(-1); else if (k === 'arrowright') go(1); else if (k === 'escape') select(null); else if ((k === 'delete' || k === 'backspace') && S.sel) remove(S.sel.r, S.sel.c); else if (k === 'enter' && e.target === $('#gl')) connect(best()); else if ('+-=0'.includes(k) && !inPhoto()) k === '0' ? whole() : zoomAt(k === '-' ? .8 : 1.25); else if ((k === 'v' || k === 'o') && !S.room) show(k === 'v' ? 'front' : 'top'); else if (k === 'm') { audio.sound.on = !audio.sound.on; toast(audio.sound.on ? T('Ton an') : T('Ton aus')); }
   });
   $('#parts .row').addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaY; } }, { passive: false });
   $('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openPhoto(f); }); $('#plan').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); }); // Foto oder Entwurf wählen, ins Fenster ziehen oder das Foto einfügen
@@ -500,8 +507,18 @@ const best = () => { const l = sockets(); return l.find(p => p.kind === 'right')
 /** Das Modul im Karussell zeigt sich so, wie es an Punkt p landet: Eckstücke gespiegelt, der Aufsatz auf einer 40er-Spalte schmal */
 function lean(p) { const q = mod(); car.mirror = !!q.nook && p?.side === 2; car.out = !!q.nook && !!p?.out; car.slim = !!q.low && !!p && S.d.cols[p.c].w === 40; }
 function setHot(p) { hot = p; const first = p?.kind === 'first'; holo.lockT = first ? 1 : 0; lean(p || best()); if (p) { const b = socketBox(p), all = p.kind === 'foot'; stage.ghost.position.set(all ? (S.b[0] + S.b[3]) / 2 : b.x, all ? .034 : b.y, all ? 0 : b.z); stage.ghost.rotation.y = b.turn & 1 ? -Math.PI / 2 : 0; if (all) stage.ghost.scale.set(S.b[3] - S.b[0] + .06, .066, 2 * Z + .08); else stage.ghost.scale.set(b.w + .012, b.h + .012, 2 * Z + .02); } stage.ghost.visible = !!p && !first; }
-/** Lange Modulnamen: die Schrift wird schmaler, statt abgeschnitten zu werden */
-function fit() { const b = $('#modName b'), box = $('#modName'); for (const w of [125, 112, 100, 88, 75, 62]) { b.style.fontStretch = w + '%'; if (box.scrollWidth <= box.clientWidth) break; } }
+let captioned = '';
+/** Unter dem Karussell: Name des Moduls, daneben der Zähler oder an Ecken der Schalter fürs Eckfeld. Reicht der Platz nicht, wird erst die Schrift schmaler, dann der Text kürzer und nur zuletzt die Schrift kleiner. */
+function caption(q, nr) {
+  const b = $('#modName b'), box = $('#modName'), more = $('#modName small'), j = $('#joint'), t = nameOf(q), tight = () => box.scrollWidth > box.clientWidth;
+  more.textContent = S.row === 3 ? extra(q) : ''; box.ariaLabel = T`${t} hinzufügen`; $('#all').hidden = !!q.nook; $('#all span').textContent = nr; // neben dem Schalter ist kein Platz mehr
+  const key = [t, more.textContent, nr.length, q.nook && S.direct, S.room, $('#what').clientWidth].join(); if (key === captioned) return; captioned = key;
+  const side = T(S.direct ? 'ohne Eckfeld' : 'mit Eckfeld'); j.hidden = !q.nook; j.ariaLabel = T`Ecke ${side}, umschalten`; b.style.fontSize = '';
+  for (const [name, text] of q.nook ? [[t, side], [q.brief, side], [q.brief, T(S.direct ? 'direkt' : 'Eckfeld')]] : [[t, '']]) {
+    b.textContent = name; j.innerHTML = text && text + icon('swap'); for (const w of [125, 112, 100, 88, 75]) { b.style.fontStretch = w + '%'; if (!tight()) return; }
+  }
+  b.style.fontStretch = '62%'; for (let s = 14; tight() && s > 9; s -= .5) b.style.fontSize = s + 'px';
+}
 /** Kopfzeile: der längste Name, der neben die Knöpfe passt */
 function headline(names, size) { const el = $('#infoText'), room = $('#acts').offsetLeft - 22; for (const n of names) { el.textContent = n + size; if (desk.matches ? el.scrollWidth <= el.clientWidth : el.offsetWidth <= room) break; } }
 const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)));
@@ -518,27 +535,29 @@ function refresh() {
   press($$('[data-do=shop]'), () => selling); for (const id of ['#gl', '#nav', '#price', '#steps', '#chip', '#prod', '#sockets', '#pop', '#last', '#rooms', '#ptools', '#tuneBox', '#flip']) $(id).inert = selling; document.body.classList.toggle('prod', !!prod); if (prod) $('#prod b').textContent = prod.name; $('#bag i').textContent = sum || '';
   document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); { const on = S.room && !!S.photo, inn = S.room && !on; $('#rooms').hidden = !inn; if (on !== document.body.classList.contains('photo') || inn !== L?.inn) measure(); press($$('[data-room]'), e => e.dataset.room === S.style); $('#ptools').hidden = !on; $('#tuneBox').hidden = !on || !S.tune; press([$('#tune')], () => S.tune); if (on) tuneText(); } press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
   { const on = S.explode && !selling; if (on !== document.body.classList.contains('apart')) { document.body.classList.toggle('apart', on); $('#parts').inert = !on; $('#nav').inert = on || selling; if (on) listParts(); else marked = null; measure(); } else if (on) { listParts(); spread(!desk.matches); } }
-  document.body.classList.toggle('bent', !!side); if (selling) $('#infoText').textContent = `Shop · ${{ piece: `${pieces.length} Möbel`, module: `${modules.length} Module`, part: `${spares.length} Einzelteile` }[shop.tab]}`; else headline(none ? ['Noch leer'] : [...known?.sku ? [known.name + ' · '] : [], D.kind(S.d) + ' · ', side ? D.shape(S.d) + ' · ' : '', ''], none ? '' : `${w} × ${side ? side + ' × ' : ''}${h}`); const hue = selling ? shop.color : S.color; $('#colName').textContent = hue === null ? 'Bunt' : D.COLORS[hue].name === 'Schwarzgrau' ? 'Grau' : D.COLORS[hue].name;
+  document.body.classList.toggle('bent', !!side); if (selling) $('#infoText').textContent = `Shop · ${{ piece: T`${pieces.length} Möbel`, module: T`${modules.length} Module`, part: T`${spares.length} Einzelteile` }[shop.tab]}`; else headline(none ? [T('Noch leer')] : [...known?.sku ? [known.name + ' · '] : [], D.kind(S.d) + ' · ', side ? D.shape(S.d) + ' · ' : '', ''], none ? '' : `${w} × ${side ? side + ' × ' : ''}${h}`); const hue = selling ? shop.color : S.color; $('#colName').textContent = hue === null ? T('Bunt') : D.COLORS[hue].key === 'grau' ? T('Grau') : D.COLORS[hue].name;
   press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === hue); press($$('#size [data-w]'), e => +e.dataset.w === S.row); $('#size').dataset.at = S.row; press($$('[data-view]'), e => !selling && S[e.dataset.view]); if (S.look === 'front' && !faces().includes(S.face)) { S.face = 0; facing(0); } press($$('[data-look]'), e => S.look === e.dataset.look); press([$('#bullet')], () => S.bullet);
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', !selling && (desk.matches ? e.dataset.mode === S.mode : !anyView)));
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
-  $$('.cartN').forEach(e => { e.textContent = `Warenkorb · ${selling || S.parked.length || loose ? sum : all - (S.row === 3 ? 0 : add)}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : 'Noch leer' : add ? `+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? `${S.parked.length + !none} Möbel` : '', loose ? `${loose} ${loose > 1 ? 'Teile' : 'Teil'}` : ''].filter(Boolean).join(', ') : none ? 'Noch leer' : 'Alles verbunden';
-  $('#price .lab').textContent = deal.open ? 'Teilpreis' : 'Dein Möbel'; $('.pv small').innerHTML = none ? 'inkl. 19 % MwSt.' : (deal.open ? ['inkl. MwSt.,', 'Rest auf Anfrage'] : beside(total())).map(q => `<span>${q}</span>`).join(' '); $('#elems').textContent = `${n} ${n === 1 ? 'Modul' : 'Module'}`; none ? status('Setz dein erstes Modul') : status(add ? t : `${n} ${n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d)}`, true);
-  $('#modName small').textContent = S.row === 3 ? extra(mod()) : ''; $('#modName').ariaLabel = `${t} hinzufügen`; $('#all').hidden = S.row === 2; // neben „mit Eckfeld“ ist kein Platz mehr
-  { const b = $('#modName b'), j = $('#joint'), a = $('#all span'), text = S.row === 2 ? `${S.direct ? 'ohne' : 'mit'} Eckfeld` : '', nr = S.row < 2 ? `${i + 1}/${len}` : ''; if (b.textContent !== t || j.textContent !== text || a.textContent.length !== nr.length) { b.textContent = t; a.textContent = nr; j.hidden = !text; j.innerHTML = text && text + icon('swap'); j.ariaLabel = `Ecke ${text}, umschalten`; fit(); } a.textContent = nr; }
-  $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? 'Material' : 'Farbe';
+  $$('.cartN').forEach(e => { e.textContent = T`Warenkorb · ${selling || S.parked.length || loose ? sum : all - (S.row === 3 ? 0 : add)}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : T('Noch leer') : add ? T`+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? T`${S.parked.length + !none} Möbel` : '', loose ? loose > 1 ? T`${loose} Teile` : T('1 Teil') : ''].filter(Boolean).join(', ') : none ? T('Noch leer') : T('Alles verbunden');
+  $('#price .lab').textContent = deal.open ? T('Teilpreis') : T('Dein Möbel'); $('.pv small').innerHTML = none ? T('inkl. 19 % MwSt.') : (deal.open ? [T('inkl. MwSt.,'), T('Rest auf Anfrage')] : beside(total())).map(q => `<span>${q}</span>`).join(' '); $('#elems').textContent = tally(n); none ? status(T('Setz dein erstes Modul')) : status(add ? t : `${n} ${low(n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d))}`, true);
+  caption(mod(), S.row < 2 ? `${i + 1}/${len}` : '');
+  $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? T('Material') : T('Farbe');
   { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); if (none) [.05, .42, .34].forEach((v, i) => { tintT[i] = v; }); else tintT.forEach((v, i) => { tintT[i] = v / k; }); }
   const step = S.bought ? 3 : S.past.length && S.picked ? 2 : 1; $$('#steps li').forEach((e, k) => { e.className = k < step ? 'done' : k === step ? 'now' : ''; });
-  if (none) { holo.set(mod(), S.mat); const l = D.decode(store.get('last') || ''); $('#last b').textContent = l ? 'Weiterbauen' : 'Beispiel öffnen'; $('#last small').textContent = title(l || D.START()); }
-  S.pts = sockets(); lean(S.pts.find(p => p.kind === 'right') || S.pts[0]); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${t} ${none ? 'auf das Hologramm setzen' : p.kind === 'foot' ? `ab Leiter ${p.c + 1}` : p.kind === 'top' ? p.side ? 'oben auf der Ecke' : `oben auf Spalte ${p.c + 1}` : (p.kind === 'left' ? 'links' : 'rechts') + (p.side ? p.out ? ' über Eck nach außen' : ' über Eck nach innen' : '')}${none ? '' : p.kind === 'foot' ? ' montieren' : ' verbinden'}" style="transform:translate(-99px,0)"></button>`).join(''); S.els = [...$('#sockets').children];
+  if (none) { holo.set(mod(), S.mat); const l = D.decode(store.get('last') || ''); $('#last b').textContent = l ? T('Weiterbauen') : T('Beispiel öffnen'); $('#last small').textContent = title(l || D.START()); }
+  S.pts = sockets(); lean(S.pts.find(p => p.kind === 'right') || S.pts[0]); $('#sockets').innerHTML = S.pts.map((p, k) => `<button data-k="${k}" aria-label="${none ? T`${t} auf das Hologramm setzen` : offer(p, t)}" style="transform:translate(-99px,0)"></button>`).join(''); S.els = [...$('#sockets').children];
 }
+/** Was ein Punkt mit dem gewählten Modul macht, für Vorleseprogramme */
+const offer = (p, t) => p.kind === 'foot' ? T`${t} ab Leiter ${p.c + 1} montieren` : p.kind === 'top' ? p.side ? T`${t} oben auf der Ecke verbinden` : T`${t} oben auf Spalte ${p.c + 1} verbinden`
+  : p.kind === 'left' ? !p.side ? T`${t} links verbinden` : p.out ? T`${t} links über Eck nach außen verbinden` : T`${t} links über Eck nach innen verbinden` : !p.side ? T`${t} rechts verbinden` : p.out ? T`${t} rechts über Eck nach außen verbinden` : T`${t} rechts über Eck nach innen verbinden`;
 /** Kleingedrucktes neben dem Namen eines Extras: was es kostet oder wo es passt */
-const extra = q => hollow() ? !isFoot(q) ? 'auf 40 oder 80\u00a0cm' : q.foot ? `ab ${euro(D.footPrice(single(), q.foot))}` : 'immer dabei' : !isFoot(q) ? fits(q) ? 'auf 40 oder 80\u00a0cm' : 'passt hier nicht' : q.foot === (S.d.foot || 0) ? 'montiert' : !fits(q) ? 'nicht mit Ecke' : (n => `${n < 0 ? '−' : '+'}${euro(Math.abs(n))}`)(D.footPrice(S.d, q.foot));
+const extra = q => hollow() ? !isFoot(q) ? T('auf 40 oder 80\u00a0cm') : q.foot ? T`ab ${euro(D.footPrice(single(), q.foot))}` : T('immer dabei') : !isFoot(q) ? fits(q) ? T('auf 40 oder 80\u00a0cm') : T('passt hier nicht') : q.foot === (S.d.foot || 0) ? T('montiert') : !fits(q) ? T('nicht mit Ecke') : (n => `${n < 0 ? '−' : '+'}${euro(Math.abs(n))}`)(D.footPrice(S.d, q.foot));
 function popover() {
   const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = cellAt(s), col = S.d.cols[s.c], w = wOf(s.c), h = tall(m);
   stage.select.position.set(...at(s.c, colX(s.c) + w / 2, levelY(s.r) + h / 2, .003)); stage.select.rotation.y = turnOf(s.c) & 1 ? -Math.PI / 2 : 0; stage.select.scale.set(w + .012, h + .012, 2 * Z + .02);
   const row = S.mode === 'color' && desk.matches ? D.COLORS.map(swatch).join('') : S.mode === 'mat' ? D.MATERIALS.map((q, i) => `<button class="tb" data-m="${i}" aria-pressed="${m.m === i}"><i class="chipm m${i}"></i>${q.name}</button>`).join('') : '';
-  p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? 'Schließen' : 'Öffnen'}</button>` : ''}${m.t === D.LOW ? '' : '<button class="tb" data-p="swap" data-i="swap">Tauschen</button>'}${col.k ? '' : `<button class="tb" data-p="wide" data-i="wide" aria-label="Spalte auf ${120 - col.w} cm Breite umschalten">Auf ${120 - col.w} cm</button>`}<button class="tb" data-p="del" data-i="trash">Entfernen</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
+  p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? T('Schließen') : T('Öffnen')}</button>` : ''}${m.t === D.LOW ? '' : `<button class="tb" data-p="swap" data-i="swap">${T('Tauschen')}</button>`}${col.k ? '' : `<button class="tb" data-p="wide" data-i="wide" aria-label="${T`Spalte auf ${120 - col.w} cm Breite umschalten`}">${T`Auf ${120 - col.w} cm`}</button>`}<button class="tb" data-p="del" data-i="trash">${T('Entfernen')}</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
 }
 
 // ---------- Fenster ----------
@@ -550,53 +569,54 @@ const outside = () => outer(engine).map(v => Math.round(v * 100)).join(' × ') +
 /** Läuft die Seite unter eigener Adresse? In der Vorschau und als einzelne Datei nicht. Woher jemand kommt, zählt nicht: Auch ein Link aus der Claude-App führt hierher. */
 const web = /^https?:/.test(location.protocol) && !/claude/.test(location.hostname) && self === top;
 const title = (d, bare) => { const q = D.size(d), known = lookup(d), n = known?.sku ? known.name : D.count(d) === 1 ? D.TYPES[d.cols[0].cells[0].t].name : D.kind(d); return bare ? n : `${n} ${q.w}\u00a0×\u00a0${q.side ? q.side + '\u00a0×\u00a0' : ''}${q.h}`; };
-const partsList = d => `<details><summary>Stückliste</summary><table>${D.bom(d).items.map(i => `<tr><td>${i.quantity.toLocaleString('de-DE')}</td><td>${esc(i.name)}</td><td>${euro(i.total)}</td></tr>`).join('')}${D.asked(d).map(([name, k]) => `<tr><td>${k}</td><td>${esc(name)}</td><td>auf Anfrage</td></tr>`).join('')}</table><button class="btn w" data-a="csv" data-i="save">Als Tabelle sichern</button></details>`;
-const WHEN = `<details><summary>Lieferzeit: ${TIMES.short}</summary><p>${TIMES.long}</p></details>`;
+const partsList = d => `<details><summary>${T('Stückliste')}</summary><table>${D.bom(d).items.map(i => `<tr><td>${i.quantity.toLocaleString(LOCALE)}</td><td>${esc(T(i.name))}</td><td>${euro(i.total)}</td></tr>`).join('')}${D.asked(d).map(([name, k]) => `<tr><td>${k}</td><td>${esc(T(name))}</td><td>${T('auf Anfrage')}</td></tr>`).join('')}</table><button class="btn w" data-a="csv" data-i="save">${T('Als Tabelle sichern')}</button></details>`;
+const WHEN = `<details><summary>${T`Lieferzeit: ${TIMES.short}`}</summary><p>${TIMES.long}</p></details>`;
 /** Preis eines Entwurfs in Worten */
-const worth = d => { const { sum, open } = D.cost(d); return euro(sum) + (open ? ', Rest auf Anfrage' : ''); };
+const worth = d => { const { sum, open } = D.cost(d); return euro(sum) + (open ? T(', Rest auf Anfrage') : ''); };
+const tally = n => n === 1 ? T('1 Modul') : T`${n} Module`;
 /** Zweite Zeile im Warenkorb: Anzahl und, wenn alles gleich ist, die Farbe */
-const about = d => { const n = D.count(d), c = new Set(d.cols.flatMap(q => q.cells.map(m => m.m ? 9 : m.c))); return `${n} ${n === 1 ? 'Modul' : 'Module'}${c.size === 1 && !c.has(9) ? `, ${D.COLORS[[...c][0]].name}` : ''}${d.foot ? `, ${D.FEET[d.foot].name}` : ''}`; };
+const about = d => { const n = D.count(d), c = new Set(d.cols.flatMap(q => q.cells.map(m => m.m ? 9 : m.c))); return tally(n) + (c.size === 1 && !c.has(9) ? `, ${low(D.COLORS[[...c][0]].name)}` : '') + (d.foot ? `, ${low(D.FEET[d.foot].name)}` : ''); };
 /** Warenkorb: das Möbel auf der Bühne, fertige Möbel aus dem Shop und Einzelteile */
 function cartDialog() {
-  const none = hollow(), loose = bits(); if (none && !S.parked.length && !loose.length) return shop.on ? toast('Dein Warenkorb ist noch leer') : blocked(); S.bought = !none; refresh(); const all = delivery(total()), open = [S.d, ...S.parked.map(D.decode)].some(d => D.cost(d).open); // ein direkter Eckanschluss macht aus der Bestellung eine Anfrage
+  const none = hollow(), loose = bits(); if (none && !S.parked.length && !loose.length) return shop.on ? toast(T('Dein Warenkorb ist noch leer')) : blocked(); S.bought = !none; refresh(); const all = delivery(total()), open = [S.d, ...S.parked.map(D.decode)].some(d => D.cost(d).open); // ein direkter Eckanschluss macht aus der Bestellung eine Anfrage
   const views = [], pic = v => v ? `<canvas width="184" height="128" data-pic="${views.push(v) - 1}" aria-hidden="true"></canvas>` : '<i class="nopic"></i>', sets = [...S.parked.reduce((m, c) => m.set(c, (m.get(c) || 0) + 1), new Map())], y = $('#dlg').open ? $('#dlgIn').scrollTop : 0;
   const row = (v, name, sub, sum, act = '') => `<div class="line">${pic(v)}<div><b>${esc(name)}</b><small>${sub}</small></div><div class="n"><span>${euro(sum)}</span>${act}</div></div>`;
-  dialog(`<h2>Warenkorb</h2>${none ? '' : row({ code: D.encode(S.d) }, title(S.d), `${about(S.d)}, auf der Bühne${D.cost(S.d).open ? ', Teilpreis' : ''}`, price)}${sets.map(([c, n], i) => { const d = D.decode(c); return row({ code: c }, title(d), about(d) + (D.cost(d).open ? ', Teilpreis' : ''), priceOf(c) * n, stepper(`s${i}`, n, true)); }).join('')}${loose.map(([a, n]) => { const { part: q, o, c } = origin(a.artNr); return row(q.plain ? null : { part: q.id, o, c, paint: !!q.paint }, a.name, a.packSize > 1 ? `${a.packSize} Stück je Set` : a.artNr, a.price * n, stepper(a.artNr, n, true)); }).join('')}
-    ${none ? '' : partsList(S.d)}${open ? '' : `${WHEN}<dl class="cost"><div><dt>Warenwert</dt><dd>${euro(all.goods)}</dd></div><div><dt>Versand${all.gap ? `<small>Ab ${FREE}\u00a0€ gratis, dir fehlen ${euro(all.gap)}</small>` : ''}</dt><dd>${all.ship ? euro(all.ship) : 'gratis'}</dd></div></dl>`}<div class="sum"><span>${open ? 'Bekannte Teile' : 'Gesamt'}</span><b>${euro(open ? all.goods : all.all)}</b></div><small class="fine">inkl. 19 % MwSt. ${open ? 'Dazu kommen Eckbeschläge und Bearbeitung, Preis auf Anfrage. Versand, Lieferzeit und Gesamtpreis bestätigen wir im Angebot.' : 'Lieferung nur innerhalb Deutschlands.'}</small>
-    <button class="btn w" data-a="more" data-i="${shop.on ? 'shop' : 'plus'}">${shop.on ? 'Weiter einkaufen' : 'Weiteres Möbel bauen'}</button><button class="cta w" data-a="pay">${open ? 'Angebot anfragen' : 'Zur Kasse'}</button><p id="pay" hidden role="status">Vorschau: ${open ? 'Die Anfrage ist noch nicht mit dem Shop verbunden. Es wurde nichts verschickt.' : 'Die Kasse ist noch nicht mit dem Shop verbunden. Es wurde nichts bestellt.'}</p>`,
+  dialog(`<h2>${T('Warenkorb')}</h2>${none ? '' : row({ code: D.encode(S.d) }, title(S.d), T`${about(S.d)}, auf der Bühne${D.cost(S.d).open ? T(', Teilpreis') : ''}`, price)}${sets.map(([c, n], i) => { const d = D.decode(c); return row({ code: c }, title(d), about(d) + (D.cost(d).open ? T(', Teilpreis') : ''), priceOf(c) * n, stepper(`s${i}`, n, true)); }).join('')}${loose.map(([a, n]) => { const { part: q, o, c } = origin(a.artNr); return row(q.plain ? null : { part: q.id, o, c, paint: !!q.paint }, T(a.name), a.packSize > 1 ? T`${a.packSize} Stück je Set` : a.artNr, a.price * n, stepper(a.artNr, n, true)); }).join('')}
+    ${none ? '' : partsList(S.d)}${open ? '' : `${WHEN}<dl class="cost"><div><dt>${T('Warenwert')}</dt><dd>${euro(all.goods)}</dd></div><div><dt>${T('Versand')}${all.gap ? `<small>${T`Ab ${FREE}\u00a0€ gratis, dir fehlen ${euro(all.gap)}`}</small>` : ''}</dt><dd>${all.ship ? euro(all.ship) : T('gratis')}</dd></div></dl>`}<div class="sum"><span>${open ? T('Bekannte Teile') : T('Gesamt')}</span><b>${euro(open ? all.goods : all.all)}</b></div><small class="fine">${T`inkl. 19 % MwSt. ${open ? T('Dazu kommen Eckbeschläge und Bearbeitung, Preis auf Anfrage. Versand, Lieferzeit und Gesamtpreis bestätigen wir im Angebot.') : T('Lieferung nur innerhalb Deutschlands.')}`}</small>
+    <button class="btn w" data-a="more" data-i="${shop.on ? 'shop' : 'plus'}">${shop.on ? T('Weiter einkaufen') : T('Weiteres Möbel bauen')}</button><button class="cta w" data-a="pay">${open ? T('Angebot anfragen') : T('Zur Kasse')}</button><p id="pay" hidden role="status">${T`Vorschau: ${open ? T('Die Anfrage ist noch nicht mit dem Shop verbunden. Es wurde nichts verschickt.') : T('Die Kasse ist noch nicht mit dem Shop verbunden. Es wurde nichts bestellt.')}`}</p>`,
   { csv: saveTable, qty: (v, b) => {
     const k = b.dataset.k; if (/^s\d/.test(k)) { const c = sets[+k.slice(1)][0]; if (+v > 0) S.parked.push(c); else S.parked.splice(S.parked.lastIndexOf(c), 1); } else { const n = Math.min(99, S.extra[k] + +v); if (n > 0) S.extra[k] = n; else delete S.extra[k]; }
-    keep(); audio.tick(); refresh(); if (hollow() && !S.parked.length && !bits().length) { closeDialog(); return toast('Dein Warenkorb ist leer'); } cartDialog(); $(`#dlgIn [data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true });
+    keep(); audio.tick(); refresh(); if (hollow() && !S.parked.length && !bits().length) { closeDialog(); return toast(T('Dein Warenkorb ist leer')); } cartDialog(); $(`#dlgIn [data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true });
   }, more: () => { closeDialog(); if (shop.on) return; if (!hollow()) S.parked.push(D.encode(S.d)); S.past = []; load(D.EMPTY()); S.past = []; S.next = []; S.bought = false; refresh(); }, pay: () => { $('#pay').hidden = false; $('#pay').scrollIntoView({ block: 'nearest' }); } });
   $('#dlgIn').scrollTop = y; shop.fill($$('#dlgIn [data-pic]').map((cv, i) => [cv, views[i]]));
 }
 function saveDialog() {
   const none = hollow(), code = D.encode(S.d), list = (store.get('designs') || []).filter(q => q && D.decode(q.code) && q.code !== code); if (!none) list.unshift({ code, img: snap() }); const ok = store.set('designs', list.slice(0, 12)); warm(); const show = () => {
-    const l = store.get('designs') || []; dialog(`<h2>${none ? 'Deine Entwürfe' : ok ? 'Gespeichert' : 'Nur bis zum Schließen gemerkt'}</h2>${l.map((q, i) => `<div class="line">${/^data:image\/jpeg;base64,[\w+/=]+$/.test(q.img) ? `<img src="${q.img}" alt="">` : `<canvas width="184" height="128" data-code="${q.code}" aria-hidden="true"></canvas>`}<div><b>${title(D.decode(q.code))}</b><small>${worth(D.decode(q.code))}</small></div>${q.code === D.encode(S.d) ? '' : `<button class="btn" data-a="load" data-v="${i}">Laden</button>`}<button class="rd" data-a="del" data-v="${i}" aria-label="Löschen">${icon('trash')}</button></div>`).join('') || '<p>Noch keine Entwürfe.</p>'}${none ? OPEN : '<button class="btn w" data-a="share" data-i="share">Entwurf teilen</button><div class="two"><button class="btn" data-a="file" data-i="save">Datei sichern</button><button class="btn" data-a="plan" data-i="load">Datei öffnen</button></div>'}<p>Deine Entwürfe bleiben auf diesem Gerät. Mit einer Datei nimmst du sie auf ein anderes mit.</p>`,
+    const l = store.get('designs') || []; dialog(`<h2>${none ? T('Deine Entwürfe') : ok ? T('Gespeichert') : T('Nur bis zum Schließen gemerkt')}</h2>${l.map((q, i) => `<div class="line">${/^data:image\/jpeg;base64,[\w+/=]+$/.test(q.img) ? `<img src="${q.img}" alt="">` : `<canvas width="184" height="128" data-code="${q.code}" aria-hidden="true"></canvas>`}<div><b>${title(D.decode(q.code))}</b><small>${worth(D.decode(q.code))}</small></div>${q.code === D.encode(S.d) ? '' : `<button class="btn" data-a="load" data-v="${i}">${T('Laden')}</button>`}<button class="rd" data-a="del" data-v="${i}" aria-label="${T('Löschen')}">${icon('trash')}</button></div>`).join('') || `<p>${T('Noch keine Entwürfe.')}</p>`}${none ? OPEN : `<button class="btn w" data-a="share" data-i="share">${T('Entwurf teilen')}</button><div class="two"><button class="btn" data-a="file" data-i="save">${T('Datei sichern')}</button><button class="btn" data-a="plan" data-i="load">${T('Datei öffnen')}</button></div>`}<p>${T('Deine Entwürfe bleiben auf diesem Gerät. Mit einer Datei nimmst du sie auf ein anderes mit.')}</p>`,
     { share: shareDialog, file: savePlan, plan: choosePlan, load: i => { closeDialog(); load(D.decode(l[i].code)); }, del: i => { l.splice(+i, 1); store.set('designs', l); show(); } }); shop.fill($$('#dlgIn [data-code]').map(cv => [cv, { code: cv.dataset.code }])); }; show();
 }
-const OPEN = '<button class="btn w" data-a="plan" data-i="load">Datei öffnen</button>', choosePlan = () => $('#plan').click();
+const OPEN = `<button class="btn w" data-a="plan" data-i="load">${T('Datei öffnen')}</button>`, choosePlan = () => $('#plan').click();
 /** Sichert Text als Datei auf dem Gerät */
 async function put(end, text, type, ok) {
-  const save = await saver(); if (!save) return toast('Hier lässt sich nichts sichern. Nimm „Entwurf teilen“.');
-  try { await save(named(end), new Blob([text], { type })); toast(ok); } catch (e) { if (e?.code !== 'declined') toast('Die Datei ließ sich nicht sichern'); }
+  const save = await saver(); if (!save) return toast(T('Hier lässt sich nichts sichern. Nimm „Entwurf teilen“.'));
+  try { await save(named(end), new Blob([text], { type })); toast(ok); } catch (e) { if (e?.code !== 'declined') toast(T('Die Datei ließ sich nicht sichern')); }
 }
 const named = end => `SIMPLI-${title(S.d).replace(/[^\wäöüÄÖÜß]+/g, '-')}.${end}`;
-const saveTable = () => put('csv', csv(S.d), 'text/csv;charset=utf-8', 'Stückliste gesichert'), savePlan = () => put('json', toFile(S.d, title(S.d).replace(/\u00a0/g, ' ')), 'application/json', 'Entwurf als Datei gesichert');
+const saveTable = () => put('csv', csv(S.d), 'text/csv;charset=utf-8', T('Stückliste gesichert')), savePlan = () => put('json', toFile(S.d, title(S.d).replace(/\u00a0/g, ' ')), 'application/json', T('Entwurf als Datei gesichert'));
 /** Öffnet einen Entwurf aus Datei, Link oder Code. Weitere Möbel aus derselben Datei kommen zu den gespeicherten Entwürfen. */
 function openPlan(text) {
   let r; try { r = read(text); } catch (e) { return toast(e.message); }
   const [d, ...more] = r.designs, n = r.lost, k = more.length; if (shop.on) closeShop(); if ($('#dlg').open) closeDialog(); load(d);
   if (k) store.set('designs', [...more.map(q => ({ code: D.encode(q), img: '' })), ...(store.get('designs') || [])].slice(0, 12));
-  toast(k ? `Geöffnet. ${k === 1 ? 'Ein weiteres Möbel liegt' : `${k} weitere Möbel liegen`} unter „Speichern“.` : n ? `Geöffnet. ${n === 1 ? 'Ein Aufsatz passt so nicht und fehlt' : `${n} Aufsätze passen so nicht und fehlen`}.` : r.flat ? 'Geöffnet. Doppelt hohe Fächer sind jetzt 40 cm hoch.' : 'Entwurf geöffnet');
+  toast(k ? T`Geöffnet. ${k === 1 ? T('Ein weiteres Möbel liegt') : T`${k} weitere Möbel liegen`} unter „Speichern“.` : n ? T`Geöffnet. ${n === 1 ? T('Ein Aufsatz passt so nicht und fehlt') : T`${n} Aufsätze passen so nicht und fehlen`}.` : r.flat ? T('Geöffnet. Doppelt hohe Fächer sind jetzt 40 cm hoch.') : T('Entwurf geöffnet'));
 }
-async function openFile(f) { if (!f) return; audio.unlock(); if (f.size > LIMIT) return toast('Diese Datei ist zu groß für einen Entwurf'); openPlan(await f.text().catch(() => '')); }
+async function openFile(f) { if (!f) return; audio.unlock(); if (f.size > LIMIT) return toast(T('Diese Datei ist zu groß für einen Entwurf')); openPlan(await f.text().catch(() => '')); }
 function shareDialog() {
   const code = D.encode(S.d), link = location.origin + location.pathname + '#m-' + code;
-  const code_ = `<div class="field"><input id="code" placeholder="Code oder Link einfügen" aria-label="Code oder Link einfügen" autocomplete="off" spellcheck="false"><button class="btn" data-a="load">Öffnen</button></div>`;
-  dialog(hollow() ? `<h2>Entwurf öffnen</h2><p>Hast du einen Code bekommen? Hier öffnet er genau dieses Möbel.</p>${code_}${OPEN}` : `<h2>Entwurf teilen</h2><div class="line"><img src="${snap()}" alt=""><div><b>${title(S.d)}</b><small>${worth(S.d)}</small></div></div><div class="field"><input readonly value="${web ? esc(link) : code}" aria-label="${web ? 'Link' : 'Code'}"><button class="btn" data-a="copy" data-i="copy">Kopieren</button></div>
-    <p>${web ? 'Wer den Link öffnet, sieht genau dieses Möbel.' : 'Mit diesem Code öffnet jeder im Konfigurator genau dieses Möbel.'}</p>${code_}`,
-  { copy: () => copy(web ? link : code, web ? 'Link kopiert' : 'Code kopiert'), load: typed, plan: choosePlan }); $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') typed(); });
+  const code_ = `<div class="field"><input id="code" placeholder="${T('Code oder Link einfügen')}" aria-label="${T('Code oder Link einfügen')}" autocomplete="off" spellcheck="false"><button class="btn" data-a="load">${T('Öffnen')}</button></div>`;
+  dialog(hollow() ? `<h2>${T('Entwurf öffnen')}</h2><p>${T('Hast du einen Code bekommen? Hier öffnet er genau dieses Möbel.')}</p>${code_}${OPEN}` : `<h2>${T('Entwurf teilen')}</h2><div class="line"><img src="${snap()}" alt=""><div><b>${title(S.d)}</b><small>${worth(S.d)}</small></div></div><div class="field"><input readonly value="${web ? esc(link) : code}" aria-label="${web ? 'Link' : 'Code'}"><button class="btn" data-a="copy" data-i="copy">${T('Kopieren')}</button></div>
+    <p>${web ? T('Wer den Link öffnet, sieht genau dieses Möbel.') : T('Mit diesem Code öffnet jeder im Konfigurator genau dieses Möbel.')}</p>${code_}`,
+  { copy: () => copy(web ? link : code, web ? T('Link kopiert') : T('Code kopiert')), load: typed, plan: choosePlan }); $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') typed(); });
 }
 const typed = () => { const v = $('#code').value; if (v.trim()) openPlan(v); else $('#code').focus(); };
 
@@ -608,8 +628,8 @@ function picture() {
 async function pictureDialog() {
   const blob = await new Promise(ok => picture().toBlob(ok, 'image/jpeg', .93)), url = URL.createObjectURL(blob), name = named('jpg'), file = new File([blob], name, { type: 'image/jpeg' });
   const share = self === top && navigator.canShare?.({ files: [file] }), save = await saver();
-  dialog(`<h2>Dein Zimmer</h2><img class="shot" src="${url}" alt="Dein Möbel in deinem Zimmer"><div class="two">${save ? '<button class="cta" data-a="save" data-i="save">Bild sichern</button>' : ''}${share ? '<button class="btn" data-a="share" data-i="share">Teilen</button>' : ''}</div>${save ? '' : '<p>Halte das Bild gedrückt, um es zu sichern.</p>'}`,
-    { save: async () => { try { await save(name, blob); toast('Bild gesichert'); } catch (e) { if (e?.code !== 'declined') toast('Halte das Bild gedrückt, um es zu sichern'); } }, share: () => navigator.share({ files: [file] }).catch(() => {}) });
+  dialog(`<h2>${T('Dein Zimmer')}</h2><img class="shot" src="${url}" alt="${T('Dein Möbel in deinem Zimmer')}"><div class="two">${save ? `<button class="cta" data-a="save" data-i="save">${T('Bild sichern')}</button>` : ''}${share ? `<button class="btn" data-a="share" data-i="share">${T('Teilen')}</button>` : ''}</div>${save ? '' : `<p>${T('Halte das Bild gedrückt, um es zu sichern.')}</p>`}`,
+    { save: async () => { try { await save(name, blob); toast(T('Bild gesichert')); } catch (e) { if (e?.code !== 'declined') toast(T('Halte das Bild gedrückt, um es zu sichern')); } }, share: () => navigator.share({ files: [file] }).catch(() => {}) });
   $('#dlg').addEventListener('close', () => setTimeout(() => URL.revokeObjectURL(url), 1000), { once: true });
 }
 let host = null; const warm = () => host ||= window.claude?.use ? claude.use('downloads').catch(() => null) : Promise.resolve(null);
@@ -628,7 +648,7 @@ function wake() { if (intro) { intro = false; skip = true; } if (dolly) dolly.ra
 /** Beim ersten Besuch am Handy zeigt ein Fingerabdruck einmal, wie ein Modul ans Möbel kommt */
 let hintAt = calm || store.get('hint') || !matchMedia('(pointer:coarse)').matches ? 1e9 : 0;
 function hint() {
-  hintAt = 1e9; const p = S.pts.find(p => p.kind === 'top') || S.pts[0]; if (p?.x === undefined) return; store.set('hint', 1); toast(hollow() ? 'Zieh ein Modul auf das Hologramm' : 'Zieh ein Modul ans Möbel');
+  hintAt = 1e9; const p = S.pts.find(p => p.kind === 'top') || S.pts[0]; if (p?.x === undefined) return; store.set('hint', 1); toast(hollow() ? T('Zieh ein Modul auf das Hologramm') : T('Zieh ein Modul ans Möbel'));
   const f = (x, y, s, opacity, offset, easing = 'ease') => ({ transform: `translate(${x}px,${y}px) scale(${s})`, opacity, offset, easing }), a = [L.cx, L.y], b = [p.x, p.y];
   $('#tip').animate([f(...a, 1.6, 0, 0), f(...a, 1, 1, .16), f(...a, .86, 1, .26, 'cubic-bezier(.55,0,.2,1)'), f(...b, .86, 1, .72), f(...b, 1, 1, .82), f(...b, 1.9, 0, 1)], { duration: 2000, iterations: 2 });
 }
@@ -717,7 +737,7 @@ function pointer() {
 function moveIn(real) {
   if (goal && clock > glideAt && !S.hide) { const q = spot(); S.glide = { from: [q.u, q.d], to: goal, t: 0 }; goal = null; audio.whoosh(true, .07); }
   if (S.glide) { const g = S.glide; g.t = Math.min(1, g.t + real / 1.05); const e = g.t * g.t * g.t * (g.t * (6 * g.t - 15) + 10); S.place.u = g.from[0] + (g.to[0] - g.from[0]) * e; S.place.d = 1 / (1 / g.from[1] + (1 / g.to[1] - 1 / g.from[1]) * e); if (g.t === 1) { S.glide = null; hug(atWall); } return; }
-  if (S.turning && G?.push && clock - G.push > .85) { cling(false); regrab(G.lx, G.ly); toast('Wand gelöst. Unter „Anpassen“ schaltest du sie wieder ein.'); }
+  if (S.turning && G?.push && clock - G.push > .85) { cling(false); regrab(G.lx, G.ly); toast(T('Wand gelöst. Unter „Anpassen“ schaltest du sie wieder ein.')); }
   const k = 1 - Math.exp(-15 * real); S.place.u -= S.slip[0] * k; S.place.d -= S.slip[1] * k; S.slip[0] *= 1 - k; S.slip[1] *= 1 - k;
   if (S.swing !== null) { const t = damp(S.place.turn, S.swing, 11, real), done = Math.abs(t - S.swing) < .003; S.place.turn = done ? S.swing : t; if (done) S.swing = null; } hug();
 }
@@ -729,7 +749,7 @@ function step(real) {
   slow = damp(slow, skip ? 2.1 : intro && S.bullet ? .92 : film ? (air < .46 ? 1.05 : air < .98 ? .30 : .80) : 1, 10, real); const dt = real * slow;
   engine.x.set_targets(S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
   for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); if (k < 8) audio.click(k, f); if (!calm && !S.room) stage.spark(x + (k === 7 ? 0 : (Math.random() - .5) * .3), y, z + (k === 6 ? .02 : 0), k === 6 ? 16 : k === 7 ? 2 : 3, k === 6 ? .8 : .45); if (k === 6) punch = Math.max(punch, .5); }
-  if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; if (S.bullet) kinoUntil = clock + .45; refresh(); status('Verbunden'); setTimeout(refresh, 1300); } }
+  if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; if (S.bullet) kinoUntil = clock + .45; refresh(); status(T('Verbunden')); setTimeout(refresh, 1300); } }
   if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || shop?.on || kinoNow() || S.lift || tour.on || $('#dlg').open) hintAt = clock + 1.4; else if (clock > hintAt) hint(); }
   if (S.scan) { const a = S.scan.t; S.scan.t += real; if (a < 0 && S.scan.t >= 0) trace(true); if (S.scan.t > 1.35) { trace(false); arrive(); } }
   { const g = S.guide, on = inPhoto(), move = on && (S.turning || S.spin), b = S.b; g.grid = damp(g.grid, on && (move || S.tune) ? 1 : 0, move ? 9 : 4, real); g.ring = damp(g.ring, on && !S.clean && !S.scan ? (move ? 1 : .5) : 0, 7, real); g.r = damp(g.r, Math.hypot(b[3] - b[0], b[5] - b[2]) / 2 + .09, 6, real); g.wave = g.wave < 4.5 && g.wave >= 0 ? g.wave + real * 2.6 : -9; g.hit = damp(g.hit, 0, 2.4, real); g.foot = damp(g.foot, on && !S.scan ? Math.max(g.hit * 1.4, move ? Object.keys(S.dock).length ? .95 : .4 : 0) : 0, 12, real); if (on) moveIn(real); S.solid = S.hide ? 0 : damp(S.solid ?? 1, 1, 3, real);
@@ -836,4 +856,4 @@ function loop(t) {
   else if (!held && !$('#dlg').open) { const r = sharp.feed(raw, t, ratio); if (r !== ratio) { finer = r; finerAt = t; } }
 }
 window.simpli = { S, tilt, get shop() { return shop; }, get camera() { return camera; }, openShop, closeShop, showPiece, backToShop, get holo() { return holo; }, get dolly() { return dolly; }, set dolly(v) { dolly = v; }, dollyTo, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { held = true; for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
-boot().catch(e => { console.error(e); $('#load').innerHTML = '<b>SIMPLI</b><span>3D startet in diesem Browser nicht. Bitte einmal neu laden.</span>'; });
+boot().catch(e => { console.error(e); $('#load').innerHTML = `<b>SIMPLI</b><span>${T('3D startet in diesem Browser nicht. Bitte einmal neu laden.')}</span>`; });
