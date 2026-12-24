@@ -1,0 +1,163 @@
+// Shop: Jede Kachel ist ein echtes 3D-Bild. Eine Leinwand zeichnet alle nacheinander, jede Kachel behält ihre Kopie.
+// Beim Rollen sieht man von oben nach unten anders auf die Möbel, wie auf eine Wand voller Schaukästen.
+import { createEngine, palette, centre } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js';
+import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data.js'; import { $, euro, esc, icon, icons, dialog } from './ui.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const TINT = D.COLORS.map(c => { const n = parseInt(c.hex.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); }), STEEL = [.30, .34, .40];
+/** Farbe eines Einzelteils, solange keine gewählt ist */
+const HUES = { flaeche: 3, klapp: 5, tuer: 4, sfront: 6, front: 2, schloss: 1 }, MIN = { piece: 1, module: .8, part: 0 }, PAD = { x: 16, top: 26, bottom: 64 };
+/** Stimmung eines Bildes: die mittlere Farbe der Module, wie auf der Bühne */
+const tintOf = d => { const o = [0, 0, 0]; let k = 0; d.cols.forEach(q => q.cells.forEach(m => { const g = m.m ? .4 : 1; TINT[m.c].forEach((v, i) => { o[i] += v * g; }); k += g; })); return o.map(v => v / k); };
+const prices = new Map(); /** Preis zu einem Kurzcode, gemerkt */
+export const priceOf = code => { if (!prices.has(code)) prices.set(code, D.bom(D.decode(code)).totalPrice); return prices.get(code); };
+
+/** hooks: day() ist es Tag, turn() anderes Regal, tick() Klick, pick(kachel, code) Möbel gewählt, module(it, farbe) Modul gewählt, add(was, kachel) in den Warenkorb, later() Bühne neu zeichnen */
+export function createShop({ stage, wasm, tilt, calm, hooks }) {
+  const root = $('#shop'), scroll = $('#shopScroll'), grid = $('#grid'), cats = $('#cats'), tabs = $('#tabs'), gl = stage.R.domElement, wideQ = matchMedia('(min-width:1000px) and (min-height:620px)');
+  const Q = { on: false, covers: false, tab: 'piece', cat: '', color: null, tiles: {}, tops: {}, list: [], dpr: 2, gw: 1, vh: 1, y0: 0, quota: 2, hover: null, sheet: null };
+  let engine = null, kit = null, props = null, loading = null;
+  /** Zweiter Kern nur für die Bilder, damit das Möbel auf der Bühne unberührt bleibt */
+  const load = () => loading ||= createEngine(wasm).then(e => { palette(e); const g = new stage.THREE.Group(); g.visible = false; stage.scene.add(g); props = createProps(stage); kit = stage.kit(e, g, { skip: ['thread'] }); engine = e; });
+
+  // ---------- Bilder ----------
+  /** Stellt auf, was ein Bild zeigen soll: ein Möbel { d, open } oder ein Einzelteil { part, o, c } */
+  function pose(v) {
+    if (v.part) return [props.kit, props.pose(v.part, v.o, v.c)]; const x = engine.x, io = engine.io; engine.setGrid(v.d, centre(v.d)); x.rebuild(3, 0, 0); x.clear_open();
+    if (v.open) v.d.cols.forEach((q, c) => q.cells.forEach((m, r) => { if (D.hasFront(m.t)) x.set_open(r, c, v.open); })); x.update(1, 99); kit.sync(); x.bounds(); const L = Math.max(io[6], io[7]), out = (v.open || 0) * ([7, 8].includes(v.d.cols[0].cells[0].t) ? .28 : .36);
+    return [kit, [...io.subarray(0, 5), io[5] + out, L, L ? (io[2] + io[5]) / 2 : out / 2, io[6], io[7]]];
+  }
+  function draw(cv, v, o) { const [q, b] = pose(v), w = cv.width, h = cv.height; if (!stage.shoot(q, b, w, h, o)) return false; cv.getContext('2d', { alpha: false }).drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h); return true; }
+  /** Was eine Kachel gerade zeigt */
+  function look(it) {
+    if (it.kind === 'part') { const c = it.paint || it.id === 'schloss' ? Q.color ?? HUES[it.id] ?? 0 : 0, l = variants(it, D.COLORS[it.paint ? c : 0].key).map(a => a.price), a = Math.min(...l), o = defaults(it); return { key: it.id + c, v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, c, price: (Math.max(...l) > a ? 'ab ' : '') + euro(a) }; }
+    const code = Q.color === null ? it.code : hue(it.code, Q.color); if (it.shown?.code !== code) { const d = D.decode(code); it.shown = { code, key: code, v: { d }, tint: tintOf(d), c: d.cols[0].cells[0].c, price: euro(priceOf(code)) }; } return it.shown;
+  }
+  /** Zweite Zeile: Maße oder Packung */
+  const meta = it => { if (it.kind !== 'part') return `${it.size} cm`; const o = it.opts.find(([k]) => k === 'h' || k === 'w'); if (o) { const l = o[2].map(q => q[0]).sort((a, b) => a - b); return l.length > 2 ? `${l[0]}–${l.at(-1)} cm` : `${l[0]} oder ${l[1]} cm`; } const n = article(it.sku(defaults(it), 'weiss')).packSize; return n > 1 ? `${n} Stück` : 'Einzeln'; };
+  function make(it) {
+    const el = document.createElement('article'); el.className = `tile${it.plain ? ' plain' : ''}${it.id === 'schloss' || it.id === 'kappe' ? ' crop' : ''}`; el.innerHTML = `${it.plain ? `<p>${esc(it.text)}</p>` : '<canvas aria-hidden="true" width="0" height="0"></canvas>'}<button class="go"></button><div class="txt"><b>${esc(it.name)}</b><small><span>${meta(it)}</span><span class="pr"></span></small></div><button class="add rd" data-i="plus"></button>`; icons(el); grid.append(el);
+    const t = { it, el, cv: el.querySelector('canvas'), x: 0, y: 0, w: 1, h: 1, key: '', at: 0, yaw: 0, pitch: 0, open: 0 }; el.tile = t; return t;
+  }
+  function label(t) { const { price } = look(t.it), n = t.it.name; t.el.querySelector('.pr').textContent = price; t.el.querySelector('.go').ariaLabel = `${n}, ${meta(t.it)}, ${price}, ansehen`; t.el.querySelector('.add').ariaLabel = `${n} in den Warenkorb`; }
+
+  // ---------- Aufteilung ----------
+  /** Kacheln dicht an dicht, Spalten nach Platz. Beim Filtern gleiten sie an ihren neuen Ort. */
+  function layout() {
+    if (!Q.on) return; const all = Q.tiles[Q.tab] ||= goods[Q.tab].map(make), list = all.filter(t => !Q.cat || t.it.cat === Q.cat), wide = wideQ.matches, gw = grid.clientWidth, gap = wide ? 14 : 8;
+    const n = wide ? clamp(Math.floor((gw + gap) / (225 + gap)), 3, 6) : Math.max(2, Math.floor((gw + gap) / ((innerHeight < 620 ? 138 : 165) + gap))), cw = (gw - gap * (n - 1)) / n, rh = Math.round(cw * (wide ? .98 : 1.08)), { at, rows } = pack(list.map(t => t.it.span), n);
+    for (const k in Q.tiles) for (const t of Q.tiles[k]) { const off = k !== Q.tab || !list.includes(t); if (off !== t.el.hidden) { t.el.hidden = off; t.el.classList.add('put'); } }
+    list.forEach((t, i) => { const [x, y, w, h] = at[i]; Object.assign(t, { x: x * (cw + gap), y: y * (rh + gap), w: w * cw + (w - 1) * gap, h: h * rh + (h - 1) * gap }); t.el.style.cssText = `width:${t.w.toFixed(1)}px;height:${t.h}px;transform:translate(${t.x.toFixed(1)}px,${t.y}px)`; label(t); });
+    void grid.offsetWidth; list.forEach(t => t.el.classList.remove('put')); grid.style.height = `${rows * (rh + gap) - gap}px`; Object.assign(Q, { list, gw, vh: scroll.clientHeight, y0: grid.offsetTop, dpr: Math.min(devicePixelRatio || 1, wide ? 1.75 : 2) }); size();
+  }
+  /** Die Leinwand ist so groß wie das größte Bild, das gerade gebraucht wird */
+  function size() { if (!Q.covers) return; const s = Q.sheet, w = Math.ceil(Math.max(...Q.list.map(t => t.w), s?.w || 0)) + 1, h = Math.ceil(Math.max(...Q.list.map(t => t.h), s?.h || 0)) + 1, o = stage.size; if (o.W !== w || o.H !== h || o.dpr !== Q.dpr) stage.resize(w, h, Q.dpr); }
+  /** Von einem Punkt aus wandert die Änderung über die Wand: Kacheln dürfen erst neu zeichnen, wenn die Welle da ist */
+  function wave(p) { const now = performance.now(), top = Q.y0 - scroll.scrollTop, r = p || { x: innerWidth / 2, y: innerHeight }; Q.list.forEach(t => { t.at = calm ? 0 : now + Math.hypot(t.x + t.w / 2 + grid.offsetLeft - r.x, t.y + t.h / 2 + top - r.y) / 2.2; }); }
+  const middle = e => { const r = e?.getBoundingClientRect?.(); return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; };
+  function chips() { const l = TABS.find(t => t[0] === Q.tab)[2]; cats.innerHTML = l.map(([k, n]) => `<button data-cat="${k}" aria-pressed="${k === Q.cat}">${n}</button>`).join(''); }
+  function show(tab, from) { if (tab === Q.tab && Q.tiles[tab]) return; Q.tops[Q.tab] = scroll.scrollTop; Q.tab = tab; Q.cat = ''; marks(); chips(); layout(); scroll.scrollTop = Q.tops[tab] || 0; Q.list.forEach(fade); wave(middle(from)); hooks.turn(); }
+  function marks() { const i = TABS.findIndex(t => t[0] === Q.tab); tabs.style.setProperty('--at', i); [...tabs.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); }
+  /** Bild wieder ausblenden, damit die Welle es einschalten kann */
+  const fade = t => { if (calm) return; t.el.classList.remove('lit'); t.lit = false; };
+
+  // ---------- Bild für Bild ----------
+  /** Blick auf eine Kachel: hängt davon ab, wo sie auf dem Bildschirm steht, und folgt der Maus */
+  function aim(t, y) {
+    if (calm) return [-.47, .20, 0]; const xc = (t.x + t.w / 2) / Q.gw, yc = clamp((y + t.h / 2) / Q.vh, 0, 1), h = Q.hover?.t === t ? Q.hover : null, open = t.it.kind === 'module' ? Math.round(ease((.62 - yc) / .34) * 40) / 40 : 0;
+    return [-.47 + (.5 - xc) * .20 + (h ? h.x * .62 : 0) + tilt.x, clamp(.06 + .28 * yc + (h ? h.y * .22 : 0) + tilt.y, .03, .5), open];
+  }
+  function paint(t, a, now) {
+    const k = Q.dpr, w = Math.round(t.w * k), h = Math.round(t.h * k), s = look(t.it), { cv } = t; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    if (!draw(cv, t.it.kind === 'part' ? s.v : { ...s.v, open: a[2] }, { yaw: a[0], pitch: a[1], rect: { x: PAD.x * k, y: PAD.top * k, w: w - 2 * PAD.x * k, h: h - (PAD.top + PAD.bottom) * k }, min: MIN[t.it.kind], day: hooks.day(), tint: s.tint })) return;
+    const fresh = t.key && t.lit; t.key = keyOf(t); [t.yaw, t.pitch, t.open] = a; if (!t.lit) { t.lit = true; t.el.style.setProperty('--late', `${Math.max(0, t.at - now) | 0}ms`); t.el.classList.add('lit'); } else if (fresh && t.flash) cv.animate([{ filter: 'brightness(1.55)' }, { filter: 'brightness(1)' }], 420); t.flash = false;
+  }
+  const keyOf = t => `${look(t.it).key} ${+hooks.day()} ${t.w | 0} ${t.h}`;
+  /** Zuerst, was noch kein Bild hat, dann was sich geändert hat, zuletzt was sich gedreht hat. Wie viele Bilder je Takt, entscheidet das Gerät. */
+  function frame(now, raw) {
+    if (!engine) return; if (Q.sheet) return turn(now, raw); Q.quota = clamp(raw > 24 ? Q.quota * .8 : Q.quota + .15, 1, 8); tilt.step(Math.min(.05, raw / 1000));
+    if (Q.hover) { const h = Q.hover, k = 1 - Math.exp(-raw / 90); h.x += (h.tx - h.x) * k; h.y += (h.ty - h.y) * k; if (h.end && Math.abs(h.x) + Math.abs(h.y) < .01) Q.hover = null; }
+    const top = scroll.scrollTop, jobs = []; for (const t of Q.list) {
+      const y = Q.y0 + t.y - top, off = Math.max(-y - t.h, y - Q.vh); if (t.it.plain) { if (!t.lit && now >= t.at) { t.lit = true; t.el.classList.add('lit'); } continue; }
+      if (off > Q.vh * 1.6) { if (t.key) { t.cv.width = t.cv.height = 0; t.key = ''; fade(t); } continue; } if (off > 320) continue;
+      const a = aim(t, y); let p = 0; if (!t.key || !t.lit) p = 4e4 - Math.abs(y + t.h / 2 - Q.vh / 2); else if (t.key !== keyOf(t)) p = now >= t.at ? 2e4 - off : 0; else if (off < 0) { const d = Math.abs(a[0] - t.yaw) + Math.abs(a[1] - t.pitch) + Math.abs(a[2] - t.open) * .6; if (d > .005) p = d * 1e3; }
+      if (p) jobs.push([p, t, a]);
+    }
+    jobs.sort((a, b) => b[0] - a[0]); for (const [, t, a] of jobs.slice(0, Math.floor(Q.quota))) paint(t, a, now);
+  }
+
+  // ---------- Öffnen und schließen ----------
+  let turnId = 0;
+  /** from: der Knopf, von dem aus sich die Wand einschaltet. quiet: ohne Einblenden, etwa wenn ein Möbel ins Regal zurückfliegt */
+  async function open(from, quiet) {
+    const id = ++turnId, first = !Q.on; Q.on = true; root.inert = false; document.body.classList.add('shop'); if (!cats.firstChild) chips(); marks(); const top = scroll.scrollTop; layout(); scroll.scrollTop = top; if (first && !quiet) { Q.list.forEach(fade); wave(middle(from)); }
+    if (!quiet) root.classList.add('on'); const wait = load(); if (quiet) return wait; await Promise.all([wait, new Promise(ok => setTimeout(ok, calm ? 0 : 270))]); if (id === turnId) cover();
+  }
+  /** Ab jetzt ist die Bühne ganz verdeckt, die Leinwand gehört den Kacheln */
+  function cover() { root.classList.add('on'); Q.covers = true; size(); }
+  function close() { turnId++; Q.on = Q.covers = false; Q.hover = null; Q.sheet = null; root.inert = true; root.classList.remove('on'); document.body.classList.remove('shop'); }
+  /** Wo eine Kachel steht und wie ihr Bild entstanden ist, damit das Möbel genau dort loslaufen kann */
+  function box(t) { const r = scroll.getBoundingClientRect(), x = r.left + grid.offsetLeft + t.x, y = r.top + grid.offsetTop + t.y - scroll.scrollTop, a = aim(t, y - r.top); return { x, y, w: t.w, h: t.h, yaw: t.key ? t.yaw : a[0], pitch: t.key ? t.pitch : a[1], min: MIN[t.it.kind], free: { x: x + PAD.x, y: y + PAD.top, w: t.w - 2 * PAD.x, h: t.h - PAD.top - PAD.bottom } }; }
+  /** Die Kachel eines Möbels ins Bild rücken */
+  function find(it) { if (Q.tab !== it.kind) show(it.kind); if (Q.cat && Q.cat !== it.cat) { Q.cat = ''; chips(); layout(); } const t = Q.list.find(t => t.it === it); if (!t) return null; const y = Q.y0 + t.y, a = parseFloat(getComputedStyle(scroll).paddingTop), b = parseFloat(getComputedStyle(scroll).paddingBottom), free = Q.vh - a - b; if (y - scroll.scrollTop < a || y + t.h - scroll.scrollTop > Q.vh - b) scroll.scrollTop = y - a - Math.max(0, (free - t.h) / 2); return t; }
+
+  // ---------- Einzelteil im Fenster ----------
+  function sheet(it) {
+    let o = defaults(it), c = Q.color ?? HUES[it.id] ?? 0, n = 1; const key = () => D.COLORS[it.paint ? c : 0].key, art = () => article(it.sku(o, key()));
+    dialog(`${it.plain ? '' : '<canvas id="part" aria-hidden="true"></canvas>'}<h2>${esc(it.name)}</h2><p id="pText"></p>
+      ${it.opts.map(([k, name, l]) => `<div class="opt" role="group" aria-label="${name}"><span class="lab">${name}</span><div>${l.map(([v, s]) => `<button data-a="opt" data-v="${k} ${v}">${s}</button>`).join('')}</div></div>`).join('')}
+      ${it.paint ? `<div class="opt" role="group" aria-label="Farbe"><span class="lab">Farbe</span><div class="sws">${D.COLORS.map((q, i) => `<button class="sw" data-c="${i}" data-a="hue" data-v="${i}" style="background:${q.hex};--c:${q.hex}" aria-label="${q.name}" title="${q.name}"></button>`).join('')}</div></div>` : ''}
+      <div class="buy">${stepper(0)}<div><b id="pPrice"></b><small id="pSku"></small></div></div><button class="cta w" data-a="add" data-i="cart">In den Warenkorb</button>`,
+    { opt: v => { const [k, w] = v.split(' '); o = { ...o, [k]: isNaN(w) ? w : +w }; upd(); }, hue: v => { c = +v; upd(); }, qty: v => { n = clamp(n + +v, 1, 99); upd(); }, add: () => hooks.add({ sku: art().artNr, n, name: it.name }, null) });
+    const cv = $('#part'), upd = () => {
+      const a = art(), box = $('#dlgIn'); $('#pText').textContent = typeof it.text === 'function' ? it.text(o) : it.text; box.querySelectorAll('[data-a=opt]').forEach(b => { const [k, v] = b.dataset.v.split(' '); b.setAttribute('aria-pressed', String(o[k]) === v); }); box.querySelectorAll('[data-a=hue]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === c));
+      box.querySelector('.qty b').textContent = n; $('#pPrice').textContent = euro(a.price * n); $('#pSku').innerHTML = [`${esc(a.artNr)}${a.packSize > 1 ? ` · ${a.packSize} Stück` : ''}`, 'inkl. 19 % MwSt.'].map(q => `<span>${q}</span>`).join(' · '); if (Q.sheet) Object.assign(Q.sheet, { v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, dirty: true });
+    };
+    if (cv) { const w = cv.clientWidth, h = cv.clientHeight, s = Q.sheet = { cv, w, h, yaw: -.47, pitch: .24, vy: 0, t0: performance.now(), drag: null, dirty: true }; cv.width = Math.round(w * Q.dpr); cv.height = Math.round(h * Q.dpr); size();
+      cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); s.drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }; s.vy = 0; }; cv.onpointermove = e => { const g = s.drag; if (!g) return; const d = -(e.clientX - g.x) * .009; s.yaw += d; s.vy = d / Math.max(.004, (e.timeStamp - g.t) / 1000); s.pitch = clamp(s.pitch + (e.clientY - g.y) * .005, .03, 1.1); s.drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }; s.dirty = s.held = true; }; cv.onpointerup = cv.onpointercancel = () => { s.drag = null; };
+      $('#dlg').addEventListener('close', () => { Q.sheet = null; }, { once: true }); }
+    upd();
+  }
+  /** Das Teil im Fenster dreht sich langsam hin und her, bis es jemand anfasst */
+  function turn(now, raw) {
+    const s = Q.sheet, dt = Math.min(.05, raw / 1000); if (!s.held && !calm) { s.yaw = -.47 + Math.sin((now - s.t0) / 1900) * .5; s.dirty = true; } else if (!s.drag && Math.abs(s.vy) > .02) { s.yaw += clamp(s.vy, -8, 8) * dt; s.vy *= Math.exp(-2.8 * dt); s.dirty = true; } if (!s.dirty) return; s.dirty = false; const k = Q.dpr, w = s.cv.width, h = s.cv.height;
+    draw(s.cv, s.v, { yaw: s.yaw, pitch: s.pitch, rect: { x: 26 * k, y: 26 * k, w: w - 52 * k, h: h - 58 * k }, min: 0, day: hooks.day(), tint: s.tint });
+  }
+
+  // ---------- Kleine Bilder für den Warenkorb ----------
+  const stock = new Map();
+  /** list: [Leinwand, { code } oder { part, o, c }]. Ein Bild je Takt, danach steht die Bühne wieder da. */
+  async function fill(list) {
+    await load(); for (const [cv, v] of list) { const id = JSON.stringify(v) + hooks.day(); if (!stock.has(id)) { if (!cv.isConnected) return; await new Promise(requestAnimationFrame); if (stage.R.getContext().isContextLost()) return; const c = document.createElement('canvas'); c.width = 184; c.height = 128; const d = v.code && D.decode(v.code), tint = d ? tintOf(d) : v.paint ? TINT[v.c] : STEEL;
+      stage.fit(); if (gl.width < 184 || gl.height < 128 || !draw(c, d ? { d } : v, { yaw: -.47, pitch: .20, rect: { x: 14, y: 14, w: 156, h: 92 }, min: d ? .9 : 0, day: hooks.day(), tint })) return; if (!Q.covers) hooks.later(); if (stock.size > 90) stock.delete(stock.keys().next().value); stock.set(id, c); } cv.width = 184; cv.height = 128; cv.getContext('2d').drawImage(stock.get(id), 0, 0); }
+  }
+
+  /** Ein fertig aufgebautes Möbel als Bild für ein <img>, auch während es auf der Bühne noch zusammenfliegt. foot: Anteil unten, der frei bleibt */
+  async function portrait(d, w, h, foot = 0) {
+    await load(); stage.fit(); const k = Math.min(1, gl.width / w, gl.height / h), c = document.createElement('canvas'), [l, r] = D.corners(d); c.width = w * k | 0; c.height = h * k | 0; const x = c.width, y = c.height;
+    const ok = draw(c, { d }, { yaw: l >= 0 && r < 0 ? .47 : -.47, pitch: l < 0 && r < 0 ? .20 : .36, rect: { x: x * .08, y: y * .10, w: x * .84, h: y * (.80 - foot) }, min: .9, day: hooks.day(), tint: tintOf(d) }); if (!Q.covers) hooks.later(); return ok ? c.toDataURL('image/jpeg', .86) : '';
+  }
+
+  // ---------- Bedienung ----------
+  tabs.innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join(''); marks();
+  tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { hooks.tick(); show(b.dataset.tab, b); } });
+  cats.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b || b.dataset.cat === Q.cat) return; hooks.tick(); Q.cat = b.dataset.cat; [...cats.children].forEach(q => q.setAttribute('aria-pressed', q === b)); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' }); layout(); scroll.scrollTo({ top: 0, behavior: 'auto' }); });
+  grid.addEventListener('click', e => {
+    const b = e.target.closest('button'), t = b?.closest('.tile')?.tile; if (!t) return; const { it } = t, s = look(it);
+    if (b.className === 'go') { if (it.kind === 'part') sheet(it); else if (it.kind === 'module') hooks.module(it, s.c); else hooks.pick(t, s.code); return; }
+    if (it.kind === 'part' && (it.opts.length || it.paint && Q.color === null)) return sheet(it); hooks.add(it.kind === 'part' ? { sku: it.sku(defaults(it), D.COLORS[it.paint ? s.c : 0].key), n: 1, name: it.name } : { code: s.code, name: it.name }, t); done(b);
+  });
+  /** Plus wird kurz zum Haken */
+  function done(b) { b.classList.add('ok'); b.innerHTML = icon('check'); clearTimeout(b.wait); b.wait = setTimeout(() => { b.classList.remove('ok'); b.innerHTML = icon('plus'); }, 1400); }
+  /** Das Bild der Kachel fliegt in den Warenkorb */
+  function toss(t, to) {
+    const a = t?.el.getBoundingClientRect(), b = middle(to); if (calm || !a || !b || !t.cv?.width) return; const c = document.createElement('canvas'), n = 132, r = Math.min(t.cv.width, t.cv.height) * .92; c.width = c.height = n * 2; c.className = 'toss'; c.getContext('2d').drawImage(t.cv, (t.cv.width - r) / 2, (t.cv.height - r) * .36, r, r, 0, 0, n * 2, n * 2); document.body.append(c); const x = a.x + a.width / 2 - n / 2, y = a.y + a.height * .42 - n / 2, X = b.x - n / 2, Y = b.y - n / 2;
+    c.animate([{ transform: `translate(${x}px,${y}px) scale(1)`, opacity: 0 }, { transform: `translate(${x}px,${y - 14}px) scale(1.06)`, opacity: 1, offset: .16, easing: 'cubic-bezier(.5,0,.3,1)' }, { transform: `translate(${(x + X) / 2 + (X - x) * .12}px,${Math.min(y, Y) - 10}px) scale(.62)`, opacity: 1, offset: .62, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${X}px,${Y}px) scale(.12)`, opacity: .5 }], { duration: 760 }).finished.catch(() => {}).then(() => { c.remove(); to.animate([{ scale: 1 }, { scale: 1.16 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,1.6,.5,1)' }); });
+  }
+  if (matchMedia('(hover:hover)').matches) { grid.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const t = e.target.closest('.tile')?.tile; if (!t) return; const r = t.el.getBoundingClientRect(), x = (e.clientX - r.x) / r.width - .5, y = (e.clientY - r.y) / r.height - .5; if (Q.hover?.t !== t) Q.hover = { t, x: 0, y: 0 }; Object.assign(Q.hover, { tx: x, ty: y, end: false }); }); grid.addEventListener('pointerleave', () => { if (Q.hover) Object.assign(Q.hover, { tx: 0, ty: 0, end: true }); }); }
+  return { load, open, cover, close, layout, frame, box, find, toss, fill, portrait, show, wave: e => wave(middle(e)), get on() { return Q.on; }, get covers() { return Q.covers; }, get tab() { return Q.tab; }, get color() { return Q.color; }, get list() { return Q.list; }, Q,
+    /** Alle Kacheln in Farbe i, nochmal tippen bringt die Vielfalt zurück */
+    setColor(i, from) { Q.color = Q.color === i ? null : i; Q.list.forEach(t => { t.flash = true; label(t); }); wave(middle(from)); return Q.color; } };
+}
+/** Menge ändern: − n + */
+export const stepper = (i, n = 1, bin = false) => `<div class="qty" role="group" aria-label="Menge"><button data-a="qty" data-v="-1" data-k="${i}" aria-label="${bin && n < 2 ? 'Entfernen' : 'Weniger'}">${icon(bin && n < 2 ? 'trash' : 'minus')}</button><b>${n}</b><button data-a="qty" data-v="1" data-k="${i}" aria-label="Mehr">${icon('plus')}</button></div>`;

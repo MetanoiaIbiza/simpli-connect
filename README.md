@@ -1,2 +1,58 @@
 # simpli-connect
 simpli connect konfigurator
+
+3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick. Liegt daneben `site/intro/` mit den Logo-Filmen, beginnt der erste Besuch mit dem Film. In `site/zimmer/` liegen Oberflächen, Möbel und Ausblicke der sechs Zimmer; jedes Zimmer lädt seine 1,5 bis 2,8 MB erst, wenn es gebraucht wird. Ohne diesen Ordner und beim Öffnen per Doppelklick zeichnet die Seite einfachere Zimmer.
+
+## Bedienung
+- Einstieg: Der Logo-Film geht ohne Schnitt in die Szene über, die Kamera fährt mit Dolly-Zoom aus einer Stadt aus Drahtregalen zurück, Bedienung und Module fliegen ein. Ohne Film beginnt die Seite gleich mit der Kamerafahrt. Geteilte Links öffnen direkt das Möbel, bei „Bewegung reduzieren“ entfällt die Fahrt.
+- Leere Bühne: Ein Hologramm zeigt den Platz für das erste Modul. Antippen, Punkt antippen oder Modul hinziehen setzt es genau dorthin. „Weiterbauen“ holt den letzten Entwurf zurück.
+- Modul im Karussell wählen, leuchtenden Punkt antippen: Das Modul fliegt genau dorthin und verbindet sich Teil für Teil. Das günstigste Modul steht am Anfang in der Mitte, die nächsten abwechselnd rechts und links davon.
+- Leitern folgen der Stückliste. Kommt ein Fach dazu oder weg, geht die alte Leiter als Ganzes und die passende Größe kommt: 40, 80, 120, 160 oder 200 cm, darüber geht es mit 40er-Aufbaumodulen weiter. Der 20er-Aufsatz sitzt einzeln auf jeder Spalte mit 40 oder 80 cm, dort kommen links und rechts die Sonderleitern 60 oder 100 cm. Sie stehen nur neben gleich hohen oder kleineren Spalten, nie neben einer höheren. An Eckmöbeln trägt das Eckfeld keinen Aufsatz und die erste Spalte eines Flügels auch nicht. In „Zerlegen“ leuchtet beim Antippen einer Leiter genau diese Größe.
+- Tippen auf das mittlere Modul baut rechts an. Mit dem Finger ans Möbel ziehen: Es rastet magnetisch am nächsten Punkt ein.
+- „80“, „40“, „Ecke“ und „Extras“ stehen direkt unter dem Karussell. Eckstücke gehen links, rechts, beidseitig (U-Form) und gestapelt.
+- „Extras“ hält den 20er-Aufsatz („+20 cm“) und die Füße bereit: schwarz (dabei), verchromte Stellfüße (SIM030) und Rollen (SIM029). Ein Punkt an einer Leiter genügt, dann hebt das Möbel ab und der Wechsel läuft als Welle durch alle Leitern. Gerechnet wird in Vierersets. Eckmöbel stehen nach der Originalregel immer auf schwarzen Füßen. Passt ein Extra gerade nicht, steht der Grund daneben.
+- Tippen auf das Möbel: Öffnen, Tauschen, Entfernen. Ziehen dreht, zwei Finger zoomen, Doppeltippen holt nah heran.
+- „Shop“ zeigt 41 fertige Möbel, 16 Module und 21 Einzelteile als 3D-Kacheln mit Preis. Eine Farbe färbt die ganze Wand. Ein Möbel fliegt aus seiner Kachel auf die Bühne und lässt sich dort umbauen, „Shop“ bringt es zurück. Plus legt es in den Warenkorb, zusammen mit dem eigenen Entwurf. Die Adresse `#shop` öffnet den Shop direkt.
+- „Im Raum“ stellt das Möbel in echter Größe in eines von sechs Zimmern: Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, je bei Tag und bei Nacht. Böden, Wände, Teppiche, Sessel, Pflanzen und der Blick aus dem Fenster beruhen auf freien Fotoscans, das Licht darin wird live berechnet. Raum, Fenster und Einrichtung richten sich nach dem Möbel, auch bei Ecke, U-Form und hohen Regalen. Die Wahl bleibt gemerkt.
+- „Dein Zimmer“: Ein Foto vom eigenen Zimmer öffnen oder aufnehmen. Perspektive, Brennweite und Licht werden aus dem Bild gelesen, das Möbel steht maßstäblich darin. Ist die Wand im Foto zu erkennen, gleitet das Möbel davor, wirft Schatten darauf und lässt sich daran entlang schieben; an einer Seitenwand dreht es sich mit dem Rücken zur Wand. Ein Finger schiebt, zwei Finger drehen und skalieren, Tippen neben das Möbel zeigt nur das Bild. Das Foto bleibt auf dem Gerät. Die Größe beruht auf der Kamerahöhe (1,45 m), sie lässt sich unter „Anpassen“ ändern.
+- „Live-Kamera“ (im Raum, neben „Dein Zimmer“) stellt das Möbel in echter Größe in den eigenen Raum. Auf Android läuft sie direkt in Chrome: Boden und Wände werden erkannt, das Möbel rastet mit dem Rücken an der Wand ein und lässt sich schieben, drehen, öffnen, zerlegen, messen und umfärben. iPhone und iPad zeigen es in Apples Kameraansicht; das Modell dafür entsteht auf dem Gerät. Am Computer erscheint ein QR-Code, der dasselbe Möbel auf dem Handy öffnet (`?ar=1#m-…`). Angezeigt werden die echten Außenmaße, „Maße“ auf der Bühne zeigt dagegen das Raster. Kamerabild und Raumdaten bleiben auf dem Gerät. Nötig ist eine Adresse mit https, beim Öffnen per Doppelklick bleibt der Weg über den QR-Code oder ein Foto.
+- „Spiele“ (Kopf, auf dem Handy untere Leiste) öffnet die Unterseite `/spiele/` mit drei Spielen aus echten Simpli-Teilen: Simpli Sprint (Lauf durch einen endlosen Regal-Korridor, mit Kamera, Tasten oder Wischen), Simpli 4D (Module im Schacht stapeln, die vierte Dimension ist die Zeit: bremsen und zurückspulen) und Simpli Snake (eine Schlange aus den Original-Bauteilen des Konfigurators sammelt Module ein, weicht Glaswürfeln aus und wird am Ende selbst zum Möbel; Sicht von oben, zum Mitfahren, im Kamerabild des eigenen Zimmers oder mit dem Arm gelenkt vor der Kamera). `/spiele/#sprint`, `/spiele/#4d` und `/spiele/#snake` öffnen ein Spiel direkt. Das Kamerabild bleibt auf dem Gerät.
+- Tastatur: Pfeile blättern, Enter baut an, Strg+Z zurück, M schaltet den Ton.
+
+## Aufbau
+| Ordner | Inhalt |
+|---|---|
+| `src/engine` | C++-Kern: Teileliste, geteilte Leitern und ihr Tausch, Ecken, Montageablauf, Federn. `room.cpp` liest Kanten, Fluchtpunkte, Neigung und Wände aus einem Zimmerfoto. Beides wird zu WebAssembly. |
+| `src/blender` | Blender-Skript, das die Original-Bauteile (GLB) aufbereitet, und die Schatten einbackt |
+| `src/web` | Oberfläche, Licht, Karussell, Hologramm, Neigen, Klang, Fotobühne (three.js). Räume: `rooms.js` baut und beleuchtet das Zimmer, `styles.js` beschreibt die sechs Stile, `stock.js` lädt die Fotoscans. `textures.js` und `plants.js` rechnen feine Struktur, Terrazzo und die einfacheren Zimmer ohne Fotoscans. Shop: `shop.js` zeichnet die Kacheln nacheinander auf dieselbe Leinwand, `shop-data.js` enthält das Sortiment, `shop-parts.js` baut die Einzelteile. `sharp.js` passt die Schärfe an langsame Geräte an. Live-Kamera: `camera.js` wählt den Weg je Gerät, `live.js` ist die Kamera auf Android (WebXR), `model.js` schreibt die Modell-Datei für iPhone und iPad (USDZ), `qr.js` den QR-Code |
+| `src/zimmer` | Skripte, die aus freien Fotoscans (CC0) die Dateien in `src/assets/zimmer` machen. Quellen und Urheber: `src/zimmer/QUELLEN.md` |
+| `intro` | Logo-Film: Abspieler mit Übergang in die Seite, Blender-Quellen, Ton (siehe `intro/README.md`) |
+| `site/spiele` | Die drei Spiele, eine eigene Seite aus einfachen Modulen ohne Bauschritt: Änderungen direkt dort. Nur die Bauteile für Snake (`lib/konfigurator.js`, `daten/teile.bin`, `daten/kern.wasm`, `daten/schatten.webp`) legt `tools/build.mjs` ab, damit Spiel und Konfigurator dieselben zeigen. `app` Spiellogik (Snake: `schlange.js` Spiel und Bild, `original.js` Module aus den Original-Bauteilen, `bahn.js` Weg, `glas.js` Glaswürfel und Scherben, `umgebung.js` Kamerabild und Lage des Handys, `snake.js` Bedienung), `daten` gebackenes Regal, Stimmen und Körpererkennung, `lib` three.js und MediaPipe (Lizenzen in `LIZENZEN.txt`) |
+| `src/domain`, `config` | Stückliste und Endkundenpreise (Stand 29.10.2026). Die Modulfarben in `src/web/design.js` sind die Materialfarben aus den Original-Dateien. |
+
+## Bauen
+```sh
+npm install
+npm run engine   # nur nach Änderungen am C++-Kern (clang, wasm-ld)
+npm run build    # schreibt site/index.html und site/zimmer/; die Logo-Filme liegen in site/intro/
+node tools/build.mjs simpli.html    # eine einzelne Datei ohne Film, zum Weitergeben
+LIVE_URL=https://… node tools/build.mjs simpli.html    # dieselbe Datei, ihr QR-Code führt zur Seite unter dieser Adresse
+npm test
+```
+Bauteile neu aufbereiten (Paket `bpy`; die Originaldateien und die aufbereitete `.blend` liegen absichtlich nicht im öffentlichen Repository):
+```sh
+python -I src/blender/import_parts.py <Ordner mit den GLB-Dateien> <Korpus.blend> <Zielordner>
+```
+Für die Einzelteile im Shop (Schloss, Kappe, Dämpfer und andere; Rollen und Stellfüße entstehen in `src/web/feet.js`) schreibt ein zweites Skript `detail.bin`:
+```sh
+python -I src/blender/import_details.py <Ordner mit den GLB-Dateien> src/assets/detail.bin
+```
+Nach dem ersten Skript `parts.bin` nach `src/assets` kopieren und `ao.png` dort als `ao.webp` speichern. Raster der Originalteile: 75 oder 38 cm breit, 38 cm hoch und tief. Funktionswand-Lochung, Klappenmechanik und Scharniere sind nach den Aufbauvideos ergänzt, weil sie in den GLB-Dateien fehlen.
+
+## Veröffentlichen (Cloudflare Workers)
+```sh
+npx wrangler deploy    # lädt site/ hoch, Adresse: simpli-connect.<Konto>.workers.dev
+```
+`src/host/worker.js` schickt die Logo-Filme abschnittsweise, sonst spielt Safari sie nicht ab. `src/host/_headers` sperrt die Testadresse für Suchmaschinen (`noindex`); vor dem Umzug auf die eigene Domain in beiden Dateien entfernen.
+
+Die Kasse ist noch nicht verbunden: Der Warenkorb rechnet und merkt sich alles auf dem Gerät, bestellt wird nichts.
