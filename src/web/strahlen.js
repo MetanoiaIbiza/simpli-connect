@@ -211,13 +211,12 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
     for (let pass = 0; pass < 2; pass++) inst.forEach((m, k) => { if (!solid[k]) return; const kind = mat(names[k]), x = m.instanceMatrix.array, c = m.instanceColor?.array, t = KIND[kind]; if ((kind === 'paint' || kind === 'steel') !== !pass) return; for (let i = 0; i < m.count; i++) for (const e of form(names[k])) put(e, i * 16, x, t || [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]], t ? t[3] : 0, 0, 0); });
     for (let i = 0; i < np; i++) ids[i] = i; if (np) split(0, np); tree.needsUpdate = true; U.nB.value = nn;
   }
-  /** Einrichtung in Quader fassen, höchstens ms je Bild, damit nichts stockt. Gibt zurück, ob alles gefasst ist */
+  /** Einrichtung in Quader fassen, höchstens ms je Bild, damit nichts stockt. Gibt zurück, ob alles gefasst ist. Lampen kommen erst dran, wenn layout() Stange und Fuß an ihren Platz gestellt hat */
   let job = null, grown = false;
   function gather(ms) {
     if (off) return true; const things = rooms.things(), id = things.map(q => q[0].uuid).join(), end = performance.now() + ms; if (id !== propsAt) { propsAt = id; props = things.map(q => [...q, null]); job = null; }
-    for (let next; next = props.find(q => !q[2]);) { if (!job) { const [o, g] = next; o.updateWorldMatrix(true, true); job = chunks(o, g === 6 ? .03 : g > 3 ? .02 : .036, g === 1 ? 110 : g === 3 ? 90 : 40); } let r; do r = job.next(); while (!r.done && performance.now() < end); if (!r.done) return false;
-      job = null; grown = true; next[2] = r.value.map(r => ({ type: 0, axis: 1, m: r.lo.map((l, i) => (l + r.hi[i]) / 2), h: r.lo.map((l, i) => (r.hi[i] - l) / 2), c: r.c, leaf: r.leaf })); }
-    return true;
+    for (;;) { if (!job) { const next = props.find(q => !q[2] && (q[1] !== 6 || rooms.laid)); if (!next) return true; const [o, g] = next; o.updateWorldMatrix(true, true); job = [chunks(o, g === 6 ? .03 : g > 3 ? .02 : .036, g === 1 ? 110 : g === 3 ? 90 : 40), next]; } let r; do r = job[0].next(); while (!r.done && performance.now() < end); if (!r.done) return false;
+      const next = job[1]; job = null; grown = true; next[2] = r.value.map(r => ({ type: 0, axis: 1, m: r.lo.map((l, i) => (l + r.hi[i]) / 2), h: r.lo.map((l, i) => (r.hi[i] - l) / 2), c: r.c, leaf: r.leaf })); }
   }
 
   // ---------- Uniforms ----------
@@ -272,12 +271,12 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
 
   // ---------- Chrom ----------
   const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.09); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK;${room ? '' : ' reflectedLight.directSpecular*=1.-rayK;'} }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
-  const ready = [false, false], asked = [null, null];
+  const ready = [false, false], asked = [null, null]; let refused = false;
   /** Programme fürs Studio oder fürs Zimmer im Hintergrund übersetzen. Bis sie fertig sind, bleibt das bisherige Licht. Gibt eine Frage zurück: Sind sie so weit?
    *  Kommt eine Grafikkarte mit einem davon nicht zurecht, bleibt es dabei. */
   function ask(room, cam) {
     const i = +room; if (off) return () => true; if (asked[i]) return asked[i]; if (!T) size(); const dummy = new THREE.InstancedMesh(inst.find((m, k) => mat(names[k]) === 'chrome').geometry, chrome[i], 1); dummy.receiveShadow = true;
-    const jobs = [make([trace[i], gath, smooth], quadCam), make(dummy, cam, main, scene), ...(room ? [] : [marks(false, cam)])]; return asked[i] = () => { if (!ready[i] && !off && jobs.every(f => f())) { if (jobs.every(f => f.fine())) ready[i] = true; else off = true; } return ready[i] || off; };
+    const jobs = [make([trace[i], gath, smooth], quadCam), make(dummy, cam, main, scene), ...(room ? [] : [marks(false, cam)])]; const done = () => { if (gl.isContextLost() || asked[i] !== done) return ready[i] || off; if (!ready[i] && !off && jobs.every(f => f())) { if (jobs.every(f => f.fine())) ready[i] = true; else off = refused = true; } return ready[i] || off; }; return asked[i] = done; // Ohne Grafikspeicher (App gewechselt) sieht jedes Programm abgelehnt aus: dann nicht urteilen
   }
 
   // ---------- Ablauf ----------
@@ -313,5 +312,5 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
   const shiny = inst.filter((m, k) => mat(names[k]) === 'chrome'), wear = (on, room) => { for (const m of shiny) m.material = on ? chrome[+room] : M.chrome; };
   return { step, wear, ask, marks, gather, /** Rechenzeit, die nicht am Licht liegt, zählt beim Tempo nicht mit */ idle(ms) { spent += ms; }, /** Dieses Bild fällt aus */ hold() { then = 0; }, panels, form, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
-    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off || out && fade <= 0; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: speed.ms, level: out ? -1 : level }; }, reset() { asked.fill(null); ready.fill(false); fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
+    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off || out && fade <= 0; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: speed.ms, level: out ? -1 : level }; }, reset() { if (refused) off = !able; refused = false; asked.fill(null); ready.fill(false); fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
 }

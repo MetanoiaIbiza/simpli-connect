@@ -165,17 +165,19 @@ export function createRooms(ctx) {
   let style = null, day = null, S = null, tex = {}, first = true, lean = false, envT = null, envAt = 0, dirty = true; const T = { flip: false, port: false }, props = new THREE.Group(); g.add(props);
   const col = c => new THREE.Color(c), avg = d => { const t = tex[JSON.stringify(d)], k = col(d.tone || '#fff'); return t?.a ? k.multiply(new THREE.Color(...t.a)) : k.multiply(col(d.c0).lerp(col(d.c1 || d.c0), d.k === 'terrazzo' ? .35 : d.k === 'knit' ? .4 : .38)); };
   const skin = (d, big) => tex[JSON.stringify(d)] ||= d.scan && stock.surface(d.scan) || surf(d, tier || big ? 1024 : 512), put = (m, d, big) => { const t = skin(d, big), o = m.userData.own, f = d.fine; o.tone.value.set(d.tone || '#fff'); o.mapT.value = t.map; o.nrmT.value = t.nrm; o.tile.value.set(1 / t.w, 1 / t.h, d.turn || 0); o.relief.value = (d.relief ?? 1) / (t.k || 1); o.code.value = t.k ? 1 : 0; o.gloss.value.set(...(d.gloss || [0, 0, 0])); if (f) { o.finT.value = fine[f[0]]; o.fin.value.set(1 / f[1], 1 / f[2], f[3], f[4]); } else o.fin.value.set(1, 1, 0, 0); };
+  /** Zuletzt gewünschter Stil: Wechselt jemand noch während des Umzugs, bleiben auch dessen Dateien im Lager */
+  let asking = null;
   /** Stil anziehen, Stück für Stück. Im Leerlauf ein Schritt je Bild, beim Wechsel alles auf einmal. */
   function* outfit(id) {
     const names = needs(id); lean = !stock.whole(names); fine ||= createFine(); yield; for (const n of names) if (n.endsWith('.webp')) { const t = stock.tex(n.slice(0, -5)); if (t) { R.initTexture(t); yield; } else if (style === null) yield; }
     style = null; S = STYLES[id]; trash.forEach(m => m.dispose()); trash = []; for (const t of Object.values(tex)) t.free(); tex = {};
     put(face[0].material, S.floor, 1); yield; put(face[1].material, S.back, 1); yield; put(face[2].material, S.side); put(face[3].material, S.side); yield; put(face[4].material, S.ceil); yield; G.alb.value.forEach((c, i) => c.copy(avg([S.floor, S.back, S.side, S.side, S.ceil, S.side][i]))); skirts.forEach(k => { k.material.userData.own.tone.value.set(S.skirt.c); k.userData.h = S.skirt.h; });
-    glaze(); yield; furnish(); stock.keep(names); first = true; dirty = true; dark(); day = null; style = id;
+    glaze(); yield; furnish(); stock.keep(asking && asking !== id ? [...names, ...needs(asking)] : names); first = true; dirty = true; dark(); day = null; style = id;
   }
   /** Oberflächen ohne Foto werden gerechnet. Ihre Programme übersetzt die Karte im Hintergrund, bevor eingerichtet wird. Sind sie so weit? early: nur die, für die es nie ein Foto gibt */
   const brush = new Map(), drawn = (id, early) => { const s = STYLES[id]; return [s.floor, s.back, s.side, s.ceil, s.set.rug].filter(d => d && !(d.scan && (early || stock.surface(d.scan)))).map(d => { if (!brush.has(d.k)) brush.set(d.k, make(surf.pens(d.k), quadCam, full.cur)); return brush.get(d.k)(); }).every(Boolean); };
   /** Dateien eines Stils holen. Dauert es zu lange, geht es mit gerechneten Oberflächen los, und die Fotos kommen nach. */
-  const asked = {}, load = id => { asked[id] = performance.now(); drawn(id, true); return stock.load(needs(id)); }, ready = id => { const t = performance.now() - (asked[id] ?? 1e12); return (stock.ready(needs(id)) || t > 8000) && (drawn(id) || t > 14000); }, fuller = () => lean && !!style && stock.whole(needs(style));
+  const asked = {}, load = id => { asking = id; asked[id] = performance.now(); drawn(id, true); return stock.load(needs(id)); }, ready = id => { const t = performance.now() - (asked[id] ?? 1e12); return (stock.ready(needs(id)) || t > 8000) && (drawn(id) || t > 14000); }, fuller = () => lean && !!style && stock.whole(needs(style));
   let todo = null, trash = []; const wear = id => { todo = outfit(id); }, work = all => { while (todo) { if (todo.next().done) todo = null; else if (!all) break; } return !!todo; }, dress = id => { wear(id); work(true); };
   /** Alte Teile weg. Die Materialien bleiben bis zum nächsten Umzug, sonst müssten ihre Programme neu gebaut werden. */
   const clear = p => { p.traverse(o => { const q = o.geometry; if (q && q !== plane && (!q.attributes.wear || q.userData.own)) q.dispose(); /* gescannte Formen gehören dem Lager */ if (o.material && o.material !== view) trash.push(o.material); }); p.clear(); };
