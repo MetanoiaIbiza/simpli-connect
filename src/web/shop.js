@@ -6,7 +6,7 @@ import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const TINT = D.COLORS.map(c => { const n = parseInt(c.hex.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); }), STEEL = [.30, .34, .40];
 /** Farbe eines Einzelteils, solange keine gewählt ist */
-const HUES = { flaeche: 3, klapp: 5, tuer: 4, sfront: 6, front: 2, schloss: 1 }, MIN = { piece: 1, module: .8, part: 0 }, PAD = { x: 16, top: 26, bottom: 64 };
+export const HUES = { flaeche: 3, klapp: 5, tuer: 4, sfront: 6, front: 2, schloss: 1 }; const MIN = { piece: 1, module: .8, part: 0 }, PAD = { x: 16, top: 26, bottom: 64 };
 /** Stimmung eines Bildes: die mittlere Farbe der Module, wie auf der Bühne */
 const tintOf = d => { const o = [0, 0, 0]; let k = 0; d.cols.forEach(q => q.cells.forEach(m => { const g = m.m ? .4 : 1; TINT[m.c].forEach((v, i) => { o[i] += v * g; }); k += g; })); return o.map(v => v / k); };
 const prices = new Map(); /** Preis zu einem Kurzcode, gemerkt */
@@ -102,8 +102,9 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   function find(it) { if (Q.tab !== it.kind) show(it.kind); if (Q.cat && Q.cat !== it.cat) { Q.cat = ''; chips(); layout(); } const t = Q.list.find(t => t.it === it); if (!t) return null; const y = Q.y0 + t.y, a = parseFloat(getComputedStyle(scroll).paddingTop), b = parseFloat(getComputedStyle(scroll).paddingBottom), free = Q.vh - a - b; if (y - scroll.scrollTop < a || y + t.h - scroll.scrollTop > Q.vh - b) scroll.scrollTop = y - a - Math.max(0, (free - t.h) / 2); return t; }
 
   // ---------- Einzelteil im Fenster ----------
-  function sheet(it) {
-    let o = defaults(it), c = Q.color ?? HUES[it.id] ?? 0, n = 1; const key = () => D.COLORS[it.paint ? c : 0].key, art = () => article(it.sku(o, key()));
+  /** o, c: Auswahl und Farbe, mit denen das Fenster aufgeht */
+  function sheet(it, o = defaults(it), c = Q.color ?? HUES[it.id] ?? 0) {
+    let n = 1; const key = () => D.COLORS[it.paint ? c : 0].key, art = () => article(it.sku(o, key()));
     dialog(`${it.plain ? '' : '<canvas id="part" aria-hidden="true"></canvas>'}<h2>${esc(it.name)}</h2><p id="pText"></p>
       ${it.opts.map(([k, name, l]) => `<div class="opt" role="group" aria-label="${name}"><span class="lab">${name}</span><div>${l.map(([v, s]) => `<button data-a="opt" data-v="${k} ${v}">${s}</button>`).join('')}</div></div>`).join('')}
       ${it.paint ? `<div class="opt" role="group" aria-label="Farbe"><span class="lab">Farbe</span><div class="sws">${D.COLORS.map((q, i) => `<button class="sw" data-c="${i}" data-a="hue" data-v="${i}" style="background:${q.hex};--c:${q.hex}" aria-label="${q.name}" title="${q.name}"></button>`).join('')}</div></div>` : ''}
@@ -124,12 +125,26 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
     draw(s.cv, s.v, { yaw: s.yaw, pitch: s.pitch, rect: { x: 26 * k, y: 26 * k, w: w - 52 * k, h: h - 58 * k }, min: 0, day: hooks.day(), tint: s.tint });
   }
 
-  // ---------- Kleine Bilder für den Warenkorb ----------
-  const stock = new Map();
-  /** list: [Leinwand, { code } oder { part, o, c }]. Ein Bild je Takt, danach steht die Bühne wieder da. */
-  async function fill(list) {
-    await load(); for (const [cv, v] of list) { const id = JSON.stringify(v) + hooks.day(); if (!stock.has(id)) { if (!cv.isConnected) return; await new Promise(requestAnimationFrame); if (stage.R.getContext().isContextLost()) return; const c = document.createElement('canvas'); c.width = 184; c.height = 128; const d = v.code && D.decode(v.code), tint = d ? tintOf(d) : v.paint ? TINT[v.c] : STEEL;
-      stage.fit(); if (gl.width < 184 || gl.height < 128 || !draw(c, d ? { d } : v, { yaw: -.47, pitch: .20, rect: { x: 14, y: 14, w: 156, h: 92 }, min: d ? .9 : 0, day: hooks.day(), tint })) return; if (!Q.covers) hooks.later(); if (stock.size > 90) stock.delete(stock.keys().next().value); stock.set(id, c); } cv.width = 184; cv.height = 128; cv.getContext('2d').drawImage(stock.get(id), 0, 0); }
+  // ---------- Kleine Bilder für Warenkorb, Entwürfe und Suche ----------
+  /** Blick und freie Fläche in einem kleinen Bild. spot: wo es auf dem Bildschirm steht, damit das Möbel genau dort loslaufen kann. */
+  const SMALL = { yaw: -.47, pitch: .20, min: .9 }, inner = (w, h, z = 1) => ({ x: w * (.5 - .424 * z), y: h * (.4685 - .3595 * z), w: w * .848 * z, h: h * .719 * z }), stock = new Map();
+  function spot(cv) { const r = cv.getBoundingClientRect(), f = inner(r.width, r.height); return { x: r.x, y: r.y, w: r.width, h: r.height, ...SMALL, free: { ...f, x: r.x + f.x, y: r.y + f.y } }; }
+  /** list: [Leinwand, { code, yaw, pitch, zoom } oder { part, o, c, paint }], W × H Bildpunkte. Was es schon gibt, steht sofort da. Der Rest kommt nach und nach, je Takt so viele Bilder, wie das Gerät schafft, danach steht die Bühne wieder da.
+   *  near(Leinwand): die kleinste Zahl kommt zuerst */
+  async function fill(list, W = 184, H = 128, near = null) {
+    await load(); const key = v => `${JSON.stringify(v)} ${+hooks.day()} ${W}`, put = (cv, c) => { cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); };
+    let rest = list.filter(([cv, v]) => { const c = stock.get(key(v)); if (c) put(cv, c); return !c; }), n = 1, was = 0;
+    while (rest.length) {
+      const now = await new Promise(requestAnimationFrame), raw = was ? now - was : 16; was = now; n = clamp(raw > 24 ? n * .7 : n + .34, 1, 6);
+      rest = rest.filter(([cv]) => cv.isConnected); if (!rest.length || stage.R.getContext().isContextLost()) return; if (near) rest.sort((a, b) => near(a[0]) - near(b[0]));
+      stage.fit(); const k = Math.min(1, gl.width / W, gl.height / H), w = W * k | 0, h = H * k | 0; if (w < 40) return;
+      for (const [cv, v] of rest.splice(0, Math.floor(n))) {
+        const c = document.createElement('canvas'), d = v.code && D.decode(v.code); c.width = w; c.height = h;
+        if (!draw(c, d ? { d } : v, { yaw: v.yaw ?? SMALL.yaw, pitch: v.pitch ?? SMALL.pitch, rect: inner(w, h, v.zoom), min: d ? SMALL.min : 0, day: hooks.day(), tint: d ? tintOf(d) : v.paint ? TINT[v.c] : STEEL })) return;
+        if (stock.size >= 170) stock.delete(stock.keys().next().value); stock.set(key(v), c); put(cv, c);
+      }
+      if (!Q.covers) hooks.later();
+    }
   }
 
   /** Ein fertig aufgebautes Möbel als Bild für ein <img>, auch während es auf der Bühne noch zusammenfliegt. foot: Anteil unten, der frei bleibt */
@@ -155,7 +170,7 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
     c.animate([{ transform: `translate(${x}px,${y}px) scale(1)`, opacity: 0 }, { transform: `translate(${x}px,${y - 14}px) scale(1.06)`, opacity: 1, offset: .16, easing: 'cubic-bezier(.5,0,.3,1)' }, { transform: `translate(${(x + X) / 2 + (X - x) * .12}px,${Math.min(y, Y) - 10}px) scale(.62)`, opacity: 1, offset: .62, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${X}px,${Y}px) scale(.12)`, opacity: .5 }], { duration: 760 }).finished.catch(() => {}).then(() => { c.remove(); to.animate([{ scale: 1 }, { scale: 1.16 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,1.6,.5,1)' }); });
   }
   if (matchMedia('(hover:hover)').matches) { grid.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const t = e.target.closest('.tile')?.tile; if (!t) return; const r = t.el.getBoundingClientRect(), x = (e.clientX - r.x) / r.width - .5, y = (e.clientY - r.y) / r.height - .5; if (Q.hover?.t !== t) Q.hover = { t, x: 0, y: 0 }; Object.assign(Q.hover, { tx: x, ty: y, end: false }); }); grid.addEventListener('pointerleave', () => { if (Q.hover) Object.assign(Q.hover, { tx: 0, ty: 0, end: true }); }); }
-  return { load, open, cover, close, layout, frame, box, find, toss, fill, portrait, show, wave: e => wave(middle(e)), get on() { return Q.on; }, get covers() { return Q.covers; }, get tab() { return Q.tab; }, get color() { return Q.color; }, get list() { return Q.list; }, Q,
+  return { load, open, cover, close, layout, frame, box, find, sheet, toss, spot, fill, portrait, show, wave: e => wave(middle(e)), get on() { return Q.on; }, get covers() { return Q.covers; }, get tab() { return Q.tab; }, get color() { return Q.color; }, get list() { return Q.list; }, Q,
     /** Alle Kacheln in Farbe i, nochmal tippen bringt die Vielfalt zurück */
     setColor(i, from) { Q.color = Q.color === i ? null : i; Q.list.forEach(t => { t.flash = true; label(t); }); wave(middle(from)); return Q.color; } };
 }

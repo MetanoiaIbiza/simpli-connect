@@ -16,6 +16,7 @@ const I = {
   fit: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
   left: '<path d="m14.500 6-6 6 6 6"/>', right: '<path d="m9.500 6 6 6-6 6"/>', down: '<path d="m6 9.500 6 6 6-6"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', open: '<path d="M4 5h16v7H4zM4 12l3 7h10l3-7"/>', swap: '<path d="M5 9h13l-3.500-3.500M19 15H6l3.500 3.500"/>', wide: '<path d="M4 5v14M20 5v14M7.500 12h9M10 9.500 7.500 12l2.500 2.500M14 9.500l2.500 2.500-2.500 2.500"/>', trash: '<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>', copy: '<path d="M8 8h12v12H8zM4 16V4h12"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', info: '<circle cx="12" cy="12" r="8"/><path d="M12 11.200v4.800M12 8v.1"/>',
   games: '<path d="M8 7h8a5 5 0 0 1 4.900 4l.9 4.400a2.200 2.200 0 0 1-3.800 1.900L15.800 15H8.200L6 17.300a2.200 2.200 0 0 1-3.800-1.900L3.100 11A5 5 0 0 1 8 7zM8.500 9.500v3M7 11h3M14.800 12.200v.01M16.800 10v.01"/>',
+  search: '<circle cx="10.800" cy="10.800" r="6.300"/><path d="m15.500 15.500 4.700 4.700"/>', help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.600 9.700a2.450 2.450 0 1 1 3.400 2.250c-.7.300-1 .850-1 1.650M12 16.600v.1"/>',
   shop: '<path d="M5.500 4.500h13L20.500 9.500h-17zM3.500 9.500a2.830 2.830 0 0 0 5.660 0 2.830 2.830 0 0 0 5.680 0 2.830 2.830 0 0 0 5.660 0M5.500 13v6.500h13V13M10 19.500V15.500h4v4"/>',
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -24,8 +25,9 @@ export function icons(root = document) { root.querySelectorAll('[data-i]').forEa
 let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(hush, Math.max(2600, t.length * 62)); } // längere Sätze bleiben länger stehen
 /** Hinweis sofort ausblenden */
 export const hush = () => { clearTimeout(tt); $('#toast').classList.remove('on'); };
-export function dialog(html, on = {}) {
-  const d = $('#dlg'), i = $('#dlgIn'); i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i);
+/** cls: Klasse für ein Fenster mit eigener Aufteilung. label: sein Name für Vorleseprogramme, sonst zählt die Überschrift. */
+export function dialog(html, on = {}, cls = '', label = '') {
+  const d = $('#dlg'), i = $('#dlgIn'); i.className = cls; i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="Schließen">${icon('x')}</button>${html}`; icons(i); d.ariaLabel = label || i.querySelector('h2')?.textContent || 'Fenster';
   i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };
   d.onclick = e => { if (e.target === d) d.close(); }; if (!d.open) d.showModal();
   // Handy: Blatt nach unten ziehen schließt

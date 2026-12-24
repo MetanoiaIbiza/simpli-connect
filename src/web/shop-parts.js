@@ -32,6 +32,7 @@ const SCENES = {
   eck: put => { put('eckin_k', at(-.14, .088, .02, 60, 0, 0, 9)); put('eckout_k', at(.15, .088, 0, -35, 0, 0, 9)); },
   rollen: put => [[-.40, .0, 24], [-.13, .07, 44], [.14, -.06, 8], [.42, .05, 34]].forEach(([x, z, r], i) => { for (const n of ['rolle_c', 'rolle_b', ...i & 1 ? ['bremse_b'] : []]) put(n, at(x, 0, z, r, 0, 0, 4.4)); }),
   fuss: put => [[-.36, .02], [-.12, -.08], [.13, .06], [.38, -.04]].forEach(([x, z]) => { for (const n of ['teller_c', 'teller_b']) put(n, at(x, 0, z, x * 200, 0, 0, 4.2)); }),
+  schwarz: put => [[-.36, .02], [-.12, -.08], [.13, .06], [.38, -.04]].forEach(([x, z]) => put('foot', at(x, Y0 * 6.4, z, 0, 0, 0, 6.4))), // die schwarzen gehören zu jeder Leiter, einzeln gibt es sie nicht
   flaeche: (put, o, c) => pair(o.w, g => put(o.w === 80 ? 'back80' : 'back40', g, c)),
   glas: (put, o) => pair(o.w, g => { put(o.w === 80 ? 'gback80' : 'gback40', g, GLASS[o.f]); put(o.w === 80 ? 'clipB80' : 'clipB40', g); }),
   wand: put => { const g = at(0, .1828, 0, 78); put('wall', g); put('wallh', g); },
