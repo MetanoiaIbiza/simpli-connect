@@ -277,8 +277,10 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   /** Hat sich etwas von der Einrichtung bewegt, ist verschwunden oder dazugekommen? */
   const shifted = () => { let any = false; for (const q of props) { const o = q[0], p = o.position, on = o.visible && (o.userData.gone || 0) <= .5, w = q[3] ||= [9, 9, 9, 9, 9, 0], v = [p.x, p.y, p.z, o.rotation.y, o.scale.x, +on]; if (v.some((x, i) => Math.abs(x - w[i]) > .003)) { q[3] = v; any = true; } } return any; };
   /** Zu langsam? Dann weniger Bildpunkte, zuletzt ganz aus. Bleibt Luft, geht es stufenweise hinauf, bis das Gerät nicht mehr mitkommt. Der Ruckler beim Laden zählt nicht. */
-  let seen = 0, best = 99, spent = 0; const SLOW = tier ? 25 : 30;
-  function pace(t, rest) { const d = t - then - spent; then = t; spent = 0; if (forced || d > 400 || d <= 0 || ++seen < 50) return; slow = slow ? slow * .94 + Math.min(d, 70) * .06 : d; if (++calm < 45) return; if (calm > 60) best = Math.min(best, slow);
+  let seen = 0, best = 99, spent = 0, stuck = 0; const SLOW = tier ? 25 : 30;
+  function pace(t, rest) { const d = t - then - spent; then = t; spent = 0; if (forced || d <= 0) return;
+    if (d < 110) stuck = 0; else if ((stuck += Math.min(d, 900)) > 2700) { stuck = calm = slow = 0; if (level > 0) level = 0; else off = true; } // fast drei Sekunden am Stück unter neun Bildern je Sekunde: gleich auf die kleinste Stufe, hilft auch das nicht, ganz aus. Ein einzelner Ruckler zählt nicht
+    if (d > 400 || ++seen < 50) return; slow = slow ? slow * .94 + Math.min(d, 70) * .06 : d; if (++calm < 45) return; if (calm > 60) best = Math.min(best, slow);
     if (slow > SLOW || calm < 200 && level > 0 && climbed === level && slow > Math.max(best * 1.22, 14)) { calm = slow = 0; if (climbed === level) most = level - 1; if (level > 0) level--; else off = true; }
     else if (calm > 110 && rest && level < most && slow < 19) { calm = slow = 0; climbed = ++level; } }
   let climbed = -1;

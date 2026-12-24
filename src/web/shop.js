@@ -129,7 +129,7 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   /** Blick und freie Fläche in einem kleinen Bild. spot: wo es auf dem Bildschirm steht, damit das Möbel genau dort loslaufen kann. */
   const SMALL = { yaw: -.47, pitch: .20, min: .9 }, inner = (w, h, z = 1) => ({ x: w * (.5 - .424 * z), y: h * (.4685 - .3595 * z), w: w * .848 * z, h: h * .719 * z }), stock = new Map();
   function spot(cv) { const r = cv.getBoundingClientRect(), f = inner(r.width, r.height); return { x: r.x, y: r.y, w: r.width, h: r.height, ...SMALL, free: { ...f, x: r.x + f.x, y: r.y + f.y } }; }
-  /** list: [Leinwand, { code, yaw, pitch, zoom } oder { part, o, c, paint }], W × H Bildpunkte. Was es schon gibt, steht sofort da. Der Rest kommt nach und nach, je Takt so viele Bilder, wie das Gerät schafft, danach steht die Bühne wieder da.
+  /** list: [Leinwand, { code, open, yaw, pitch, zoom } oder { part, o, c, paint }], W × H Bildpunkte. open: wie weit Türen, Klappen und Schubladen offen stehen, 0 bis 1. Was es schon gibt, steht sofort da. Der Rest kommt nach und nach, je Takt so viele Bilder, wie das Gerät schafft, danach steht die Bühne wieder da.
    *  near(Leinwand): die kleinste Zahl kommt zuerst */
   async function fill(list, W = 184, H = 128, near = null) {
     await load(); const key = v => `${JSON.stringify(v)} ${+hooks.day()} ${W}`, put = (cv, c) => { cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); };
@@ -140,7 +140,7 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
       stage.fit(); const k = Math.min(1, gl.width / W, gl.height / H), w = W * k | 0, h = H * k | 0; if (w < 40) return;
       for (const [cv, v] of rest.splice(0, Math.floor(n))) {
         const c = document.createElement('canvas'), d = v.code && D.decode(v.code); c.width = w; c.height = h;
-        if (!draw(c, d ? { d } : v, { yaw: v.yaw ?? SMALL.yaw, pitch: v.pitch ?? SMALL.pitch, rect: inner(w, h, v.zoom), min: d ? SMALL.min : 0, day: hooks.day(), tint: d ? tintOf(d) : v.paint ? TINT[v.c] : STEEL })) return;
+        if (!draw(c, d ? { d, open: v.open } : v, { yaw: v.yaw ?? SMALL.yaw, pitch: v.pitch ?? SMALL.pitch, rect: inner(w, h, v.zoom), min: d ? SMALL.min : 0, day: hooks.day(), tint: d ? tintOf(d) : v.paint ? TINT[v.c] : STEEL })) return;
         if (stock.size >= 170) stock.delete(stock.keys().next().value); stock.set(key(v), c); put(cv, c);
       }
       if (!Q.covers) hooks.later();

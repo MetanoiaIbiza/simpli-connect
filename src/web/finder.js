@@ -1,14 +1,11 @@
 // Übersicht und Suche in einem Fenster: alle Module, Ecken und Extras mit kleinen 3D-Bildern, dazu Möbel, Einzelteile und Fragen.
 // Was zu einer Eingabe passt, entscheidet find.js. Was mit der Auswahl geschieht, entscheidet main.js.
-import * as D from './design.js'; import { find, index, plain } from './find.js'; import { hue, article } from './shop-data.js'; import { HUES, priceOf } from './shop.js'; import { $, $$, esc, euro, icon, dialog } from './ui.js'; import { T } from './i18n.js';
+import * as D from './design.js'; import { find, index, plain } from './find.js'; import { hue, article } from './shop-data.js'; import { HUES, priceOf } from './shop.js'; import { $, $$, esc, euro, fold, icon, dialog } from './ui.js'; import { T } from './i18n.js';
 
 const W = 264, H = 184, FEET = ['schwarz', 'fuss', 'rollen'];
 const ROWS = [T('80 cm breit'), T('40 cm breit'), T('Ecken'), T('Extras')], KINDS = { module: T('Module'), piece: T('Möbel im Shop'), part: T('Einzelteile'), help: T('Fragen und Antworten') };
 /** Vorschläge unter dem Suchfeld: beim Bauen und im Shop */
 const TAGS = [T('Türen'), T('Schubladen'), T('Klappen'), T('Ecke'), T('Glas'), T('Rollen'), T('Abschließbar')], WARES = [T('Lowboard'), T('Sideboard'), T('Regal'), T('Türen'), T('Schubladen'), T('Klappen'), T('Glas')];
-
-/** Lange Wörter trennen nur an ihrer Fuge, „Lift-up“ bleibt zusammen */
-const soft = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau)(?=[a-zäöüß]{4})/g, '$1\u00ad').replace(/lift-(?=up)/gi, '$&\u2060');
 
 /** host: now() was gerade eingestellt ist { row, direct, color, mat, type, w, shop }, extra(e) zweite Zeile eines Extras,
  *  take(e, { color, mat, direct }, bild) Modul gewählt, piece(it, code, kasten) Möbel gewählt, part(it, o, c) Einzelteil gewählt */
@@ -30,7 +27,7 @@ export function createFinder({ shop, host }) {
   const views = new Map(), here = e => !ask && !now.shop && e.row === now.row && e.t === now.type && e.w === now.w && (e.row !== 2 || bare === now.direct);
   function tile(e) {
     const [v, sub] = card(e); views.set(e.i, v);
-    return `<button class="hit" data-a="take" data-v="${e.i}"${here(e) ? ' aria-current="true"' : ''}><canvas width="0" height="0" aria-hidden="true"></canvas><b>${soft(e.name)}</b><small>${sub.map(s => `<span>${esc(s)}</span>`).join('')}</small></button>`;
+    return `<button class="hit" data-a="take" data-v="${e.i}"${here(e) ? ' aria-current="true"' : ''}><canvas width="0" height="0" aria-hidden="true"></canvas><b>${fold(e.name)}</b><small>${sub.map(s => `<span>${esc(s)}</span>`).join('')}</small></button>`;
   }
   /** Nach dem Preis, der dasteht. Lackiert kostet manches Modul mehr als in Weiß. */
   const cheap = l => l.map(e => [e.nook || e.row === 3 ? 0 : priceOf(cell(e, hueOf(), matOf(e))), e]).sort((a, b) => a[0] - b[0]).map(q => q[1]);

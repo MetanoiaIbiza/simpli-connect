@@ -115,6 +115,12 @@ export const asked = d => [...(bom(d).manufacturingRequirements || []).reduce((m
 export const footPrice = (d, foot) => Math.round((cost({ ...d, foot }).sum - cost(d).sum) * 100) / 100;
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
+/** Was an der Stelle r, c stehen kann, das Günstigste zuerst: [Art, Preisunterschied am ganzen Möbel]. Das jetzige Modul ist dabei. Farbe, Material und Breite bleiben. Das Eckfeld und der 20er-Aufsatz sind immer offen, da gibt es nichts zu tauschen. */
+export function swaps(d, r, c) {
+  const q = d.cols[c], m = q.cells[r]; if (q.k || m.t === LOW) return []; const now = cost(d).sum;
+  return carouselTypes(q.w, m.m).flatMap(t => { const n = clone(d); n.cols[c].cells[r].t = t; mend(n); return valid(n) && roomy(n) ? [[t, Math.round((cost(n).sum - now) * 100) / 100]] : []; }).sort((a, b) => a[1] - b[1]);
+}
+
 /** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link. A und B sind Spalten, C, D, G und H Eckfelder, K mit Ziffer steht vor einer Spalte mit direktem Eckanschluss. */
 const NOOK = { C: true, D: 'l', G: 'R', H: 'L' };
 export const encode = d => d.cols.map(c => (c.j === undefined ? '' : 'K' + c.j) + (c.k ? Object.keys(NOOK).find(n => NOOK[n] === c.k) : c.w === 80 ? 'A' : 'B') + c.cells.map(m => m.t.toString(16) + m.c + m.m).join('')).join('') + (d.foot && !empty(d) ? 'F' + d.foot : '');
