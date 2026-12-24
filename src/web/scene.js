@@ -387,7 +387,8 @@ export async function createStage(canvas, engine, assets, tier) {
   function warm() { if (prep || R.getContext().isContextLost()) return; prep = 1; rooms.load(want); asIn(() => rays.ask(true, cam)); }
   /** Mit dem Licht des Zimmers übersetzen, auch wenn gerade ein eigenes Foto offen ist: Dessen Umgebung ist kleiner und ergäbe andere Programme */
   const asIn = f => { const e = scene.environment; scene.environment = env.day; const r = f(); scene.environment = e; return r; };
-  const order = () => { prep = 3; since = performance.now(); const [a, b] = asIn(() => [rooms.compile(cam, main), rays.marks(true, cam)]); built = () => { const l = [asIn(() => a(12)), b(), rays.gather(12)]; return l.every(Boolean); }; }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
+  /** Programme bestellen, und was vom Bild an Zeit bleibt, geht in die Lichtkörper der Einrichtung. Zusammen höchstens 12 ms je Bild */
+  const order = () => { prep = 3; since = performance.now(); const ask = rooms.compile(cam, main, () => rays.marks(true, cam)); built = () => { const t = performance.now(), ok = asIn(() => ask(12)), rest = 12 + t - performance.now(); return rest > 0 && rays.gather(rest) && ok; }; }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
   /** Einrichten, höchstens ms lang, mindestens ein Schritt. Gibt zurück, ob noch etwas fehlt */
   const steps = ms => { const t = performance.now(); let more; do more = rooms.work(); while (more && performance.now() - t < ms); return more; };
   /** Ein Schritt je Bild, und mehrere, wenn schon jemand wartet (ms: so lange höchstens). Steht man schon im Zimmer, zieht es in render() um, im Dunkeln. Kommen die Fotos eines Stils erst später, wird er noch einmal eingerichtet. */
