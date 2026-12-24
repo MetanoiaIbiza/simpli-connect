@@ -101,7 +101,7 @@ export const defaults = p => Object.fromEntries(p.opts.map(([k, , , v]) => [k, v
 export const variants = (p, c) => p.opts.reduce((l, [k, , v]) => l.flatMap(o => v.map(([w]) => ({ ...o, [k]: w }))), [{}]).map(o => item.get(p.sku(o, c)));
 /** Zu einer Artikelnummer: das Teil, seine Auswahl und Farbe. Für Bilder im Warenkorb. */
 const where = new Map(); for (const p of parts) for (const [i, { key }] of (p.paint ? D.COLORS : [{ key: 'weiss' }]).entries()) for (const o of p.opts.reduce((l, [k, , v]) => l.flatMap(q => v.map(([w]) => ({ ...q, [k]: w }))), [{}])) where.set(p.sku(o, key), { part: p, o, c: i });
-export const origin = sku => where.get(sku) || null;
+export const origin = sku => where.get(sku) || null, origins = where;
 
 export const TABS = [['piece', 'Möbel', [['', 'Alle'], ['low', 'Lowboards'], ['side', 'Sideboards'], ['high', 'Highboards'], ['wall', 'Regale']]], ['module', 'Module', [['', 'Alle'], ['w80', '80 breit'], ['w40', '40 breit']]], ['part', 'Einzelteile', [['', 'Alle'], ['frame', 'Rahmen'], ['panel', 'Flächen'], ['front', 'Fronten'], ['extra', 'Zubehör']]]];
 export const goods = { piece: pieces, module: modules, part: parts };
