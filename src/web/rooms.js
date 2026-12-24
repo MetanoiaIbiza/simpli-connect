@@ -2,7 +2,7 @@
 // Das Licht ist nicht aufgemalt. Eine kleine Lichtkarte (Wände, Boden, Decke) sammelt auf der Grafikkarte Bild für Bild ein, was vom Fenster,
 // von den Leuchten und von allen anderen Flächen ankommt, auch vom Möbel. Landet ein Modul, ändert sich das Licht im Zimmer mit.
 import * as THREE from 'three'; import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createSurfaces, createFine } from './textures.js'; import { STYLES, needs, picture, garden } from './styles.js'; import { grow, veins, pot, POT } from './plants.js'; import { createStock } from './stock.js';
+import { createSurfaces, createFine } from './textures.js'; import { STYLES, needs, picture, garden } from './styles.js'; import { grow, veins, pot, POT } from './plants.js'; import { createStock } from './stock.js'; import { CASTS } from './cast.js';
 
 const V2 = THREE.Vector2, V3 = THREE.Vector3, V4 = THREE.Vector4, ZW = -.30, PI = Math.PI;
 const WHITE = new THREE.Color(1, 1, 1), damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -22,14 +22,14 @@ export function createRooms(ctx) {
   const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier } = ctx, big = tier ? [512, 256] : [384, 192];
   const lmA = rt(...big, { depthBuffer: false }), lmB = rt(...big, { depthBuffer: false }), leaf = leaves(), surf = createSurfaces(R);
   const U = { R0: { value: new V3(-2.4, 0, ZW) }, R1: { value: new V3(1.9, 2.72, 4.9) }, wO: { value: new V3() }, wU: { value: new V3(0, 0, 1.6) }, wV: { value: new V3(0, 2, 0) }, wN: { value: new V3(1, 0, 0) }, wG: { value: new V4(2, 3, .02, .02) }, sunP: { value: new V3(-9, 6, 9) }, sunC: { value: new THREE.Color(0, 0, 0) }, wind: { value: new V2() }, leafK: { value: .8 }, leafT: { value: leaf }, lm: { value: lmA.texture }, hp: { value: new V2(.5 / big[0], .5 / big[1]) }, skyT: { value: new THREE.Color() }, real: { value: 1 }, flip: { value: 1 }, sunOn: { value: 0 }, mid: { value: new V3() }, cP: { value: Array.from({ length: 6 }, () => new V4(0, 0, 0, 0)) }, cK: { value: Array.from({ length: 6 }, () => new V3(1, 0, 0)) }, conT: { value: null }, rugB: { value: new V4(0, 0, 0, 0) } };
-  const G = { skyC: { value: new THREE.Color() }, gndC: { value: new THREE.Color() }, lpP: { value: [0, 1, 2].map(() => new V4()) }, lpC: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) }, lpS: { value: [0, 1, 2].map(() => new V4(1, 1, 1, .5)) }, lpL: { value: [0, 1, 2].map(() => new V3()) }, bx: { value: Array.from({ length: 6 }, () => new V4()) }, by: { value: new Array(6).fill(0) }, bc: { value: Array.from({ length: 6 }, () => new THREE.Color(.5, .5, .5)) }, alb: { value: Array.from({ length: 6 }, () => new THREE.Color(.7, .7, .7)) }, mixK: { value: 1 }, seed: { value: new V2() }, area: { value: 1 } };
+  const G = { skyC: { value: new THREE.Color() }, gndC: { value: new THREE.Color() }, lpP: { value: [0, 1, 2].map(() => new V4()) }, lpC: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) }, lpS: { value: [0, 1, 2].map(() => new V4(1, 1, 1, .5)) }, lpL: { value: [0, 1, 2].map(() => new V3()) }, bx: { value: Array.from({ length: CASTS }, () => new V4()) }, by: { value: new Array(CASTS).fill(0) }, bc: { value: Array.from({ length: CASTS }, () => new THREE.Color(.5, .5, .5)) }, alb: { value: Array.from({ length: 6 }, () => new THREE.Color(.7, .7, .7)) }, mixK: { value: 1 }, seed: { value: new V2() }, area: { value: 1 } };
 
   // ---------- Lichtkarte ----------
   const gather = pass({ ...U, ...G }, LIB + PANE + `
-    uniform vec3 skyC,gndC,lpC[3],lpL[3],alb[6],bc[6]; uniform vec4 lpP[3],bx[6]; uniform vec4 lpS[3]; uniform vec2 seed; uniform float by[6],mixK,area;
+    uniform vec3 skyC,gndC,lpC[3],lpL[3],alb[6],bc[${CASTS}]; uniform vec4 lpP[3],bx[${CASTS}]; uniform vec4 lpS[3]; uniform vec2 seed; uniform float by[${CASTS}],mixK,area;
     const vec3 NF[6]=vec3[6](vec3(0.,1.,0.),vec3(0.,0.,1.),vec3(1.,0.,0.),vec3(-1.,0.,0.),vec3(0.,-1.,0.),vec3(0.,0.,-1.));
     // Quader des Möbels: nächster Treffer
-    float boxes(vec3 o,vec3 d,float m,out int id,out vec3 n){ id=-1; vec3 inv=1./d; for(int i=0;i<6;i++){ if(by[i]<=0.) break; vec3 a=(vec3(bx[i].x,.045,bx[i].z)-o)*inv, b=(vec3(bx[i].y,by[i],bx[i].w)-o)*inv, l=min(a,b), h=max(a,b); float t0=max(l.x,max(l.y,l.z)), t1=min(h.x,min(h.y,h.z)); if(t0<t1&&t1>1e-4){ float t=t0>1e-4?t0:0.; if(t<m){ m=t; id=i; n=-sign(d)*step(l.yzx,l.xyz)*step(l.zxy,l.xyz); } } } return m; }
+    float boxes(vec3 o,vec3 d,float m,out int id,out vec3 n){ id=-1; vec3 inv=1./d; for(int i=0;i<${CASTS};i++){ if(by[i]<=0.) break; vec3 a=(vec3(bx[i].x,.045,bx[i].z)-o)*inv, b=(vec3(bx[i].y,by[i],bx[i].w)-o)*inv, l=min(a,b), h=max(a,b); float t0=max(l.x,max(l.y,l.z)), t1=min(h.x,min(h.y,h.z)); if(t0<t1&&t1>1e-4){ float t=t0>1e-4?t0:0.; if(t<m){ m=t; id=i; n=-sign(d)*step(l.yzx,l.xyz)*step(l.zxy,l.xyz); } } } return m; }
     bool block(vec3 o,vec3 d,float m){ int i; vec3 n; return boxes(o,d,m,i,n)<m; }
     vec3 sunAt(vec3 p,vec3 n){ vec3 s=sunP-p; float l=length(s); s/=l; float c=dot(n,s); if(c<=0.||sunC.r<=0.) return vec3(0.); float o=pane(p); if(o<=.001||block(p+n*.004,s,l)) return vec3(0.); return sunC*(c*o*.3183); }
     void main(){ vec2 px=vUv; int f=px.x<.375?(px.y<.75?0:4):px.x<.75?(px.y<.5?1:5):(px.y<.5?2:3); if(px.x>=.375&&px.x<.75&&px.y>=.75){ gl_FragColor=vec4(0.); return; } vec4 a=AT[f]; vec2 u=clamp((px-a.xy+(seed-.5)*2.*hp)/a.zw,0.,1.);
@@ -281,7 +281,7 @@ export function createRooms(ctx) {
     const to = [b[0] - (wl ? .11 : flip ? near : wide), b[3] + (wr ? .11 : flip ? wide : near), Math.max(2.72, b[4] + .46), Math.max(port ? 5.6 : 5.2, wing + 3.6)], was = [a0.x, a1.x, a1.y, a1.z]; a0.x = damp(a0.x, to[0], f, dt); a1.x = damp(a1.x, to[1], f, dt); a1.y = damp(a1.y, to[2], f, dt); a1.z = damp(a1.z, to[3], f, dt); a0.z = ZW; box = b;
     if (Math.abs(was[0] - a0.x) + Math.abs(was[1] - a1.x) + Math.abs(was[2] - a1.y) + Math.abs(was[3] - a1.z) > .0015) stir(6);
     const x0 = a0.x, x1 = a1.x, H = a1.y, c = (x0 + x1) / 2, B = x1 - x0; const put = (o, x, y, z, a, h, d) => { o.position.set(x, y, z); o.scale.set(a, h, d); };
-    const L = 16, zl = ZW + L / 2, BX = B + 18; put(face[0], c, 0, zl, BX, 1, L); put(face[1], c, H / 2, ZW, BX, H, 1); put(face[2], x0, H / 2, zl, 1, H, L); put(face[3], x1, H / 2, zl, 1, H, L); put(face[4], c, H, zl, BX, 1, L);
+    const L = Math.max(16, B * 2), zl = ZW + L / 2, BX = B + 18; put(face[0], c, 0, zl, BX, 1, L); put(face[1], c, H / 2, ZW, BX, H, 1); put(face[2], x0, H / 2, zl, 1, H, L); put(face[3], x1, H / 2, zl, 1, H, L); put(face[4], c, H, zl, BX, 1, L);
     skirts.forEach((o, i) => { put(o, i === 0 ? c : i === 1 ? x0 : x1, 0, i ? zl : ZW, 1, S.skirt.h, i ? L : BX); o.rotation.y = [-PI / 2, 0, PI][i]; });
     // Fenster: links, bei Eckmöbeln links auf der rechten Seite, oder als Lichtschlitz in der Decke
     const zc = Math.max(1.55 + W.w / 2 - .55, wing + .45 + W.w / 2); if (W.top) { U.wO.value.set(x1, H, .30); U.wU.value.set(-B, 0, 0); U.wV.value.set(0, 0, W.h); U.wN.value.set(0, -1, 0); X.set(-1, 0, 0); Y.set(0, 0, 1); Z.set(0, 1, 0); } else { const s = flip ? -1 : 1, h = W.h; U.wO.value.set(flip ? x1 : x0, W.y, zc - s * W.w / 2); U.wU.value.set(0, 0, s * W.w); U.wV.value.set(0, h, 0); U.wN.value.set(s, 0, 0); X.set(0, 0, s); Y.set(0, 1, 0); Z.set(-s, 0, 0); }
@@ -338,7 +338,7 @@ export function createRooms(ctx) {
   const tone = (c, on) => c.copy(G.alb.value[2]).multiplyScalar(on ? .74 : .13).multiply(on ? WHITE : X3.copy(G.lpC.value[0]).lerp(WHITE, .5).multiplyScalar(1 / Math.max(G.lpC.value[0].r * .5 + .5, .5)));
   let wait = null, cols = null;
   /** Quader des Möbels für das Licht: [x0, x1, z0, z1, Höhe, [r, g, b]]. Sie gelten erst, wenn das neue Modul sitzt. */
-  const tall = [0, 0, 0, 0, 0, 0]; let loft = false;
+  const tall = new Array(CASTS).fill(0); let loft = false;
   /** Zerlegt schweben die Teile einzeln: Der Kasten des Möbels hält dann kein Licht mehr auf */
   const air = on => { if (on === loft) return; loft = on; tall.forEach((y, i) => { G.by.value[i] = on ? 0 : y; }); stir(6); };
   const solids = (list, all) => { wait = list; wait.all = all; }, land = () => { if (!wait) return; const l = wait; wait = null; cols = l.all; let same = true; G.bx.value.forEach((v, i) => { const b = l[i], y = b ? b[4] : 0; if (tall[i] !== y || b && (v.x !== b[0] || v.y !== b[1] || v.z !== b[2] || v.w !== b[3] || Math.abs(G.bc.value[i].r - b[5][0]) + Math.abs(G.bc.value[i].g - b[5][1]) + Math.abs(G.bc.value[i].b - b[5][2]) > .01)) same = false; if (b) { v.set(b[0], b[1], b[2], b[3]); G.bc.value[i].setRGB(...b[5]); } tall[i] = y; G.by.value[i] = loft ? 0 : y; }); if (!same) stir(6); };

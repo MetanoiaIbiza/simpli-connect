@@ -15,11 +15,11 @@ export const high = m => m.t === LOW ? H20 : H, rise = c => c.cells.length * H -
 
 export async function createEngine(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
-  const x = instance.exports, buf = x.memory.buffer, N = x.max_instances();
+  const x = instance.exports, buf = x.memory.buffer;
   const view = (ptr, n) => new Float32Array(buf, ptr, n);
   const e = {
-    x, N, io: view(x.mem_io(), 64), count: new Int32Array(buf, x.mem_cnt(), MESHES.length), events: view(x.mem_events(), 256 * 5),
-    meshes: MESHES.map((name, k) => ({ name, k, matrix: view(x.mem_mtx(k), N * 16), color: view(x.mem_col(k), N * 3), ext: view(x.mem_ext(k), N * 4), vel: view(x.mem_vel(k), N * 3) })),
+    x, io: view(x.mem_io(), 64), count: new Int32Array(buf, x.mem_cnt(), MESHES.length), events: view(x.mem_events(), 256 * 5),
+    meshes: MESHES.map((name, k) => { const N = x.max_instances(k); return { name, k, matrix: view(x.mem_mtx(k), N * 16), color: view(x.mem_col(k), N * 3), ext: view(x.mem_ext(k), N * 4), vel: view(x.mem_vel(k), N * 3) }; }),
     /** Raster aus dem Entwurf in den Kern schreiben. from = [x, z, m/s]: Von dort aus läuft ein Wechsel der Füße sichtbar durchs Möbel, sonst gilt er sofort. */
     setGrid(d, x0, from) {
       x.set_feet(d.foot || 0, ...(from || [0, 0, 0]));

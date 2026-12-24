@@ -45,7 +45,7 @@ export function createCarousel(stage) {
     c.take = damp(c.take, 0, 3.2, dt); c.fade = damp(c.fade, c.tfade, 8, dt); cur.lerp(want, 1 - Math.exp(-7 * dt));
     c.held = damp(c.held, c.drag ? 1 : 0, c.drag ? 13 : 9, dt); c.snap = damp(c.snap, c.drag && c.dock ? 1 : 0, 15, dt);
     if (c.drag) { const k = 1 - Math.exp(-16 * dt), s = Math.max(dt, .004); vx += ((c.drag.x - px0) / s - vx) * k; vy += ((c.drag.y - py0) / s - vy) * k; px0 = c.drag.x; py0 = c.drag.y; } else { vx = damp(vx, 0, 6, dt); vy = damp(vy, 0, 6, dt); }
-    const { W, H } = stage.size, el = stage.carCam.projectionMatrix.elements, fl = stage.flyCam.projectionMatrix.elements, D = 9, centre = rows[row][c.index()], photo = stage.photoOn; stage.cam.getWorldQuaternion(camQ).invert();
+    const { W, H } = stage.size, el = stage.carCam.projectionMatrix.elements, fl = stage.flyCam.projectionMatrix.elements, D9 = 9, away = Math.max(9, stage.view.dist * .8), centre = rows[row][c.index()], photo = stage.photoOn; /* away: So weit vor der Kamera schwebt das Modul am Finger, bis es am Möbel ist */ stage.cam.getWorldQuaternion(camQ).invert();
     rows.forEach((list, r) => { const n = list.length, slots = Math.max(n, 5); let dr = ((r - c.rowPos) % R + R) % R; if (dr > R - 1) dr -= R; list.forEach((it, i) => {
       let d = i - pos[r]; d -= Math.round(d / slots) * slots; if (n < 5) { d = i - pos[r]; d -= Math.round(d / n) * n; }
       const a = Math.abs(d), ar = Math.abs(dr), mine = it === centre; it.d = a; it.dr = ar;
@@ -58,7 +58,7 @@ export function createCarousel(stage) {
       if (mine && a < .12 && !c.drag && taken < .1) it.wait -= dt; else if (a > .4 || c.drag) { it.wait = .45; it.was = 0; }
       if (it.wait < 0 && !it.was) it.was = 1; if (it.was) it.was += dt; const show = it.was && it.was < 2.1 ? it.type === 5 ? .50 : .72 : 0; it.open = damp(it.open, show, show ? 4.5 : 6, dt); if (it.fronts.length) swing(it, it.open < .002 ? 0 : it.open);
       if (!it.holder.visible) return;
-      const nx = X / W * 2 - 1, ny = 1 - Y / H * 2, E = held > .001 ? fl : el, P1 = E[5], P0 = E[0], cx = -E[8], cy = -E[9], px = 2 * D / (P1 * H); it.at = [nx, ny, size]; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D)); if (en < 1) { const f = 1 - en, w = (d + .4) * 1.1 + f * 2.6, o = f * f; it.holder.position.x += Math.sin(w) * o * 5; it.holder.position.y -= o * 1.6; it.holder.position.z -= f * 9 + Math.cos(w) * o * 2; } // Einstieg: die Module kommen in einer Spirale aus der Tiefe
+      const nx = X / W * 2 - 1, ny = 1 - Y / H * 2, D = held > .001 ? away : D9, E = held > .001 ? fl : el, P1 = E[5], P0 = E[0], cx = -E[8], cy = -E[9], px = 2 * D / (P1 * H); it.at = [nx, ny, size]; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D)); if (en < 1) { const f = 1 - en, w = (d + .4) * 1.1 + f * 2.6, o = f * f; it.holder.position.x += Math.sin(w) * o * 5; it.holder.position.y -= o * 1.6; it.holder.position.z -= f * 9 + Math.cos(w) * o * 2; } // Einstieg: die Module kommen in einer Spirale aus der Tiefe
       const sway = near * (it.foot >= 0 ? .26 + Math.sin(time * .8) * .42 : Math.sin(time * .5) * .10) + d * .05 + (1 - en) * 4.2; // ein Fuß dreht sich weiter, die verchromte Haube bleibt vorn
       if (it.nook) { // Eckstück von der offenen Seite, für die linke Ecke gespiegelt; am Finger zieht sich das angedeutete Nachbarfach ein
         it.mir = damp(it.mir, c.mirror ? -1 : 1, 15, dt); const g = it.mir < 0 ? Math.min(-.04, it.mir) : Math.max(.04, it.mir), k = Math.max(0, 1 - held * 1.5); e.set(.46, g * .62 + sway, 0, 'XYZ'); it.node.scale.x = g; it.side.visible = k > .02; it.side.scale.x = Math.max(.02, k); it.side.position.x = ARM * (1 - k);
@@ -85,11 +85,11 @@ export function createCarousel(stage) {
   };
   /** Weicher Durchgang: hintere Module. Scharfer Durchgang: nur die vorderen.
    *  Auf dem Foto hat das Modul am Finger die Perspektive des Zimmers und bekommt einen eigenen Durchgang. */
-  c.show = mode => { let any = false; const own = stage.photoOn; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = it.soft, now = mode === 'soft', on = it.dimmed > .02, e = it.earth, low = now && on && !soft && it.held < .3;
+  c.show = mode => { let any = false; const own = stage.own; rows.forEach(l => l.forEach(it => { if (it.dimmed === undefined) return; const fly = own && it.held > .001, soft = it.soft, now = mode === 'soft', on = it.dimmed > .02, e = it.earth, low = now && on && !soft && it.held < .3;
     it.body.visible = mode === 'held' ? fly : !fly && soft === now; if (e) { e.low.visible = low && it.glow > .01; e.s.visible = low; } it.holder.visible = on && (it.body.visible || !!e && low); any ||= it.holder.visible; })); return any; };
   /** Lage des mittleren Moduls in der Möbelwelt: von hier startet das neue Modul */
   c.origin = io => {
-    const it = rows[row][c.index()]; if (it.at && !(it.held > .001)) { const F = stage.flyCam.projectionMatrix.elements, [nx, ny, size] = it.at; it.holder.position.set((nx + F[8]) * 9 / F[0], (ny + F[9]) * 9 / F[5], -9); it.holder.scale.setScalar(size * 18 / (F[5] * stage.size.H) / .75); }
+    const it = rows[row][c.index()]; if (it.at && !(it.held > .001)) { const F = stage.flyCam.projectionMatrix.elements, [nx, ny, size] = it.at, D = Math.max(9, stage.view.dist * .8); it.holder.position.set((nx + F[8]) * D / F[0], (ny + F[9]) * D / F[5], -D); it.holder.scale.setScalar(size * 2 * D / (F[5] * stage.size.H) / .75); } // aus der Ferne gesehen fliegt es genauso weit vor der Kamera los
     const m = new THREE.Matrix4().compose(it.holder.position, it.node.quaternion, it.holder.scale); m.premultiply(stage.cam.matrixWorld); const p = new THREE.Vector3(); m.decompose(p, q, scl);
     io[0] = p.x; io[1] = p.y; io[2] = p.z; io[3] = q.x; io[4] = q.y; io[5] = q.z; io[6] = q.w; io[7] = scl.x; c.take = 1; c.drag = c.dock = c.last = null; c.held = c.snap = 0; it.open = 0; it.wait = 1.6; it.was = 0;
   };

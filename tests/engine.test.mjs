@@ -23,6 +23,15 @@ test('3D-Teile = Stückliste, auch nach laufendem Umbau', () => {
     assert.deepEqual(drawn(), pieces(d), encode(d));
   }
 });
+test('Bis 24 Spalten und 10 Ebenen: jedes Teil hat Platz, die Stückliste stimmt, eine 25. Spalte gibt es nicht', () => {
+  const row = (n, rows, f) => ({ cols: Array.from({ length: n }, (_, i) => { const w = f ? f(i) : rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: rows }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; }) });
+  const room = d => { engine.setGrid(d, 0); engine.x.rebuild(3, 0, 0); for (let i = 0; i < 24; i++) engine.x.update(.08, 9); assert.deepEqual(drawn(), pieces(d), encode(d)); engine.count.forEach((n, k) => { const cap = engine.meshes[k].matrix.length / 16; assert.ok(n < cap, `Netz ${k}: ${n} von ${cap}`); }); };
+  for (const w of [80, 40]) for (const m of [0, 1]) for (const t of carouselTypes(w, m)) room({ cols: Array.from({ length: 24 }, () => ({ w, cells: Array.from({ length: 10 }, () => ({ t, c: 1, m })) })), foot: 2 }); // je Modul das dichteste Möbel
+  for (let i = 0; i < 20; i++) { const d = row(24, 1 + rnd(10)); room(d); assert.ok(valid(d)); assert.deepEqual(decode(encode(d)), d); }
+  assert.equal(decode(encode(row(25, 1))), null);
+  const nook = (a, b) => { const l = row(a, 2, () => 80), r = row(b, 2, () => 80), t = c => c.cells.forEach(m => { m.t = 4; m.m = 0; }); [...l.cols, ...r.cols].forEach(t); return { cols: [...l.cols, { w: 40, k: true, cells: [{ t: 4, c: 1, m: 0 }, { t: 4, c: 1, m: 0 }] }, ...r.cols] }; };
+  assert.ok(valid(nook(12, 11))); assert.ok(!valid(nook(13, 2))); room(nook(12, 11)); // ein Schenkel über Eck hat höchstens 12 Spalten
+});
 const field = k => ({ w: 40, k, cells: Array.from({ length: 1 + rnd(5) }, () => ({ t: 4, c: rnd(7), m: 0 })) });
 /** Zufälliges Eckmöbel: side 0 links, 1 rechts, 2 beides */
 function nook(side) {

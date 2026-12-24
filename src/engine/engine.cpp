@@ -83,7 +83,26 @@ static const float W80 = .75f, W40 = .38f, WC = W40, PZ = .19f, FZ = .19f, HIGH 
 static const float LOWEST = .0473f, LIFT[] = {0, .0282f, .0427f};
 static int feet = 0; static float Y0 = LOWEST;
 static const float PULL = .285f, PULL_U = .27f, PULL_L = .15f;       // Auszug der Schubladen
-static const int MAXC = 16, MAXR = 10, MAXP = 3200, MAXI = 1000;
+static const int MAXC = 24, MAXR = 10, MAXP = 5200;     // Spalten samt Eckfeldern, Ebenen, Teile. Beim Laden steht kurz das alte neben dem neuen Möbel
+/** So oft kommt eine Sorte höchstens vor, wenn alle Fächer dasselbe Modul haben (Test: tests/engine.test.mjs) */
+static constexpr int most(int k) {
+  const int cells = MAXC * MAXR, seams = MAXC + 1, levels = MAXC * (MAXR + 1);
+  switch (k) {
+    case SHELF80: case SHELF40: case GSHELF80: case GSHELF40: case CLIPS80: case CLIPS40: return levels;
+    case BACK80: case BACK40: case GBACK80: case GBACK40: case CLIPB80: case CLIPB40: return cells + MAXR * 2; // ein Eckfeld kann zwei haben
+    case TUBE80: return levels * 2; case TUBE40: return cells * 4; // als Gasfeder je Klappe viermal
+    case CONN: case HEAD: case THREAD: return levels * 4;
+    case CIN: case COUT: return (MAXR + 1) * MAXC / 2;
+    case SEG40: return seams * MAXR; case SEG20: case BASE: case CAP: return seams; case PLUG: case FOOT: case ROLLC: case ROLLB: case BRAKEB: case PLATEC: case PLATEB: return seams * 2;
+    case FRONT: case HFRONT: case LOCK: case PLATE: case PLATER: return cells;
+    case STRIP: case HINGE: case SLIDEO: case SLIDEC: case SLIDEI: return cells * 4;
+    case BAR: return cells * 8; case JOINT: return cells * 16;
+    default: return cells * 2;                       // Seiten, Funktionswände, Türen, halbe Fronten, Schubkästen, Winkel
+  }
+}
+/** Alle Sorten liegen hintereinander in einem Puffer, jede mit einem Viertel Reserve für Teile, die gerade gehen. Füße und Kappen haben doppelt Platz, weil beim Tauschen die alte und die neue Leiter zugleich da sind. */
+static constexpr struct Share { int from[MESHES + 1]; } share = [] { Share s{}; for (int k = 0; k < MESHES; k++) { int n = most(k); s.from[k + 1] = s.from[k] + (n < 100 ? n * 2 : n * 5 / 4) + 16; } return s; }();
+static const int MAXI = share.from[MESHES];
 
 struct Cell { u8 type, color, mat, low; };          // mat: 0 Metall, 1 satiniert, 2 klar, 3 schwarz. low: 20er-Aufsatz, immer das oberste Fach seiner Spalte
 struct Slot { u8 type, color, mat, row, col, sub, ao, wing; V3 p; Q q; u8 kit, unit; }; // kit: Größe der Leiter, unit: 0 Leiter, ab 1 die Aufsätze darüber
@@ -105,7 +124,7 @@ struct Grid { int cols, rows; float w[MAXC]; Cell c[MAXR][MAXC]; float x0; int c
 static Grid G;
 static Part parts[MAXP]; static int nparts;
 static Slot slots[MAXP]; static int nslots;
-static float mtx[MESHES][MAXI][16], col[MESHES][MAXI][3], ext[MESHES][MAXI][4], velm[MESHES][MAXI][3]; static int cnt[MESHES];
+static float mtx[MAXI][16], col[MAXI][3], ext[MAXI][4], velm[MAXI][3]; static int cnt[MESHES];
 static V3 curV; static float topSpeed;
 static float palette[8][3];
 static float events[256][5]; static int nevents;
@@ -268,15 +287,15 @@ static void launch(Part &p, V3 from, Q fq, float s, V3 cloud, Q cloudq, float tc
 static void seat(Part &p) { p.fix = 1; p.sep = 0; bool rail = p.type == P_TUBE80 || p.type == P_TUBE40; p.sl = rail && (p.ao & SCREW_L) ? 1 : 0; p.sr = rail && (p.ao & SCREW_R) ? 1 : 0; }
 
 EXPORT(mem_io) float *mem_io() { return io; }
-EXPORT(mem_mtx) float *mem_mtx(int k) { return mtx[k][0]; }
-EXPORT(mem_col) float *mem_col(int k) { return col[k][0]; }
-EXPORT(mem_ext) float *mem_ext(int k) { return ext[k][0]; }
-EXPORT(mem_vel) float *mem_vel(int k) { return velm[k][0]; }
+EXPORT(mem_mtx) float *mem_mtx(int k) { return mtx[share.from[k]]; }
+EXPORT(mem_col) float *mem_col(int k) { return col[share.from[k]]; }
+EXPORT(mem_ext) float *mem_ext(int k) { return ext[share.from[k]]; }
+EXPORT(mem_vel) float *mem_vel(int k) { return velm[share.from[k]]; }
 EXPORT(mem_cnt) int *mem_cnt() { return cnt; }
 /** Schnellstes Teil im letzten Schritt, in Metern je Sekunde. */
 EXPORT(max_speed) float max_speed() { return topSpeed; }
 EXPORT(mem_events) float *mem_events() { return events[0]; }
-EXPORT(max_instances) int max_instances() { return MAXI; }
+EXPORT(max_instances) int max_instances(int k) { return share.from[k + 1] - share.from[k]; }
 EXPORT(set_palette) void set_palette(int i, float r, float g, float b) { palette[i][0] = r; palette[i][1] = g; palette[i][2] = b; }
 
 EXPORT(grid_begin) void grid_begin(int cols, int rows, float x0) {
@@ -320,8 +339,8 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   for (int i = 0; i < nslots; i++) match[i] = -1;
   for (int i = 0; i < nparts; i++) used[i] = !parts[i].alive || parts[i].state == LEAVE;
   auto fits = [](const Part &p, const Slot &s) { return p.type == s.type && (p.mat > 0) == (s.mat > 0); };
-  for (int i = 0; i < nslots; i++) if (!ladder(slots[i].type)) for (int j = 0; j < nparts; j++)
-    if (!used[j] && fits(parts[j], slots[i]) && len(parts[j].home - slots[i].p) < .003f && (slots[i].type == P_SIDE ? parts[j].sub == slots[i].sub : same(parts[j].hq, slots[i].q))) { match[i] = j; used[j] = true; break; }
+  for (int i = 0, next = 0; i < nslots; i++) if (!ladder(slots[i].type)) for (int n = 0, j = next; n < nparts; n++, j = j + 1 < nparts ? j + 1 : 0) // meist liegen die Teile noch in derselben Folge, dann ist es gleich das nächste
+    if (!used[j] && fits(parts[j], slots[i]) && len(parts[j].home - slots[i].p) < .003f && (slots[i].type == P_SIDE ? parts[j].sub == slots[i].sub : same(parts[j].hq, slots[i].q))) { match[i] = j; used[j] = true; next = j + 1 < nparts ? j + 1 : 0; break; }
   auto rung = [](const Part &p, const Rungs &l, bool place) { for (int i = l.from; i < l.from + l.n; i++) if (p.type == slots[i].type && (place ? len(p.home - slots[i].p) < .003f : p.row == slots[i].row)) return i; return -1; };
   static short keep[MAXC + 2]; for (int b = 0; b < MAXC + 2; b++) { // Es bleibt nur, wo schon die passende Größe steht, und immer eine ganze. keep: ihr Stapel
     const Rungs &l = rungs[b]; keep[b] = -1; if (!l.n) continue; const Slot &s = slots[l.from]; float best = 0;
@@ -464,15 +483,15 @@ EXPORT(shift_open) void shift_open(int from, int by) {
 }
 
 static void put(int k, V3 p, Q q, V3 s, V3 rgb, float a, float b, float glow, float alpha) {
-  if (cnt[k] >= MAXI) return; int i = cnt[k]++; float *m = mtx[k][i];
+  int i = share.from[k] + cnt[k]; if (i >= share.from[k + 1]) return; cnt[k]++; float *m = mtx[i];
   float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z, xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z, wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
   m[0] = (1 - 2 * (yy + zz)) * s.x; m[1] = 2 * (xy + wz) * s.x; m[2] = 2 * (xz - wy) * s.x; m[3] = 0;
   m[4] = 2 * (xy - wz) * s.y; m[5] = (1 - 2 * (xx + zz)) * s.y; m[6] = 2 * (yz + wx) * s.y; m[7] = 0;
   m[8] = 2 * (xz + wy) * s.z; m[9] = 2 * (yz - wx) * s.z; m[10] = (1 - 2 * (xx + yy)) * s.z; m[11] = 0;
   m[12] = p.x; m[13] = p.y; m[14] = p.z; m[15] = 1;
-  col[k][i][0] = rgb.x; col[k][i][1] = rgb.y; col[k][i][2] = rgb.z;
-  ext[k][i][0] = a; ext[k][i][1] = b; ext[k][i][2] = glow; ext[k][i][3] = alpha;
-  velm[k][i][0] = curV.x; velm[k][i][1] = curV.y; velm[k][i][2] = curV.z;
+  col[i][0] = rgb.x; col[i][1] = rgb.y; col[i][2] = rgb.z;
+  ext[i][0] = a; ext[i][1] = b; ext[i][2] = glow; ext[i][3] = alpha;
+  velm[i][0] = curV.x; velm[i][1] = curV.y; velm[i][2] = curV.z;
 }
 static const V3 WHITE{1, 1, 1};
 
@@ -577,7 +596,7 @@ EXPORT(update) int update(float dt, float colorRate) {
   bool lifts = false; for (int i = 0; i < nparts; i++) lifts |= parts[i].alive && parts[i].state != LEAVE && parts[i].fw > 0; // Fußwechsel: abheben, danach fallen und einmal nachfedern
   if (lifts) { hopV = 0; hopY += (HOP - hopY) * (1 - expneg(dt * 9)); flying++; }
   else if (hopY > 0) { flying++; hopV -= 5.5f * dt; hopY += hopV * dt; if (hopY <= 0) { bool hard = hopV < -.3f; hopY = hard ? .0002f : 0; hopV = hard ? hopV * -.26f : 0; for (int i = 0; hard && i < nparts; i++) { const Part &p = parts[i]; if (p.alive && p.type == P_BASE && p.state == REST) ev(p.lead || p.col == 0 ? 1 : 8, {p.home.x, .004f, p.home.z}, 1); } } }
-  V3 mid = center(G); stiffen(); static struct { V3 at, n; } hits[256]; int nhits = 0;
+  V3 mid = center(G); stiffen(); static struct { V3 at, n; } hits[256]; int nhits = 0; static struct { short i; float shade; } going[MAXP]; int ngoing = 0;
   // Innenleben nur zeichnen, wo man hineinsieht: Fach offen, Front unterwegs oder Möbel zerlegt
   static bool see[MAXR][MAXC]; float apart = maxf(explodeV, hoverV), rest = 1 - smooth(apart * 6); bool all = apart > 0 || explodeT > 0 || hoverT > 0;
   for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) see[r][c] = all || openV[r][c] > .0005f;
@@ -599,7 +618,7 @@ EXPORT(update) int update(float dt, float colorRate) {
       p.t += dt; float u = clamp01(p.t / .55f), e = u * u * (3 - 2 * u);
       float k = 1 - u * u * u; p.cq = nlerp(p.q0, p.q1, e); p.cp = mix(p.p0, p.p1, e) + rot(mul(p.cq, conj(p.q0)), p.arm) * k; p.cs = p.s0 * k; flying++;
       if (u >= 1) { p.alive = false; continue; }
-      p.sep = maxf(p.sep, e); p.sl = minf(p.sl, 1 - e); p.sr = minf(p.sr, 1 - e); track(p, dt); draw(p, 1 - e, 0, true); continue;
+      p.sep = maxf(p.sep, e); p.sl = minf(p.sl, 1 - e); p.sr = minf(p.sr, 1 - e); track(p, dt); going[ngoing++] = {(short)i, 1 - e}; continue; // zuletzt gezeichnet: Reicht der Platz beim Tausch zweier riesiger Möbel nicht, fehlt vom alten etwas, nie vom neuen
     }
     if (p.spare == OLD_CAP) {                        // Der Aufsatz schiebt sich über die alte Kappe
       bool open = false; for (int j = 0; j < nparts && !open; j++) { const Part &q = parts[j]; open = q.alive && q.state == FLY && (q.type == P_SEG40 || q.type == P_SEG20) && !seated(q) && len(q.home - p.home) < .003f; }
@@ -663,6 +682,7 @@ EXPORT(update) int update(float dt, float colorRate) {
     } else { p.cp = pos; p.cq = q; }
     track(p, dt); draw(p, clamp01(shade), p.state == REST ? openV[p.row][p.col] * rest : 0, p.state != REST || see[p.row][p.col]);
   }
+  for (int k = 0; k < ngoing; k++) draw(parts[going[k].i], going[k].shade, 0, true);
   while (nparts > 0 && !parts[nparts - 1].alive) nparts--;
   for (int h = 0; h < nhits; h++) for (int j = 0; j < nparts; j++) if (parts[j].alive && parts[j].state == REST) { // Nachbarn spüren das Einrasten
     float d = len(parts[j].home - hits[h].at); if (d < .5f && d > .001f) parts[j].vel = parts[j].vel + hits[h].n * (.035f * (1 - d * 2));

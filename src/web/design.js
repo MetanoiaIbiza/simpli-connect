@@ -37,7 +37,7 @@ const NOOKS = { metal: [[4, 80, 'Offene Ecke'], [9, 80, 'Ecke mit Türen'], [5, 
 export const nookTypes = m => ring(`k ${m}`, NOOKS[m ? 'glass' : 'metal'], ([t, w]) => [one(4, 0, 80), { ...one(4, 0, 40), k: true }, one(t, m, w)]);
 /** Spiegelbild: Tür links wird Tür rechts */
 export const flip = t => t === 10 ? 11 : t === 11 ? 10 : t;
-export const MAX_COLS = 12, MAX_ROWS = 10;
+export const MAX_COLS = 24, MAX_ROWS = 10;
 export const lifted = c => c.cells.at(-1)?.t === LOW;
 /** Module einer Spalte, ihr Aufsatz zählt nicht mit */
 export const own = c => c.cells.length - lifted(c);
