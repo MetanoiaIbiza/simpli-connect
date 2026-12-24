@@ -11,7 +11,8 @@ const WHITE = new THREE.Color(1, 1, 1), damp = (a, b, k, dt) => a + (b - a) * (1
 export const PU = 'uniform vec3 wO,wU,wV,wN,sunP; uniform vec4 wG; uniform vec2 wind; uniform float leafK; uniform sampler2D leafT;', LM = `
   uniform vec3 R0,R1,sunC; uniform vec2 hp; uniform sampler2D lm;
   const vec4 AT[6]=vec4[6](vec4(0.,0.,.375,.75),vec4(.375,0.,.375,.5),vec4(.75,0.,.25,.5),vec4(.75,.5,.25,.5),vec4(0.,.75,.375,.25),vec4(.375,.5,.375,.25));
-  vec3 lmAt(vec3 p,int f){ vec3 q=(p-R0)/(R1-R0); vec2 u=f==0||f==4?q.xz:f==1||f==5?q.xy:q.zy; vec4 a=AT[f]; return textureLod(lm,a.xy+clamp(u*a.zw,hp,a.zw-hp),0.).rgb; }`; const LIB = PU + LM;
+  vec2 lmUv(vec3 p,int f){ vec3 q=(p-R0)/(R1-R0); vec2 u=f==0||f==4?q.xz:f==1||f==5?q.xy:q.zy; vec4 a=AT[f]; return a.xy+clamp(u*a.zw,hp,a.zw-hp); }
+  vec3 lmAt(vec3 p,int f){ return textureLod(lm,lmUv(p,f),0.).rgb; }`; const LIB = PU + LM;
 /** Wie viel Sonne kommt bei p an? Der Strahl geht zurück durchs Fenster: Rahmen, Sprossen, Laub davor. Je länger der Weg, desto weicher die Kante. */
 export const PANE = `
   float pane(vec3 p){ vec3 s=sunP-p; float k=dot(wO-p,wN)/dot(s,wN); if(k<=0.||k>1.) return 0.; s*=k; vec3 q=p+s-wO; float lu=length(wU), lv=length(wV), b=length(s)*.0055+.002; vec2 l=vec2(lu,lv), m=vec2(dot(q,wU)/lu,dot(q,wV)/lv);
@@ -30,20 +31,24 @@ export function softShadows(fine) {
 }
 
 /** Für alle Materialien: das verfolgte Licht an diesem Bildpunkt (siehe strahlen.js). E: was auf die Fläche fällt, S: was sie spiegelt.
- *  Gemittelt wird nur über Nachbarn auf derselben Fläche. Ergebnis: wie weit es gilt, 0 bis 1 */
-export const RAY_AT = `
+ *  Gemittelt wird nur über Nachbarn auf derselben Fläche. Ergebnis: wie weit es gilt, 0 bis 1.
+ *  own (Wände und Boden): Fremde Flächen zählen gar nicht, denn ihr S bedeutet etwas anderes. Liegt am Rand eines Möbels kein eigener Nachbar an, wird einen Punkt weiter gesucht */
+const rayAt = own => `
   uniform sampler2D ryG,ryE,ryS; uniform vec4 ryR; uniform float rayK,rayD,atelier;
   float rayAt(vec3 n,float z,out vec3 E,out vec3 S){ E=vec3(0.); S=vec3(0.); vec2 dz=vec2(dFdx(z),dFdy(z)); if(rayK<=0.) return 0.; dz=clamp(dz,vec2(-z*.05),vec2(z*.05));
     vec2 q=gl_FragCoord.xy*ryR.zw-.5, f=fract(q); ivec2 b=ivec2(floor(q)), m=ivec2(ryR.xy)-1; float w=0.;
     for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1), p=clamp(b+o,ivec2(0),m); vec4 e=texelFetch(ryE,p,0); if(e.a<=0.) continue; vec4 g=texelFetch(ryG,p,0);
       vec2 k=mix(1.-f,f,vec2(o)); float a=max(dot(g.xyz,n),0.); a*=a; a*=a; a*=a; a*=a; float d=abs(g.w-z-dot(dz,(vec2(p)+.5)/ryR.zw-gl_FragCoord.xy))/(z*.006+.002);
-      float v=(k.x*k.y+.002)*(a*exp(-d*d)+.0004); w+=v; E+=e.rgb*v; S+=texelFetch(ryS,p,0).rgb*v; }
+      float v=(k.x*k.y+.002)*(a*exp(-d*d)${own ? '' : '+.0004'}); w+=v; E+=e.rgb*v; S+=texelFetch(ryS,p,0).rgb*v; }${own ? `
+    if(w<.0015){ w=0.; E=vec3(0.); S=vec3(0.); for(int i=0;i<16;i++){ ivec2 p=clamp(b+ivec2(i&3,i>>2)-1,ivec2(0),m); vec4 e=texelFetch(ryE,p,0); if(e.a<=0.) continue; vec4 g=texelFetch(ryG,p,0);
+      float a=max(dot(g.xyz,n),0.); a*=a; a*=a; a*=a; a*=a; float d=abs(g.w-z-dot(dz,(vec2(p)+.5)/ryR.zw-gl_FragCoord.xy))/(z*.006+.002), v=a*exp(-d*d); w+=v; E+=e.rgb*v; S+=texelFetch(ryS,p,0).rgb*v; } if(w<.05) return 0.; }` : ''}
     if(w<=0.) return 0.; E=max(E/w,0.); S/=w; return rayK; }`;
+export const RAY_AT = rayAt(false);
 
 export function createRooms(ctx) {
   const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier } = ctx, big = tier ? [512, 256] : [384, 192];
-  const lmA = rt(...big, { depthBuffer: false }), lmB = rt(...big, { depthBuffer: false }), leaf = leaves(), surf = createSurfaces(R);
-  const U = { R0: { value: new V3(-2.4, 0, ZW) }, R1: { value: new V3(1.9, 2.72, 4.9) }, wO: { value: new V3() }, wU: { value: new V3(0, 0, 1.6) }, wV: { value: new V3(0, 2, 0) }, wN: { value: new V3(1, 0, 0) }, wG: { value: new V4(2, 3, .02, .02) }, sunP: { value: new V3(-9, 6, 9) }, sunC: { value: new THREE.Color(0, 0, 0) }, wind: { value: new V2() }, leafK: { value: .8 }, leafT: { value: leaf }, lm: { value: lmA.texture }, hp: { value: new V2(.5 / big[0], .5 / big[1]) }, skyT: { value: new THREE.Color() }, real: { value: 1 }, flip: { value: 1 }, sunOn: { value: 0 }, mid: { value: new V3() }, cP: { value: Array.from({ length: 6 }, () => new V4(0, 0, 0, 0)) }, cK: { value: Array.from({ length: 6 }, () => new V3(1, 0, 0)) }, conT: { value: null }, rugB: { value: new V4(0, 0, 0, 0) } };
+  const card = () => ({ n: 0, cold: 0, cur: rt(...big, { depthBuffer: false }), nxt: rt(...big, { depthBuffer: false }) }), full = card(), empty = card(), leaf = leaves(), surf = createSurfaces(R);
+  const U = { R0: { value: new V3(-2.4, 0, ZW) }, R1: { value: new V3(1.9, 2.72, 4.9) }, wO: { value: new V3() }, wU: { value: new V3(0, 0, 1.6) }, wV: { value: new V3(0, 2, 0) }, wN: { value: new V3(1, 0, 0) }, wG: { value: new V4(2, 3, .02, .02) }, sunP: { value: new V3(-9, 6, 9) }, sunC: { value: new THREE.Color(0, 0, 0) }, wind: { value: new V2() }, leafK: { value: .8 }, leafT: { value: leaf }, lm: { value: full.cur.texture }, lm0: { value: empty.cur.texture }, hp: { value: new V2(.5 / big[0], .5 / big[1]) }, skyT: { value: new THREE.Color() }, real: { value: 1 }, flip: { value: 1 }, sunOn: { value: 0 }, mid: { value: new V3() }, cP: { value: Array.from({ length: 6 }, () => new V4(0, 0, 0, 0)) }, cK: { value: Array.from({ length: 6 }, () => new V3(1, 0, 0)) }, conT: { value: null }, rugB: { value: new V4(0, 0, 0, 0) } };
   const rays = { ryG: { value: null }, ryE: { value: null }, ryS: { value: null }, ryR: { value: new V4(1, 1, 1, 1) }, rayK: { value: 0 }, rayD: { value: 0 }, atelier: { value: 0 } }, rugC = { value: new THREE.Color(.5, .5, .5) };
   const G = { skyC: { value: new THREE.Color() }, gndC: { value: new THREE.Color() }, lpP: { value: [0, 1, 2].map(() => new V4()) }, lpC: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) }, lpS: { value: [0, 1, 2].map(() => new V4(1, 1, 1, .5)) }, lpL: { value: [0, 1, 2].map(() => new V3()) }, bx: { value: Array.from({ length: CASTS }, () => new V4()) }, by: { value: new Array(CASTS).fill(0) }, bc: { value: Array.from({ length: CASTS }, () => new THREE.Color(.5, .5, .5)) }, alb: { value: Array.from({ length: 6 }, () => new THREE.Color(.7, .7, .7)) }, mixK: { value: 1 }, seed: { value: new V2() }, area: { value: 1 } };
 
@@ -65,10 +70,12 @@ export function createRooms(ctx) {
         if(id>=0&&tb<t){ vec3 k=o+d*tb; E+=bc[id]*((lmAt(k,0)*.55+lmAt(k,f==0?1:f)*.45)+sunAt(k+bn*.003,bn))/float(NI); }
         else { vec3 k=o+d*t, l=k-wO; vec2 w=vec2(dot(l,wU)/dot(wU,wU),dot(l,wV)/dot(wV,wV)); if(abs(dot(l,wN))<.01&&w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) continue; E+=alb[g]*(lmAt(k,g)+sunAt(k,NF[g]))/float(NI); } }
       gl_FragColor=vec4(mix(texture2D(lm,px).rgb,max(E,0.),mixK),1.); }`);
-  let n = 0, cur = lmA, nxt = lmB, q = 0, cold = 0; const LIMIT = 220;
-  /** Neu sammeln: Das alte Licht bleibt stehen und geht weich ins neue über */
-  const stir = (k = 5) => { n = Math.min(n, k); }, dark = () => { n = 0; cold = 2; };
-  function light(times) { if (n >= LIMIT) return; const old = R.getRenderTarget(), z = G.alb.value; for (let i = 0; i < times && n < LIMIT; i++) { q++; G.seed.value.set((q * .754877666) % 1, (q * .569840291) % 1); G.mixK.value = 1 / (n + 1); U.lm.value = cur.texture; R.setRenderTarget(nxt); R.render(gather, quadCam); [cur, nxt] = [nxt, cur]; n++; if (cold && n > 13) { cold--; n = 5; } } U.lm.value = cur.texture; R.setRenderTarget(old); }
+  /** Zwei Karten: full mit den Quadern der Möbel, empty nur das leere Zimmer. Die zweite braucht nur das verfolgte Licht, das seine Schatten selbst mitbringt */
+  let q = 0; const LIMIT = 220, none = new Array(CASTS).fill(0);
+  /** Neu sammeln: Das alte Licht bleibt stehen und geht weich ins neue über. settle: nur das Möbel hat sich geändert */
+  const settle = (k = 5) => { full.n = Math.min(full.n, k); }, stir = (k = 5) => { settle(k); empty.n = Math.min(empty.n, k); }, dark = () => { full.n = empty.n = 0; full.cold = empty.cold = 2; };
+  function shine(c) { if (c.n >= LIMIT) return; const old = R.getRenderTarget(); for (let i = c.n ? c.n < 40 ? tier ? 4 : 3 : 2 : 14; i-- && c.n < LIMIT;) { q++; G.seed.value.set((q * .754877666) % 1, (q * .569840291) % 1); G.mixK.value = 1 / (c.n + 1); U.lm.value = c.cur.texture; R.setRenderTarget(c.nxt); R.render(gather, quadCam); [c.cur, c.nxt] = [c.nxt, c.cur]; c.n++; if (c.cold && c.n > 13) { c.cold--; c.n = 5; } } R.setRenderTarget(old); }
+  function light(traced) { shine(full); if (traced) { const by = G.by.value; G.by.value = none; shine(empty); G.by.value = by; U.lm0.value = empty.cur.texture; } U.lm.value = full.cur.texture; }
 
   // ---------- Flächen ----------
   const one = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); one.needsUpdate = flat.needsUpdate = true;
@@ -92,8 +99,8 @@ export function createRooms(ctx) {
           vSpotLightCoord[0]=spotLightMatrix[0]*vec4(wP+normalize(wM)*.010,1.);
         #endif
         gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `#include <common>\n#include <packing>\n#include <lights_pars_begin>\n#include <shadowmap_pars_fragment>\n` + LIB + PANE + RAY_AT + `
-        uniform vec3 tone,tile,mainP,gloss; uniform sampler2D mapT,nrmT,tM,finT,conT; uniform vec3 skyT,cK[6]; uniform float relief,sunOn,thru,real,code,cave,band; uniform int face; uniform vec2 res; uniform vec4 cP[6],rugB,fin; varying vec3 wP,wM; varying vec2 vUv;
+      fragmentShader: `#include <common>\n#include <packing>\n#include <lights_pars_begin>\n#include <shadowmap_pars_fragment>\n` + LIB + PANE + rayAt(true) + `
+        uniform sampler2D lm0; uniform vec3 tone,tile,mainP,gloss; uniform sampler2D mapT,nrmT,tM,finT,conT; uniform vec3 skyT,cK[6]; uniform float relief,sunOn,thru,real,code,cave,band; uniform int face; uniform vec2 res; uniform vec4 cP[6],rugB,fin; varying vec3 wP,wM; varying vec2 vUv;
         #ifdef FOLD
           varying float vFold;
         #endif
@@ -114,9 +121,9 @@ export function createRooms(ctx) {
         #ifdef FOLD
           N=dot(N,NF)<0.?-N:N; N=normalize(mix(N,NF,.42)); Nd=N;
         #endif
-          vec3 E=lmAt(K,face); if(ox>.004){ float r=min(1.,ox*1.6); vec3 a=vec3(0.), k0=K-vec3(sign(P.x-K.x)*.30*r,0.,0.), ax=(abs(NF.y)>.5?vec3(0.,0.,1.):vec3(0.,1.,0.))*.21*r; for(int i=-3;i<4;i++) a+=lmAt(k0+ax*float(i),face)*(1.-abs(float(i))*.22); E=a/4.36/(1.+ox*.22); } float turn=dot(N,NF), ry=0.; E*=mix(1.+.55*dot(N,L),1.,clamp(turn,0.,1.));
+          vec3 E=lmAt(K,face); if(ox>.004){ float r=min(1.,ox*1.6); vec3 a=vec3(0.), k0=K-vec3(sign(P.x-K.x)*.30*r,0.,0.), ax=(abs(NF.y)>.5?vec3(0.,0.,1.):vec3(0.,1.,0.))*.21*r; for(int i=-3;i<4;i++) a+=lmAt(k0+ax*float(i),face)*(1.-abs(float(i))*.22); E=a/4.36/(1.+ox*.22); } float turn=dot(N,NF), ry=0.; float lean=mix(1.+.55*dot(N,L),1.,clamp(turn,0.,1.)); E*=lean;
         #ifndef PLAIN
-          { vec3 a,b; ry=rayAt(gl_FrontFacing?N:-N,1./gl_FragCoord.w,a,b); E*=mix(vec3(1.),clamp((a+.0004)/(b+.0004),0.,3.),ry); } // Licht mit Möbeln geteilt durch Licht ohne
+          { vec3 a,b; ry=rayAt(gl_FrontFacing?N:-N,1./gl_FragCoord.w,a,b); if(ry>0.) E=mix(E,textureLod(lm0,lmUv(K,face),0.).rgb*lean*clamp((a+.0004)/(b+.0004),0.,3.),ry); } // leeres Zimmer, mal Licht mit Möbeln geteilt durch Licht ohne
         #endif
           E*=max(.35,1.+(dot(Nd,L)-dot(N,L))*.9);
         #ifdef SPOT
@@ -356,7 +363,7 @@ export function createRooms(ctx) {
   }
   /** Das Zimmer als Umgebung: Chrom und Lack spiegeln Fenster, Wände und Boden */
   function mirrorWorld(pm, b, force) {
-    if (!force && !(dirty && n >= 12) && !(n >= LIMIT && envAt < LIMIT)) return envT?.texture; dirty = false; envAt = n; const hid = scene.children.filter(o => o !== g && !o.isLight && o.visible); hid.forEach(o => { o.visible = false; }); const v = g.visible, a = R.shadowMap.autoUpdate; g.visible = true; R.shadowMap.autoUpdate = false; U.real.value = 0;
+    if (!force && !(dirty && full.n >= 12) && !(full.n >= LIMIT && envAt < LIMIT)) return envT?.texture; dirty = false; envAt = full.n; const hid = scene.children.filter(o => o !== g && !o.isLight && o.visible); hid.forEach(o => { o.visible = false; }); const v = g.visible, a = R.shadowMap.autoUpdate; g.visible = true; R.shadowMap.autoUpdate = false; U.real.value = 0;
     const t = pm.fromScene(scene, 0, .05, 40, { size: 256, position: X.set((b[0] + b[3]) / 2, Math.min(1.1, b[4] * .55 + .1), .42) }); U.real.value = 1; g.visible = v; R.shadowMap.autoUpdate = a; hid.forEach(o => { o.visible = true; }); envT?.dispose(); envT = t; return t.texture;
   }
   /** Steht Sessel oder Pflanze zwischen Kamera und Möbel, löst sich das Stück auf, bis der Blick wieder frei ist */
@@ -374,11 +381,11 @@ export function createRooms(ctx) {
   /** Quader des Möbels für das Licht: [x0, x1, z0, z1, Höhe, [r, g, b]]. Sie gelten erst, wenn das neue Modul sitzt. */
   const tall = new Array(CASTS).fill(0); let loft = false;
   /** Zerlegt schweben die Teile einzeln: Der Kasten des Möbels hält dann kein Licht mehr auf. Ebenso mit Strahlen: Die Karte zeigt das leere Zimmer, den Schatten rechnen sie genau */
-  const air = on => { if (on === loft) return; loft = on; tall.forEach((y, i) => { G.by.value[i] = on ? 0 : y; }); stir(6); };
-  const solids = (list, all) => { wait = list; wait.all = all; }, land = () => { if (!wait) return; const l = wait; wait = null; cols = l.all; let same = true; G.bx.value.forEach((v, i) => { const b = l[i], y = b ? b[4] : 0; if (tall[i] !== y || b && (v.x !== b[0] || v.y !== b[1] || v.z !== b[2] || v.w !== b[3] || Math.abs(G.bc.value[i].r - b[5][0]) + Math.abs(G.bc.value[i].g - b[5][1]) + Math.abs(G.bc.value[i].b - b[5][2]) > .01)) same = false; if (b) { v.set(b[0], b[1], b[2], b[3]); G.bc.value[i].setRGB(...b[5]); } tall[i] = y; G.by.value[i] = loft ? 0 : y; }); if (!same) stir(6); };
+  const air = on => { if (on === loft) return; loft = on; tall.forEach((y, i) => { G.by.value[i] = on ? 0 : y; }); settle(6); };
+  const solids = (list, all) => { wait = list; wait.all = all; }, land = () => { if (!wait) return; const l = wait; wait = null; cols = l.all; let same = true; G.bx.value.forEach((v, i) => { const b = l[i], y = b ? b[4] : 0; if (tall[i] !== y || b && (v.x !== b[0] || v.y !== b[1] || v.z !== b[2] || v.w !== b[3] || Math.abs(G.bc.value[i].r - b[5][0]) + Math.abs(G.bc.value[i].g - b[5][1]) + Math.abs(G.bc.value[i].b - b[5][2]) > .01)) same = false; if (b) { v.set(b[0], b[1], b[2], b[3]); G.bc.value[i].setRGB(...b[5]); } tall[i] = y; G.by.value[i] = loft ? 0 : y; }); if (!same) settle(6); };
   /** Programme im Leerlauf bauen, damit der erste Blick ins Zimmer nicht stockt */
-  const compile = (cam, target) => { const old = R.getRenderTarget(); R.setRenderTarget(lmA); R.compile(gather, quadCam); R.setRenderTarget(target); R.compileAsync(g, cam, scene).catch(() => {}); R.setRenderTarget(old); };
-  return { g, U, G, rays, rugC, sky: view, things, face, air, get ev() { return S?.ev?.[day ? 0 : 1] ?? 1; }, tone, light, stir, load, ready, fuller, rest, stock, dress, wear, work, compile, layout, lamps, mirrorWorld, peek, sunny, solids, land, first() { first = true; }, reset() { envT = null; if (style) dress(style); }, get laid() { return !!style && !first; }, get count() { return n; }, get style() { return style; } };
+  const compile = (cam, target) => { const old = R.getRenderTarget(); R.setRenderTarget(full.cur); R.compile(gather, quadCam); R.setRenderTarget(target); R.compileAsync(g, cam, scene).catch(() => {}); R.setRenderTarget(old); };
+  return { g, U, G, rays, rugC, sky: view, things, face, air, get ev() { return S?.ev?.[day ? 0 : 1] ?? 1; }, tone, light, stir, load, ready, fuller, rest, stock, dress, wear, work, compile, layout, lamps, mirrorWorld, peek, sunny, solids, land, first() { first = true; }, reset() { envT = null; if (style) dress(style); }, get laid() { return !!style && !first; }, get count() { return full.n; }, get style() { return style; } };
 }
 /** Fußleiste mit kleiner Fase, 1 m lang */
 function profile() { const s = new THREE.Shape([[0, 0], [.016, 0], [.016, .92], [.010, 1], [0, 1]].map(q => new V2(...q))); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5); }
