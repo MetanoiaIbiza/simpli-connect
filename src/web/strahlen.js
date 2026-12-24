@@ -264,7 +264,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
 
   // ---------- Chrom ----------
   const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.045); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK;${room ? '' : ' reflectedLight.directSpecular*=1.-rayK;'} }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
-  let state = 0; const ready = [false, false], asked = [false, false];
+  let state = 0, shown = 0; /* erst nach den ersten Bildern übersetzen, damit die Seite sofort steht */ const ready = [false, false], asked = [false, false];
   /** Programme im Hintergrund übersetzen. Bis sie fertig sind, bleibt das bisherige Licht. */
   function ask(room, cam) { const i = +room; if (asked[i]) return; asked[i] = true; const old = R.getRenderTarget(), dummy = new THREE.InstancedMesh(inst.find((m, k) => mat(names[k]) === 'chrome').geometry, chrome[i], 1); dummy.receiveShadow = true; const jobs = []; R.setRenderTarget(T); jobs.push(R.compileAsync(trace[i], quadCam)); if (!state) { jobs.push(R.compileAsync(gath, quadCam), R.compileAsync(smooth, quadCam)); state = 1; } R.setRenderTarget(main); jobs.push(R.compileAsync(dummy, cam, scene)); R.setRenderTarget(old); Promise.all(jobs).then(() => { ready[i] = true; }).catch(() => {}); }
 
@@ -287,7 +287,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   /** Vor dem Hauptbild aufrufen. Gibt zurück, ob verfolgtes Licht bereitsteht.
    *  s: { ok, room, day, style, env, hull, rest: Möbel in Ruhe, dt, slow: Tempo der Teile } */
   function step(cam, s) {
-    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = 0; return false; } size(); const i = +s.room; ask(s.room, cam); if (!ready[i]) return false; pace(performance.now(), s.rest);
+    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = 0; return false; } size(); const i = +s.room; if (++shown < 4) return false; ask(s.room, cam); if (!ready[i]) return false; pace(performance.now(), s.rest);
     const id = [s.room, s.day, s.style].join(); U.dayK.value = s.day ? 1 : 0; F.rayD.value = s.room && s.day ? 0 : 1; F.atelier.value = s.room ? 0 : 1; if (id !== last) { last = id; fresh = true; was.forEach(q => { q.n = -1; }); } const more = s.room && gather(), moved = [changed(), more, s.room && shifted()].some(Boolean); if (moved || fresh) collect(s.room, s.day);
     U.shT.value = key.shadow.map?.depthTexture || null; U.shB.value = key.shadow.bias; U.frame.value++;
     if (s.room) { U.hull.value.set(Math.max(.19, s.hull[6] || 0) + .35, Math.min(s.hull[4] + .28, rooms.U.R1.value.y - .1)); const q = rooms.sky.uniforms; U.skM.value = q.map.value; U.skK.value.set(q.raw.value, q.haze.value, q.bright.value); }
