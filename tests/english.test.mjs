@@ -60,3 +60,9 @@ test('die Suche versteht Englisch', () => {
   const l = find('ladder 160').list[0]; assert.equal(l.kind, 'part'); assert.equal(l.o.h, 160); assert.deepEqual(find('sofa').list, []); assert.equal(find('i need a module for my'), null);
   for (const [q, n] of [['shipping', 1], ['how long does delivery take', 2], ['tools', 1], ['balcony', 3]]) assert.ok(find(q).list.some(e => e.kind === 'help'), q); assert.ok(find('castors').list.some(e => e.foot === 2)); assert.ok(index().every(e => e.name && !/undefined/.test(e.name)));
 });
+test('Die Stückliste als Tabelle ist auf Englisch und beginnt jede Zeile groß', async () => {
+  const { csv } = await import('../src/web/files.js'), rows = csv(D.decode('A430C430A430'), [1.154, .446, 1.15]).slice(1).trimEnd().split('\r\n').map(r => r.slice(1, -1).split('","'));
+  assert.deepEqual(rows[0].slice(0, 3), ['Item no.', 'Description', 'Quantity']); assert.deepEqual(rows.find((r, i) => rows[i - 1]?.[0] === 'External dimensions').slice(1, 4), ['115.4', '44.6', '115']);
+  const list = rows.slice(rows.findIndex(r => r[0] === 'Module') + 1); assert.deepEqual(list.map(r => r.slice(0, 3)), [['Open compartment', 'Yellow', 'Front'], ['Corner module', 'Yellow', 'Front'], ['Open compartment', 'Yellow', 'Right wing']]);
+  for (const r of rows) for (const v of r) assert.ok(!/^[a-z]/.test(v), v);
+});
