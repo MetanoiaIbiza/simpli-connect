@@ -70,7 +70,7 @@ export function read(text) {
 }
 
 // ---------- Stückliste ----------
-const [SPLIT, DOT] = LANG === 'de' ? [';', ','] : [',', '.'], money = v => v.toFixed(2).replace('.', DOT), amount = v => String(v).replace('.', DOT);
+const [SPLIT, DOT] = LANG === 'de' ? [';', ','] : [',', '.'], money = v => v.toFixed(2).replace('.', DOT), amount = v => String(v).replace('.', DOT), cap = s => s[0].toUpperCase() + s.slice(1);
 /** Name der Reihe i eines Eckmöbels: Die Grundreihe steht vorn, alle anderen sind Flügel. Gibt es auf einer Seite mehrere, zählen sie von der Mitte nach außen. */
 function wing(R, i) {
   const left = i < R.base, k = Math.abs(i - R.base), one = (left ? R.base : R.length - 1 - R.base) < 2; if (!k) return T('Vorn');
@@ -85,6 +85,6 @@ export function csv(d, size) {
     ['', open ? T('Bekannte Teile inkl. 19 % MwSt.') : T('Gesamt inkl. 19 % MwSt., zzgl. Versand'), '', '', '', '', '', '', '', money(open ? b.knownSubtotal : b.totalPrice)],
     [], [T('Außenmaße'), T('Breite in cm'), T('Höhe in cm'), T('Tiefe in cm')], ['', ...size.map(v => amount(Math.round(v * 1000) / 10))],
     [], [T('Modul'), T('Farbe / Oberfläche'), ...(bent ? [T('Reihe')] : []), T('Spalte von links'), T('Ebene von unten'), T('Rasterbreite in cm'), T('Rasterhöhe in cm')],
-    ...d.cols.flatMap((q, c) => { const i = runOf(R, c); return q.cells.map((m, r) => [q.k ? T('Eckfeld') : D.TYPES[m.t].name, (m.m ? D.MATERIALS[m.m] : D.COLORS[m.c]).name, ...(bent ? [wing(R, i)] : []), c - R[i].from + 1, r + 1, q.w === 80 ? 75 : 38, m.t === D.LOW ? 20 : 38]); })];
+    ...d.cols.flatMap((q, c) => { const i = runOf(R, c); return q.cells.map((m, r) => [q.k ? cap(T('Eckfeld')) : D.TYPES[m.t].name, (m.m ? D.MATERIALS[m.m] : D.COLORS[m.c]).name, ...(bent ? [wing(R, i)] : []), c - R[i].from + 1, r + 1, q.w === 80 ? 75 : 38, m.t === D.LOW ? 20 : 38]); })];
   return '\uFEFF' + rows.map(r => rows[0].map((_, i) => r[i] ?? '').map(v => `"${String(v).replace(/"/g, '""')}"`).join(SPLIT)).join('\r\n') + '\r\n';
 }
