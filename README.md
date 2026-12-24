@@ -1,7 +1,7 @@
 # simpli-connect
 simpli connect konfigurator
 
-3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick. Liegt daneben `site/intro/` mit den Logo-Filmen, beginnt der erste Besuch mit dem Film. In `site/zimmer/` liegen Oberflächen, Möbel und Ausblicke der sechs Zimmer; jedes Zimmer lädt seine 1,5 bis 2,8 MB erst, wenn es gebraucht wird. Ohne diesen Ordner und beim Öffnen per Doppelklick zeichnet die Seite einfachere Zimmer.
+3D-Website für Desktop und Smartphone in einer einzigen Datei: `site/index.html`. Sie läuft auf jedem Webserver und auch offline per Doppelklick. Liegt daneben `site/intro/` mit den Logo-Filmen, beginnt der erste Besuch mit dem Film. In `site/zimmer/` liegen Oberflächen, Möbel und Ausblicke der sechs Zimmer; jedes Zimmer lädt seine 1,5 bis 2,8 MB erst, wenn es gebraucht wird. Ohne diesen Ordner und beim Öffnen per Doppelklick zeichnet die Seite einfachere Zimmer und einen glatten Studioboden.
 
 ## Bedienung
 - Einstieg: Der Logo-Film geht ohne Schnitt in die Szene über, die Kamera fährt mit Dolly-Zoom aus einer Stadt aus Drahtregalen zurück, Bedienung und Module fliegen ein. Ohne Film beginnt die Seite gleich mit der Kamerafahrt. Geteilte Links öffnen direkt das Möbel, bei „Bewegung reduzieren“ entfällt die Fahrt.
