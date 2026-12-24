@@ -241,6 +241,9 @@ body.prod #prod{display:flex}body.prod #chip{visibility:hidden}body.room:not(.ph
 /* Mit dem Link zu den Spielen rückt der Kopf etwas zusammen */
 @media (min-width:1000px) and (min-height:620px) and (max-width:1599px){#top:has(#gamesTop) .tb{width:54px}#top:has(#gamesTop)>a.tb,#top:has(#gamesTop)>#shopTop{width:50px}#top:has(#gamesTop) #info{margin-left:10px;padding-left:12px}}
 @media (min-width:1000px) and (min-height:620px) and (max-width:1120px){#top:has(#gamesTop) .tb{width:49px}#top:has(#gamesTop)>a.tb,#top:has(#gamesTop)>#shopTop{width:41px}}
+/* „Schwarzglas“ ist das längste Wort und braucht Abstand zu „Klarglas“ */
+@media (min-width:1000px) and (min-height:620px) and (max-width:1340px){#top #mats [data-m="3"]{width:68px}}
+@media (min-width:1000px) and (min-height:620px) and (max-width:1120px){#top #mats [data-m="3"]{width:61px}}
 @media (min-width:1700px) and (min-height:620px){#shop{--sl:max(142px,calc(50vw - 860px));--sr:max(142px,calc(50vw - 860px))}}
 @media not all and (min-width:1000px) and (min-height:620px){
   #shopTop,#gamesTop{display:none}#rail:has(a) .tb{flex:1 1 auto;font-size:10.5px}#shop{--st:calc(var(--t) + var(--hT) + 44px + 3*var(--g));--sb:calc(var(--b) + var(--hR) + var(--hC) + 3*var(--g));--sl:12px;--sr:12px}

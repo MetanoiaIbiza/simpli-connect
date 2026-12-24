@@ -16,7 +16,7 @@ function slim(ao, look, glass) {
   const m = new THREE.MeshStandardMaterial(look); m.onBeforeCompile = s => { s.uniforms.aoT = { value: ao };
     s.vertexShader = 'attribute vec4 aExt; varying vec4 vExt; varying vec3 vAo; varying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vExt=aExt; vAo=vec3(uv,normal.y); vH=(instanceMatrix*vec4(transformed,1.)).y;');
     s.fragmentShader = 'float sq(float x){ return x*x; } uniform sampler2D aoT; varying vec4 vExt; varying vec3 vAo; varying float vH;\n' + s.fragmentShader
-      .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA); vec3 aoc=pow(vec3(max(aoV,.02)),1.15-.55*diffuseColor.rgb);
+      .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA); float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 aoc=pow(vec3(max(aoV,.02)),1.15-.55*mix(vec3(mx),diffuseColor.rgb,.5));
         float low=smoothstep(-.10,.46,vH); reflectedLight.indirectDiffuse*=aoc*mix(.66,1.,low); reflectedLight.indirectSpecular*=aoV*aoV*mix(.6,1.,low); reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6)*smoothstep(0.,.04,aoV); reflectedLight.directSpecular*=aoV;`)
       .replace('#include <opaque_fragment>', `float fr=sq(1.-saturate(dot(normal,normalize(vViewPosition)))); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*.55;
         ${glass ? 'diffuseColor.a=clamp(vExt.w+fr*.25+dot(reflectedLight.directSpecular+reflectedLight.indirectSpecular,vec3(.3)),0.,1.);' : ''}\n#include <opaque_fragment>`); };
