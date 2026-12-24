@@ -185,7 +185,7 @@ export class Schlange {
     const lage = u => { const o = this.ort(u); return { p: new T.Vector3(o.x, MITTE, o.z), q: new T.Quaternion().setFromAxisAngle(HOCH, Math.atan2(o.tx, o.tz)) }; };
     this.koerper.forEach((g, i) => { const j = n - 1 - i, x = j % sp, y = Math.floor(j / sp), breit = y === re - 1 && n % sp ? n % sp : sp; this.bau.teile.push({ ...lage(uh - 1 - i), z: new T.Vector3((x - (sp - 1) / 2) * Z, (y + 0.5) * Z + 0.03, 0), zq: auf, ab: j / Math.max(1, n - 1) * (this.bau.dauer - 0.35), f: g.f, t: g.t, breit }); });
     const letzte = n % sp || sp, k = lage(uh); this.bau.kopf = { ...k, p: k.p.setY(0), z: new T.Vector3(((letzte - 1) - (sp - 1) / 2) * Z, re * Z + 0.045, 0), zq: new T.Quaternion(), ab: this.bau.dauer - 0.2 }; this.essen = null; this.passK = null;
-    if (!this.demo) this.melde('ende', { punkte: this.punkte, n, gesammelt: this.gesammelt, serie: this.serieMax, gewonnen: this.gewonnen, tempo: this.tempoName, rand: this.rand });
+    if (!this.demo) this.melde('ende', { punkte: this.punkte, n: n + 1, gesammelt: this.gesammelt, serie: this.serieMax, gewonnen: this.gewonnen, tempo: this.tempoName, rand: this.rand });
   }
   bauTick(dt) {
     this.bauT += dt; const b = this.bau, fertig = b.teile.filter(t => this.bauT > t.ab + 0.55).length; if (fertig > b.klang) { if (!this.demo) this.ton.spiel('einrasten', { laut: 0.4, rate: 0.75 + 0.6 * fertig / b.n }); b.klang = fertig; if (fertig === b.n && !this.demo) this.ton.spiel('rohrhoch', { laut: 0.35, rate: 1.5, hall: 0.6 }); }
