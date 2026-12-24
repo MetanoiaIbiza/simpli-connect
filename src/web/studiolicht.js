@@ -9,7 +9,7 @@ export const PANELS = `
   uniform vec3 aP[${NA}],aU[${NA}],aV[${NA}],aC[${NA}]; uniform vec4 aN[${NA}],aK[${NA}]; uniform vec3 tent[3],tentM; uniform vec3 beton; uniform float tentG;
   float edge1(float u){ u=clamp(u*.5+.5,0.,1.); return u*u*(3.-2.*u); }
   /* Leuchten in Richtung d, um den Winkel ru weichgezeichnet */
-  vec3 panels(vec3 o,vec3 d,float ru,bool metal){ vec3 s=vec3(0.); for(int i=0;i<${NA};i++){ float m=metal?aK[i].w:aK[i].z, b=-dot(d,aN[i].xyz); if(m<=0.||b<.02) continue; vec3 l=aP[i]-o; float t=-dot(l,aN[i].xyz)/b; if(t<.02) continue; vec3 q=d*t-l; float uu=dot(aU[i],aU[i]), vv=dot(aV[i],aV[i]); vec2 x=vec2(dot(q,aU[i])/uu,dot(q,aV[i])/vv), w=max(ru*t*vec2(inversesqrt(uu),inversesqrt(vv)),.03);
+  vec3 panels(vec3 o,vec3 d,float ru,bool metal){ vec3 s=vec3(0.); for(int i=0;i<${NA};i++){ float m=metal?aK[i].w:aK[i].z, b=-dot(d,aN[i].xyz); if(m<=0.||b<.02) continue; vec3 l=aP[i]-o; float t=-dot(l,aN[i].xyz)/b; if(t<.02) continue; vec3 q=d*t-l; float uu=dot(aU[i],aU[i]), vv=dot(aV[i],aV[i]); vec2 x=vec2(dot(q,aU[i])/uu,dot(q,aV[i])/vv*(metal&&i==0?.45:1.)), w=max(ru*t*vec2(inversesqrt(uu),inversesqrt(vv)),.03);
       vec2 k=vec2(edge1((1.-x.x)/w.x)-edge1((-1.-x.x)/w.x),edge1((1.-x.y)/w.y)-edge1((-1.-x.y)/w.y)); s+=aC[i]*(m*k.x*k.y*mix(1.,aK[i].x,min(dot(x,x)*.5,1.))*smoothstep(.02,.2,b)); } return s; }
   /* Licht einer Leuchte auf einer Fläche, ohne Schatten: vier feste Stellen der Leuchte statt einer zufälligen, darum rauscht es nicht */
   float lampE(int i,vec3 p,vec3 n){ float s=0.; for(int k=0;k<4;k++){ vec3 l=aP[i]+aU[i]*((k&1)==0?-.577:.577)+aV[i]*(k<2?-.577:.577)-p; float r2=dot(l,l), a=dot(n,l), b=-dot(aN[i].xyz,l); if(a>0.&&b>0.) s+=a*b/(r2*(r2+aN[i].w*.02)); } return s*.25*aK[i].y*aN[i].w*.3183*mix(1.,aK[i].x,.33); }
