@@ -82,11 +82,7 @@ export async function createStage(canvas, engine, assets, tier) {
   };
   const furniture = new THREE.Group(), flips = [furniture]; scene.add(furniture); // flips: was sich im Boden spiegelt
   /** Jedes Teil, entlang seiner Bewegung gestreckt; die Farbe ist die Verwischung in Bildkoordinaten */
-  const velScene = new THREE.Scene(), velM = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { shut: { value: 0 } },
-    vertexShader: `attribute vec3 aVel; uniform float shut; varying vec2 vV; void main(){ vec3 d=aVel*shut; vec4 w=instanceMatrix*vec4(position,1.); float s=dot(w.xyz-instanceMatrix[3].xyz,d)>0.?.5:-.5;
-      vec4 a=projectionMatrix*viewMatrix*vec4(w.xyz+d*.5,1.), b=projectionMatrix*viewMatrix*vec4(w.xyz-d*.5,1.); vV=clamp((a.xy/max(a.w,.05)-b.xy/max(b.w,.05))*.5,-.16,.16); gl_Position=projectionMatrix*viewMatrix*vec4(w.xyz+d*s,1.); }`,
-    fragmentShader: 'varying vec2 vV; void main(){ gl_FragColor=vec4(vV,0.,1.); }' });
-  /** Eine Quelle (der Kern oder von Hand gestellte Teile) als Instanzen: gemeinsame Formen, eigene Puffer. trail: mit Verwischung, skip: Teile, die man nicht sieht */
+  /** Eine Quelle (der Kern oder von Hand gestellte Teile) als Instanzen: gemeinsame Formen, eigene Puffer. trail: mit Geschwindigkeit je Teil, damit die Strahlen und die Kantenglättung mitwandern, skip: Teile, die man nicht sieht */
   function kit(src, parent, { trail = false, skip = [] } = {}) {
     const list = src.meshes.map(({ name, matrix, color, ext, vel }) => {
       const g = new THREE.BufferGeometry(); const s = geo[name]; for (const a of ['position','normal','uv']) g.setAttribute(a, s.attributes[a]); g.setIndex(s.index);
@@ -96,10 +92,10 @@ export async function createStage(canvas, engine, assets, tier) {
       m.frustumCulled = false; m.castShadow = mat(name) !== 'glass' && !SMALL.has(name); m.userData.small = SMALL.has(name); m.userData.name = name; m.userData.skip = skip.includes(name); m.receiveShadow = true; if (mat(name) === 'glass') m.renderOrder = 5;
       m.count = 0; parent.add(m); if (!trail) return m;
       const v = new THREE.InstancedBufferAttribute(vel, 3); v.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aVel', v);
-      const s2 = new THREE.InstancedMesh(g, velM, 0); s2.instanceMatrix = m.instanceMatrix; s2.frustumCulled = false; s2.count = 0; velScene.add(s2); m.userData.v = s2; return m;
+      return m;
     });
     return { g: parent, list, sync() { for (let k = 0; k < list.length; k++) {
-      const m = list[k], n = m.userData.skip ? 0 : src.count[k], t = m.userData.v; m.count = n; m.visible = n > 0; if (t) { t.count = n; t.visible = n > 0; } if (!n) continue;
+      const m = list[k], n = m.userData.skip ? 0 : src.count[k]; m.count = n; m.visible = n > 0; if (!n) continue;
       for (const a of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.aExt, m.geometry.attributes.aVel]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
     } } };
   }
@@ -240,13 +236,10 @@ export async function createStage(canvas, engine, assets, tier) {
 
   // ---------- Bildkette: Szene, Unschärfe hinten im Karussell, Lichtschein, Ausgabe ----------
   const main = rt(4, 4, { samples: 4 }), soft = rt(4, 4), bloom = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const velT = rt(4, 4), smear = rt(4, 4);
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), pass = (u, f, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: FSQ, fragmentShader: 'varying vec2 vUv;\n' + f, depthTest: false, depthWrite: false, ...o })); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); s.u = u; return s; };
   rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier }); flips.push(rooms.g); Object.assign(floorU, rooms.rays);
   const rays = createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, main, res, boxes: { area, areas }, tier }); Object.assign(floorU, rays.panels.U);
   const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=min(texture2D(t,vUv+vec2(cos(a),sin(a))*r*px),1.6); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-  const smearP = pass({ t: { value: main.texture }, v: { value: velT.texture }, res, turn: { value: 0 } }, `uniform sampler2D t,v; uniform vec2 res; uniform float turn; void main(){ vec2 d=texture2D(v,vUv).xy; vec4 c=texture2D(t,vUv); if(length(d*res)>1.2){
-      float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+turn*5.588238,vec2(.06711056,.00583715)))); c=vec4(0.); const float N=${tier ? '22.' : '12.'}; for(float i=0.;i<N;i++) c+=min(texture2D(t,vUv+d*((i+j)/N-.5)),vec4(6.)); c/=N; } gl_FragColor=c; }`);
   // Tiefenschärfe der Bauansicht: Der Boden vor und hinter dem Möbel wird weich, das Möbel selbst bleibt scharf. Gelesen wird das fertig geglättete Bild, geschrieben in den Puffer mit vier Proben je Bildpunkt, darum geht es ohne Zwischenbild
   // sharpT: wie unscharf jede Stelle ist. Rund um das Möbel zählt die schärfste Nachbarstelle, sonst liefe seine Farbe in den Hintergrund
   const sharpT = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), sharpP = pass({ g: { value: null }, sharp: { value: new THREE.Vector2(1, 9) } }, `uniform sampler2D g; uniform vec2 sharp; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(g,0)-1; float c=1.; for(int i=0;i<9;i++){ float z=texelFetch(g,clamp(p+ivec2(i%3-1,i/3-1),ivec2(0),m),0).w; if(z>0.) c=min(c,max(max(sharp.x-z,z-sharp.y),0.)/z); } gl_FragColor=vec4(c); }`);
@@ -297,7 +290,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Erst unmittelbar vor dem Zeichnen: Eine neue Größe leert die Leinwand, sie bliebe sonst bis zum nächsten Bild leer */
   function fit() {
     if (!resized) return; resized = false; const w = W, h = H; R.setPixelRatio(1); R.setSize(Math.round(w * dpr), Math.round(h * dpr), false); const pw = canvas.width, ph = canvas.height;
-    main.setSize(pw, ph); smear.setSize(pw, ph); velT.setSize(Math.max(2, pw >> +!tier), Math.max(2, ph >> +!tier)); mirror.setSize(Math.max(2, pw >> 1), Math.max(2, ph >> 1)); bloom.setSize(Math.max(2, pw >> 2), Math.max(2, ph >> 2)); soft.setSize(Math.max(2, Math.round(w / 3)), Math.max(2, Math.round(h / 3)));
+    main.setSize(pw, ph); mirror.setSize(Math.max(2, pw >> 1), Math.max(2, ph >> 1)); bloom.setSize(Math.max(2, pw >> 2), Math.max(2, ph >> 2)); soft.setSize(Math.max(2, Math.round(w / 3)), Math.max(2, Math.round(h / 3)));
     softP.u.px.value.set(3 / w, 3 / h); res.value.set(pw, ph); sparks.material.uniforms.px.value = dpr; sky.material.uniforms.asp.value = w / h;
   }
   const v = new THREE.Vector3(), rgt = new THREE.Vector3(), up = new THREE.Vector3(), fw = new THREE.Vector3();
@@ -421,17 +414,15 @@ export async function createStage(canvas, engine, assets, tier) {
     if (film > .02 && !R.extensions.has('WEBGL_multisampled_render_to_texture')) { // Schärfe auf das Möbel: vorn ganz, hinten läuft sie sanft aus
       const [x0, x1, top, front] = rays.panels.hull, e = cam.matrixWorld.elements, c = cam.position, z = e[8] * (c.x - (x0 + x1) / 2) + e[9] * (c.y - top / 2) + e[10] * (c.z - (front - .19) / 2), d = Math.abs(e[8]) * (x1 - x0) / 2 + Math.abs(e[9]) * top / 2 + Math.abs(e[10]) * (front + .19) / 2;
       dofP.u.amt.value = .017 * res.value.y * film * (1 - view.flat) * (1 - .4 * dayV); if (dofP.u.amt.value > .7) { const g = rays.depth, { width: gw, height: gh } = g.image; if (sharpT.width !== gw || sharpT.height !== gh) sharpT.setSize(gw, gh); sharpP.u.g.value = g; sharpP.u.sharp.value.set(z - d, z + d * .3); R.setRenderTarget(sharpT); R.render(sharpP, quadCam); R.setRenderTarget(main); R.render(dofP, quadCam); } }
-    const streak = () => { velM.uniforms.shut.value = s.shutter * .72; smearP.u.turn.value = tickA; R.setClearColor(0, 0); R.setRenderTarget(velT); R.clear(); R.render(velScene, cam); R.setClearColor(0, 1); R.setRenderTarget(smear); R.render(smearP, quadCam); return smear; }; // schnelle Teile verwischen entlang ihrer Bewegung, so lange wie bei einer Filmkamera der Verschluss offen ist
     if (traced) { // Kanten glätten, bevor das Karussell dazukommt
-      const from = s.shutter > 0 ? streak() : main, u = aaP.u, U = rays.U, vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); acc.forEach(t => { if (t.width !== canvas.width || t.height !== canvas.height) { t.setSize(canvas.width, canvas.height); accOn = false; } });
-      u.t.value = from.texture; u.h.value = acc[1].texture; u.g.value = rays.depth; u.m.value = rays.drift; u.eC.value = U.eC.value; u.eB.value = U.eB.value; u.eX.value = U.eX.value; u.eY.value = U.eY.value; u.pV.value.copy(accV); u.on.value = accOn ? 1 : 0; R.setRenderTarget(acc[0]); R.render(aaP, quadCam); unP.u.t.value = acc[0].texture; R.setRenderTarget(main); R.render(unP, quadCam); acc.reverse(); accV.copy(vp); accOn = true; } else accOn = false;
+      const u = aaP.u, U = rays.U, vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); acc.forEach(t => { if (t.width !== canvas.width || t.height !== canvas.height) { t.setSize(canvas.width, canvas.height); accOn = false; } });
+      u.h.value = acc[1].texture; u.g.value = rays.depth; u.m.value = rays.drift; u.eC.value = U.eC.value; u.eB.value = U.eB.value; u.eX.value = U.eX.value; u.eY.value = U.eY.value; u.pV.value.copy(accV); u.on.value = accOn ? 1 : 0; R.setRenderTarget(acc[0]); R.render(aaP, quadCam); unP.u.t.value = acc[0].texture; R.setRenderTarget(main); R.render(unP, quadCam); acc.reverse(); accV.copy(vp); accOn = true; } else accOn = false;
     if (ph && s.scrim) { scrimP.u.y.value.set(s.scrim[0], s.scrim[1], s.scrim[2]); scrimP.u.c.value.copy(dayV > .5 ? DAY.b : NIGHT.b); R.render(scrimP, quadCam); }
     gloss.value = shine; if (s.car) { // Karussell: hinten weich, vorne scharf
       s.car.show('soft'); R.setRenderTarget(soft); R.setClearColor(0, 0); R.clear(); R.render(carScene, carCam); R.setClearColor(0, 1);
       R.shadowMap.autoUpdate = false; R.setRenderTarget(main); R.render(softP, quadCam); R.clearDepth(); s.car.show('sharp'); R.render(carScene, carCam); if (s.car.show('held')) R.render(carScene, flyCam); R.shadowMap.autoUpdate = true;
     }
-    const src = s.shutter > 0 && !traced ? streak() : main;
-    brightP.u.t.value = outP.u.t.value = src.texture; R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.ev.value = rm ? rooms.ev : 1; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : (dayV > .5 ? .18 : .55) * (1 - .6 * down) * (1 - .72 * film); R.setRenderTarget(null); R.render(outP, quadCam);
+    R.setRenderTarget(bloom); R.render(brightP, quadCam); outP.u.time.value = s.time % 10; outP.u.ev.value = rm ? rooms.ev : 1; outP.u.zoom.value = s.zoom; outP.u.dip.value = (1 - Math.exp(-Math.pow((roomV - .5) / .17, 2)) * (ph ? 0 : .94)) * (1 - Math.exp(-Math.pow((shotV - .5) / .17, 2)) * .96) * (rm && !rooms.laid ? 0 : 1 - Math.exp(-Math.pow((swapT - .5) / .19, 2)) * .985); outP.u.amt.value = ph ? .16 : rm ? (dayV > .5 ? .14 : .22) : (dayV > .5 ? .18 : .55) * (1 - .6 * down) * (1 - .72 * film); R.setRenderTarget(null); R.render(outP, quadCam);
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
