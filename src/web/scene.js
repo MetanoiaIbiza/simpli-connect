@@ -390,7 +390,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Programme bestellen, und was vom Bild an Zeit bleibt, geht in die Lichtkörper der Einrichtung. Zusammen höchstens 12 ms je Bild */
   const order = () => { prep = 3; since = performance.now(); const ask = rooms.compile(cam, main, () => rays.marks(true, cam)); built = () => { const t = performance.now(), ok = asIn(() => ask(12)), rest = 12 + t - performance.now(); return rest > 0 && rays.gather(rest) && ok; }; }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
   /** Einrichten, höchstens ms lang, mindestens ein Schritt. Gibt zurück, ob noch etwas fehlt */
-  const steps = ms => { const t = performance.now(); let more; do more = rooms.work(); while (more && performance.now() - t < ms); return more; };
+  const steps = ms => { const t = performance.now(); let more; do more = rooms.work(); while (more === true && performance.now() - t < ms); return more; };
   /** Ein Schritt je Bild, und mehrere, wenn schon jemand wartet (ms: so lange höchstens). Steht man schon im Zimmer, zieht es in render() um, im Dunkeln. Kommen die Fotos eines Stils erst später, wird er noch einmal eingerichtet. */
   function furnishOn(ms) {
     const here = rooms.g.visible, t = performance.now() - since; if (built && (t > (here ? 4e3 : 8e3) || built() && (t > 1500 || asIn(() => rays.ask(true, cam))()))) built = null; if (prep === 3 && !built) prep = 4;
@@ -436,7 +436,7 @@ export async function createStage(canvas, engine, assets, tier) {
     dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo) warm(); { const t = performance.now(); furnishOn(s.room && !s.photo ? 24 : 0); rays.idle(performance.now() - t); } waits = !!s.room && !s.photo && (prep < 4 || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || prep === 4 || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = inside() && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm;
     if (moving && !rm) { moving = false; prep = 1; } // mitten im Umzug hinausgegangen: draußen weitermachen
     if (rm && !s.car) { // Standbild zum Speichern: zeigt das alte Zimmer, oder das neue, wenn der Umzug schon läuft. Es wartet nicht und bleibt hell
-      if (moving) { steps(1e9); moving = false; order(); } if (rooms.style && hullB && !rooms.laid) { rooms.layout(hullB, H > W * 1.05, 1); rooms.lamps(hullB, dayV > .5, now); rooms.peek(cam, 1); } swapT = 1;
+      if (moving) { rooms.work(true); moving = false; order(); } if (rooms.style && hullB && !rooms.laid) { rooms.layout(hullB, H > W * 1.05, 1); rooms.lamps(hullB, dayV > .5, now); rooms.peek(cam, 1); } swapT = 1;
     } else if (rm && (moving || (rooms.style !== want || rooms.fuller()) && rooms.ready(want))) { // Umzug: abblenden, ein letztes dunkles Bild, dann Stück für Stück einrichten
       if (!moving && swapT > .5) swapT = swapT >= 1 ? 0 : 1 - swapT; if (!moving && swapT < .5) swapT = Math.min(.5, swapT + s.dt / .66); else { if (!moving) { moving = true; built = null; rooms.wear(want); } if (!steps(24)) { moving = false; order(); } return hold(); }
     } else if (rm && built) return hold(); else swapT = Math.min(1, swapT + s.dt / .66); // Bis alles übersetzt ist, bleibt das dunkle Bild stehen, die Seite läuft weiter

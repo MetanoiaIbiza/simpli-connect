@@ -3,7 +3,7 @@
 // zufällige Richtung, bei Lack einer in Spiegelrichtung. Das Ergebnis sammelt sich über die Bilder und wird dort geglättet, wo es noch rauscht.
 // Chrom verfolgt seine Spiegelbilder selbst, in voller Schärfe. Ohne passende Grafikkarte bleibt alles beim Licht aus scene.js und rooms.js.
 import * as THREE from 'three';
-import { tempo } from './tempo.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js';
+import { tempo } from './tempo.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js'; import { toneOf } from './stock.js';
 
 /** Rauheit des Lacks im Studio: So weich spiegelt Pulverlack auf den Vorlagenfotos */
 export const GLANZ = .26;
@@ -162,8 +162,6 @@ export function solidsOf(g) {
 }
 
 /** Einrichtung aus Fotoscans: Oberfläche in Würfel zählen und zu wenigen Quadern verbinden, jeder mit seiner mittleren Farbe */
-const tones = new WeakMap();
-function toneOf(t) { if (!t?.image) return [1, 1, 1]; let q = tones.get(t); if (q) return q; q = [.6, .6, .6]; try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; q = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) q[k] += (d[i + k] / 255) ** 2 / 64; } catch { /* kein Bild: Mittelwert */ } tones.set(t, q); return q; }
 function* chunks(obj, cell, limit) {
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(), a = new V3(), b = new V3(), c = new V3(), tris = [], list = []; let z = 0;
   obj.traverse(o => { const m = o.material; if (o.isMesh && m && m.userData.gone && !m.transparent && o.geometry?.attributes.position) list.push([o, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)]); });
