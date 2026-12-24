@@ -40,6 +40,7 @@ Eine Datei, keine Abhängigkeiten, das CSS steckt darin. `start()` darf schon la
 
 Dateien im Ordner `base` (hier `player/intro/`), je für `quer` und `hoch`: `intro-quer.mp4`, `intro-quer.av1.mp4`, `intro-quer-start.webp`
 (erstes Bild), `intro-quer-wort.webp`, `intro-quer-studio.webp`, `intro-quer-leer.webp` (letztes Bild in Schichten).
+Sind Filme oder Schichten neu, `V` oben in `intro.js` hochzählen: Wer die Seite schon kennt, sieht sonst noch die alten aus dem Zwischenspeicher.
 
 Ausprobieren: Ordner `player/` über einen Webserver öffnen (`index.html` ist eine leere Beispielseite). Prüfen: `node test/t.cjs`
 (Verhalten in 13 Fällen) und `node test/flug.cjs 1440 810 quer` (Bilder des Übergangs), beide brauchen Playwright.
