@@ -19,7 +19,7 @@ export async function createStage(canvas, engine, assets, tier) {
   let pm = new THREE.PMREMGenerator(R);
   const env = { night: studio(pm, false), day: studio(pm, true) };
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; moving = false; if (prep > 2) rooms.g.visible ? prep = 4 : order(); else if (prep) prep = 1; });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); shotAsk = false; lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; moving = false; if (prep > 2) rooms.g.visible ? prep = 4 : order(); else if (prep) prep = 1; });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -354,13 +354,18 @@ export async function createStage(canvas, engine, assets, tier) {
   function studioLight(d, span) { rooms.U.sunOn.value = 0; key.shadow.bias = -.0004; key.penumbra = .8; key.decay = 1.6 * Math.min(1, 6 / span); key.shadow.radius = 5; lampL.intensity = 0; const e = key.shadow.camera, near = Math.max(1, (d / 9.4) ** 2), far = Math.max(14, d + span * .6 + 1); if (e.near !== near || e.far !== far) { e.near = near; e.far = far; e.updateProjectionMatrix(); } }
 
   // ---------- Dein Zimmer: das Foto als Bühne ----------
-  let shot = null, leave = false, shotV = 0, shotEnv = null, shotTex = null;
+  let shot = null, leave = false, shotV = 0, shotEnv = null, shotTex = null, shotAsk = false;
+  /** Das Licht aus dem Foto steht als Kasten rund um die Kamera und wird so groß abgebildet wie das Licht der Bühne. Dann passen alle Programme schon.
+   *  Eine kleinere Umgebung bräuchte für jedes Teil ein eigenes, und das übersetzt Windows erst, wenn das Möbel im Foto auftaucht: Zwei Sekunden lang steht dann alles. */
+  const shotSky = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ name: 'Fotolicht', side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: '#include <common>\nuniform sampler2D t; varying vec3 d; void main(){ gl_FragColor=vec4(texture2D(t,equirectUv(normalize(d))).rgb,1.); }' })), shotRoom = new THREE.Scene(); shotRoom.add(shotSky);
+  /** Gleich kommt ein Foto: die wenigen Programme bestellen, die es nur dort gibt. Bis es ausgesucht und gelesen ist, sind sie fertig. */
+  function expectPhoto() { if (shotAsk || R.getContext().isContextLost()) return; shotAsk = true; make(shotRoom, cam); make([shade, wallG], cam, main, scene); make(scrimP, quadCam); }
   /** p: { canvas, w, h, f, pitch, roll, light } aus photo.js, null räumt es wieder weg */
   function setPhoto(p) {
     if (!p) { leave = true; return; } leave = false; shotTex?.dispose(); shotTex = new THREE.CanvasTexture(p.canvas); shotTex.generateMipmaps = true; shotTex.minFilter = THREE.LinearMipmapLinearFilter; shotTex.anisotropy = 4; outP.u.tP.value = shotTex; shot = p; lightPhoto();
   }
-  function lightPhoto() { if (!shot) return; const l = shot.light, t = new THREE.DataTexture(l.env, l.EW, l.EH, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; shotEnv?.dispose(); shotEnv = pm.fromEquirectangular(t).texture; t.dispose();
-    const e = scene.environment; scene.environment = shotEnv; make([furniture, shade, wallG], cam, main, scene); scene.environment = e; } // eigenes Licht, eigene Programme: übersetzen, während das Foto vermessen wird
+  function lightPhoto() { if (!shot) return; expectPhoto(); const l = shot.light, t = new THREE.DataTexture(l.env, l.EW, l.EH, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; shotSky.material.uniforms.t.value = t; shotEnv?.dispose(); shotEnv = pm.fromScene(shotRoom, 0, .1, 10); t.dispose(); }
   const VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3(), VF = new THREE.Vector3(), VR = new THREE.Vector3(), Vm = new THREE.Matrix4();
   /** Kamera genau dorthin, wo das Handy beim Foto war.
    *  q: Standort des Möbels in Kamerahöhen { u: seitlich, d: Abstand, turn: Drehung, px, pz: Drehpunkt im Möbel, h: Kamerahöhe in m }, r: Lage des Fotos in px */
@@ -385,7 +390,7 @@ export async function createStage(canvas, engine, assets, tier) {
   function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible || prep) prep = 0, warm(); }
   /** Zimmer im Leerlauf herrichten: Dateien holen (1), Stück für Stück einrichten (2), Programme übersetzen (3), fertig (4). Erst dann geht es hinein, bis dahin bleibt das bisherige Bild. */
   function warm() { if (prep || R.getContext().isContextLost()) return; prep = 1; rooms.load(want); asIn(() => rays.ask(true, cam)); }
-  /** Mit dem Licht des Zimmers übersetzen, auch wenn gerade ein eigenes Foto offen ist: Dessen Umgebung ist kleiner und ergäbe andere Programme */
+  /** Mit dem Licht des Zimmers übersetzen, auch wenn gerade ein eigenes Foto offen ist */
   const asIn = f => { const e = scene.environment; scene.environment = env.day; const r = f(); scene.environment = e; return r; };
   /** Programme bestellen, und was vom Bild an Zeit bleibt, geht in die Lichtkörper der Einrichtung. Zusammen höchstens ms je Bild. busy: bis dahin gab es noch etwas zu tun, ab dann wartet es nur noch auf die Grafikkarte */
   const order = () => { prep = 3; since = busy = performance.now(); const ask = rooms.compile(cam, main, () => rays.marks(true, cam)); built = ms => { const t = performance.now(), ok = asIn(() => ask(ms)), rest = ms + t - performance.now(), fed = rest > 0 && rays.gather(rest); if (ok === null || !fed) busy = performance.now(); return fed && ok; }; }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
@@ -442,7 +447,7 @@ export async function createStage(canvas, engine, assets, tier) {
     } else if (rm && built) return hold(); else swapT = Math.min(1, swapT + s.dt / .66); // Bis alles übersetzt ist, bleibt das dunkle Bild stehen, die Seite läuft weiter
     rooms.rest(s.rest && s.lift < .02 && !s.hollow); floorU.lift.value = s.lift;
     mood(dayV, s.tint); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
-    const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
+    const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv.texture : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
     if (rm) { rooms.air(s.lift > .5); if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(!rays.off); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; carScene.environment = scene.environment; } scene.environmentIntensity = 1; }
     else strong(dayV > .5);
     // Ohne Fluchten spiegelt jede Fläche überall dasselbe. Von oben wäre das der ganze Deckenstrahler, von vorn die Lichtwand: beide zurücknehmen, sonst verblassen die Farben.
@@ -476,7 +481,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, fit, prepare, rooms, rays, klein, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, set plots(v) { plots = v; }, move, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
+  return { geo, kit, shoot, fit, prepare, rooms, rays, klein, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, set plots(v) { plots = v; }, move, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, expectPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
     /** Bildpunkte je Meter in der Mitte des Möbels, wenn es ganz zu sehen ist */ get base() { return H / 2 / view.base; }, get centre() { return { x: (view.cx + 1) / 2 * W, y: (1 - view.cy) / 2 * H }; },
     /** Zeichnet das Modul am Finger durch eine eigene Kamera: Objektiv oder Entfernung passen nicht zum Karussell */ get own() { return shotV > .5 && !!shot || Math.abs(cam.fov - 30) > .2 || view.dist > 40; } };
 }
