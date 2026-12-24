@@ -13,6 +13,7 @@ Eigene Arbeit ohne fremde Vorlage: runder Sessel (`sessel-rund`), Bücher, schli
 | soft-wand, Flecken im Beton | [plaster_grey_04](https://polyhaven.com/a/plaster_grey_04) | Poly Haven |
 | mid-panel | [walnut_veneer](https://polyhaven.com/a/walnut_veneer) (zu Paneelen gelegt) | Jenelle van Heerden, Poly Haven |
 | mono-boden, mono-wand | [Concrete034](https://ambientcg.com/view?id=Concrete034) (Schaltafeln, Fugen und Ankerlöcher ergänzt) | ambientCG |
+| studio-boden (Boden der Bauansicht) | [smooth_concrete_floor](https://polyhaven.com/a/smooth_concrete_floor) | Dimitrios Savva, Poly Haven |
 | nordic-teppich, bauhaus-teppich, mono-teppich | [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | colormass, Rico Cilliers, Poly Haven |
 | soft-teppich, mid-teppich, noir-teppich | [Carpet011](https://ambientcg.com/view?id=Carpet011) | ambientCG |
 

@@ -1,4 +1,4 @@
-"""Boden im Fotostudio der Bauansicht: python studioboden.py smooth_concrete_floor_diff_2k.jpg ../assets/studioboden.webp
+"""Boden im Fotostudio der Bauansicht: python studioboden.py smooth_concrete_floor_diff_2k.jpg ../assets/zimmer/studio-boden.webp
 Ein Graubild genügt. Die Rauheit des Scans läuft genau gegenläufig zur Helligkeit (Korrelation -0,97) und wird im Shader daraus abgeleitet."""
 import sys
 import numpy as np

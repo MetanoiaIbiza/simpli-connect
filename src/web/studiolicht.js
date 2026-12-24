@@ -8,9 +8,10 @@ export const NA = 7;
 export const PANELS = `
   uniform vec3 aP[${NA}],aU[${NA}],aV[${NA}],aC[${NA}]; uniform vec4 aN[${NA}],aK[${NA}]; uniform vec3 tent[3],tentM; uniform vec3 beton; uniform float tentG;
   float edge1(float u){ u=clamp(u*.5+.5,0.,1.); return u*u*(3.-2.*u); }
+  float boxed(vec2 x,vec2 w){ return (edge1((1.-x.x)/w.x)-edge1((-1.-x.x)/w.x))*(edge1((1.-x.y)/w.y)-edge1((-1.-x.y)/w.y)); }
   /* Leuchten in Richtung d, um den Winkel ru weichgezeichnet */
   vec3 panels(vec3 o,vec3 d,float ru,bool metal){ vec3 s=vec3(0.); for(int i=0;i<${NA};i++){ float m=metal?aK[i].w:aK[i].z, b=-dot(d,aN[i].xyz); if(m<=0.||b<.02) continue; vec3 l=aP[i]-o; float t=-dot(l,aN[i].xyz)/b; if(t<.02) continue; vec3 q=d*t-l; float uu=dot(aU[i],aU[i]), vv=dot(aV[i],aV[i]); vec2 x=vec2(dot(q,aU[i])/uu,dot(q,aV[i])/vv*(metal&&i==0?.45:1.)), w=max(ru*t*vec2(inversesqrt(uu),inversesqrt(vv)),metal?vec2(.16,.05):vec2(.03)); /* im Chrom laufen die Enden der Leuchten weich aus */
-      vec2 k=vec2(edge1((1.-x.x)/w.x)-edge1((-1.-x.x)/w.x),edge1((1.-x.y)/w.y)-edge1((-1.-x.y)/w.y)); s+=aC[i]*(m*k.x*k.y*mix(1.,aK[i].x,min(dot(x,x)*.5,1.))*smoothstep(.02,.2,b)); } return s; }
+      float k=boxed(x,w)*mix(1.,aK[i].x,min(dot(x,x)*.5,1.)); if(!metal) k=k*.55+boxed(x,w*3.)*.35+boxed(x,w*7.)*.25; /* Lack streut: heller Kern, langer weicher Ausläufer */ s+=aC[i]*(m*k*smoothstep(.02,.2,b)); } return s; }
   /* Licht einer Leuchte auf einer Fläche, ohne Schatten: vier feste Stellen der Leuchte statt einer zufälligen, darum rauscht es nicht */
   float lampE(int i,vec3 p,vec3 n){ float s=0.; for(int k=0;k<4;k++){ vec3 l=aP[i]+aU[i]*((k&1)==0?-.577:.577)+aV[i]*(k<2?-.577:.577)-p; float r2=dot(l,l), a=dot(n,l), b=-dot(aN[i].xyz,l); if(a>0.&&b>0.) s+=a*b/(r2*(r2+aN[i].w*.02)); } return s*.25*aK[i].y*aN[i].w*.3183*mix(1.,aK[i].x,.33); }
   vec3 panelE(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<${NA};i++) if(aK[i].y>0.) s+=aC[i]*lampE(i,p,n); return s; }
@@ -42,7 +43,7 @@ export function createPanels() {
     set(5, [hx, top + .9 * s, -2.9 * s], [hx, mid, -.19], Math.max(1.1, W * .8), .5 * s, [.90, .95, 1], [.4, 1, .5, .6], lerp(.40, .34), [hx, mid, -.19], [0, 0, -1]);
     // Der helle Schein auf den Fronten: eine kleine Leuchte wie ein Fenster, die nur gespiegelt zu sehen ist. Sie wandert langsamer mit als die Kamera, darum gleitet der Glanz beim Drehen über den Lack
     const a = Math.max(-1.25, Math.min(1.25, -yaw * .72 + .19)), r = 3.6 * s, y = Math.max(.25, mid - Math.sin(Math.min(pitch, .5)) * r * .55 + .25 * s);
-    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .36 * s, .34 * s, [1, .94, .83], [.35, 0, 1, .30], lerp(13, 6));
+    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .44 * s, .40 * s, [1, .94, .83], [.35, 0, 1, .30], lerp(10, 6));
     const T = U.tent.value; T[0].set(.020, .020, .021).lerp(t.set(.42, .415, .40), day); T[1].set(.022, .025, .031).lerp(t.set(.50, .50, .495), day); T[2].set(.060, .066, .076).lerp(t.set(.60, .60, .60), day); U.tentM.value.set(lerp(.75, .52), lerp(.45, .56), lerp(.30, .26)); U.tentG.value = lerp(.9, .62); U.beton.value.set(lerp(.94, 1), lerp(1.0, 1), lerp(1.10, 1)).multiplyScalar(lerp(.066, .72));
   }
   return { U, place, move(dz) { if (hull) hull[3] += dz; }, get hull() { return hull; }, reset() { hull = null; } };
