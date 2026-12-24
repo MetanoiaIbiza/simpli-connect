@@ -20,3 +20,27 @@ test('Lizenzen liegen bei, keine Datei sprengt die Grenze von Cloudflare (25 MiB
 test('Die Website verlinkt die Spiele im Kopf und in der Leiste', () => {
   for (const f of ['src/web/index.html', 'site/index.html']) assert.equal(readFileSync(join(root, f), 'utf8').match(/<a [^>]*href="spiele\/"/g)?.length, 2, f);
 });
+test('Alle drei Spiele sind auf der Seite verlinkt, in jeder Sprache mit denselben Texten', async () => {
+  const haupt = app.find(([f]) => f === 'app/haupt.js')[1], ziele = haupt.match(/SPRUNG = \{([^}]+)\}/)[1];
+  for (const z of ['4d', 'snake']) assert.equal(html.match(new RegExp(`href="#${z}"`, 'g'))?.length, 3, z);
+  for (const z of ['sprint', "'4d'", 'snake']) assert.ok(ziele.includes(`${z}:`), z);
+  const text = app.find(([f]) => f === 'app/sprache.js')[1], schluessel = l => [...text.matchAll(new RegExp(`\\b(${l}\\w*):`, 'g'))].map(m => m[1]).sort(), sn = schluessel('sn[A-Z]'); assert.equal(sn.length % 3, 0); for (const k of new Set(sn)) assert.equal(sn.filter(x => x === k).length, 3, k);
+});
+test('Snake: einsammeln macht länger, Wand und eigener Körper beenden die Runde, das offene Feld führt hinüber', async () => {
+  const { Schlange } = await import('../site/spiele/app/schlange.js'), { wegDaten } = await import('../site/spiele/app/glieder.js'), T = await import('../site/spiele/lib/three.js');
+  const bau = opt => {
+    const post = [], s = Object.create(Schlange.prototype), leer = () => {}; Object.assign(s, { seiten: 1.8, ansicht: 'oben', echt: 0, melde: (a, b) => post.push([a, b]), ton: { spiel: leer, halt: leer, folgen: leer }, weg: wegDaten(), fL: [], fMax: 10, kam: new T.PerspectiveCamera(), lk: new T.OrthographicCamera(), rahmenBauen: leer, bild: leer, passK: null, bu: { uF: { value: new T.Vector2() }, uWeit: {}, uAuf: {}, uW: { value: [0, 1, 2].map(() => new T.Vector4()) }, uWF: { value: [0, 1, 2].map(() => new T.Color()) } } });
+    s.start({ tempo: 'normal', rand: 'fest', ...opt }); s.wartet = 0; return { s, post, bis: (f, n = 4000) => { while (n-- && !f()) s.tick(0.01); assert.ok(n > 0, 'zu lange'); } };
+  };
+  { const { s, post, bis } = bau(), c = s.z(s.k); s.essen.x = c.x + 3; s.essen.z = c.z; bis(() => s.gesammelt === 1); assert.equal(s.koerper.length, 4); assert.equal(s.punkte, 15); assert.ok(post.some(([a, w]) => a === 'plus' && w.plus === 15)); s.essen.x = 0; s.essen.z = 0; bis(() => s.phase !== 'lauf'); assert.equal(s.z(s.k).x, s.nx - 1); bis(() => s.phase === 'ende'); const e = post.find(([a]) => a === 'ende')[1]; assert.equal(e.n, 4); assert.equal(e.gewonnen, false); }
+  { const { s, bis } = bau({ rand: 'offen' }); s.essen.x = 0; s.essen.z = 0; bis(() => s.z(s.k).x === s.nx - 1); bis(() => s.z(s.k).x === 1); assert.equal(s.phase, 'lauf'); }
+  { const { s, bis } = bau({ rand: 'offen' }); s.essen.x = 0; s.essen.z = 0; const k = s.k; bis(() => s.k > k + 6); for (let i = 0; i < 5; i++) s.koerper.push({ ...s.koerper[0] }); s.lenke('links'); assert.equal(s.wartend.length, 0, 'umdrehen geht nicht'); s.lenke('runter'); s.lenke('links'); s.lenke('hoch'); bis(() => s.phase !== 'lauf', 300); assert.equal(s.koerper.length, 8); }
+});
+test('Snake: Der Weg ist an jeder Zellgrenze glatt, auch in Kurven', async () => {
+  const { Schlange } = await import('../site/spiele/app/schlange.js'), { wegDaten } = await import('../site/spiele/app/glieder.js'), s = Object.create(Schlange.prototype); Object.assign(s, { nx: 17, nz: 11, zellen: [], weg: wegDaten() });
+  s.zelle(10, 3, 3, 0, 0); s.zelle(11, 4, 3, 0, 1); s.zelle(12, 4, 4, 1, 2); s.zelle(13, 3, 4, 2, 2);
+  for (const k of [10, 11, 12]) { const a = s.ort(k + 0.5 - 1e-6, k), b = s.ort(k + 0.5 + 1e-6, k + 1); for (const e of ['x', 'z', 'tx', 'tz']) assert.ok(Math.abs(a[e] - b[e]) < 1e-3, `${k} ${e}`); }
+});
+test('Shader: keine Potenz mit fester 2, sie ergibt bei negativen Zahlen auf echten Grafikchips Fehler', () => {
+  for (const f of ['app/schlange.js', 'app/glieder.js']) assert.doesNotMatch(app.find(([n]) => n === f)[1], /pow\((?!max\(|clamp\(|1\.-clamp\()/, f);
+});

@@ -8,6 +8,7 @@ export const ZEICHEN = {
   rechts: s(`${kopf(24, 12)}<path d="M25 21l3 16M26 25l10 6M26 25l-9 8M28 37l10 8 2 11M28 37l-7 9-5 10"/><path d="M45 14l12 10-12 10" stroke-width="6"/>`),
   mitte: s(`${kopf(32, 12)}<path d="M32 21v18M32 25l-8 9M32 25l8 9M32 39l-6 17M32 39l6 17"/><path d="M8 18l8 8-8 8M56 18l-8 8 8 8"/>`),
   schlagen: s(`${kopf(17, 12)}<path d="M18 21l1 18M18 25h23M18 25l7 9 6-4M19 39l-9 17M19 39l10 7-1 10"/><circle cx="43" cy="25" r="6.5" fill="currentColor" stroke="none"/><path d="M54 13l5-4M57 25h5M54 37l5 4" stroke-width="4"/>`),
+  schlange: s('<path d="M10 52h32a10 10 0 000-20H24a10 10 0 010-20h20" stroke-width="9"/><circle cx="48" cy="12" r="8.5" fill="currentColor" stroke="none"/>'),
   kamera: s('<rect x="7" y="17" width="36" height="30" rx="5"/><path d="M43 28l14-8v24l-14-8"/>'),
   tasten: s('<rect x="24" y="10" width="16" height="16" rx="3"/><rect x="6" y="32" width="16" height="16" rx="3"/><rect x="24" y="32" width="16" height="16" rx="3"/><rect x="42" y="32" width="16" height="16" rx="3"/>'),
   wischen: s('<path d="M26 58V26a5 5 0 0110 0v14l12 3a6 6 0 015 7l-2 8M12 20h-6l5-6M6 20l5 6M40 14h16M56 14l-5-5M56 14l-5 5" stroke-width="4.5"/>'),

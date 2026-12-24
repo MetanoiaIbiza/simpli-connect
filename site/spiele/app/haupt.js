@@ -15,7 +15,7 @@ const oben = $('#oben'), spiel = $('#spiel'), istArtefakt = !!window.claude || /
 const grob = matchMedia('(pointer:coarse)').matches, PLANER = document.body.dataset.planer || '../';
 const AKTION = { ducken: '--c:var(--blau);--t:#06121a', springen: '--c:var(--gruen);--t:#fff', ausweichen: '--c:var(--gelb);--t:#12161d', schlagen: '--c:var(--rot);--t:#fff' };
 const ton = new Ton(), koerper = new Koerper(basis);
-let buehne, regal, lauf, stapel, seite = 'start', letzte = 0, wahl = { tempo: speicher.lies('simpli-tempo') || 'normal', farbe: speicher.lies('simpli-farbe') || 'gelb', modus: 'tasten', feld: 'klein' };
+let buehne, regal, lauf, stapel, schlange, seite = 'start', letzte = 0, wahl = { tempo: speicher.lies('simpli-tempo') || 'normal', farbe: speicher.lies('simpli-farbe') || 'gelb', modus: 'tasten', feld: 'klein' };
 
 // ---------- Rahmen ----------
 $('#tonknopf').innerHTML = ZEICHEN.ton; $('#vollknopf').innerHTML = ZEICHEN.voll;
@@ -37,10 +37,11 @@ const seitlich = () => schmal() ? versatz(0, 0.23) : versatz(0.17, 0);
 
 // ---------- Seiten ----------
 function zeige(name) {
-  seite = name; const aktiv = name === 'vier' || name.startsWith('vier') ? 'vier' : 'sprint';
-  if (name === 'start') { spielt(false); koerper.halt(); ton.demoAn = false; wechsle(null); lauf.schau(); seitlich(); oben.innerHTML = `<div class="tafel"><h2 class="breit">${t('titel')}</h2>${front('w1', t('sprint'), t('sprintText'), { farbe: 'gelb', zeichen: 'schlagen' })}${front('w2', t('vier'), t('vierText'), { farbe: 'blau', zeichen: 'spulen' })}${$('.info') ? `<button class="leise" id="wel">${t('eltern')}</button>` : ''}</div>`; if ($('#wel')) $('#wel').onclick = () => $('.info:not([hidden]) [data-eltern]').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#w1').onclick = () => { ton.wecken(); zeige('sprint'); }; $('#w2').onclick = () => { ton.wecken(); zeige('vier'); }; }
+  seite = name;
+  if (name === 'start') { spielt(false); koerper.halt(); ton.demoAn = false; wechsle(null); lauf.schau(); seitlich(); oben.innerHTML = `<div class="tafel auswahl"><h2 class="breit">${t('titel')}</h2>${front('w1', t('sprint'), t('sprintText'), { farbe: 'gelb', zeichen: 'schlagen' })}${front('w2', t('vier'), t('vierText'), { farbe: 'blau', zeichen: 'spulen' })}${front('w3', t('snake'), t('snText'), { farbe: 'gruen', zeichen: 'schlange' })}${$('.info') ? `<button class="leise" id="wel">${t('eltern')}</button>` : ''}</div>`; if ($('#wel')) $('#wel').onclick = () => $('.info:not([hidden]) [data-eltern]').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#w1').onclick = () => { ton.wecken(); zeige('sprint'); }; $('#w2').onclick = () => { ton.wecken(); zeige('vier'); }; $('#w3').onclick = () => { ton.wecken(); zeige('snake'); }; }
   if (name === 'sprint') { spielt(false); wechsle(null); if (!lauf.demo) lauf.schau(); koerper.halt(); seitlich(); sprintTafel(); }
   if (name === 'vier') vierTafel();
+  if (name === 'snake') snakeTafel();
 }
 
 const segment = (id, werte, jetzt) => `<div class="schalter" id="${id}">${werte.map(([k, n]) => `<button data-w="${k}" aria-pressed="${k === jetzt}">${n}</button>`).join('')}</div>`;
@@ -121,7 +122,7 @@ function sprintLos(weiter) {
 let takt = 0, bildNr = 0, ansageAlt = '';
 
 function pause() {
-  if (seite === 'vierlauf') return vierPause(); if (lauf.phase !== 'lauf') return; lauf.pause(true);
+  if (spieler()) return spieler().pause(); if (lauf.phase !== 'lauf') return; lauf.pause(true);
   const d = document.createElement('div'); d.className = 'mitte'; d.id = 'pausentafel'; d.innerHTML = `<h2 class="breit">${t('pause')}</h2><div class="knoepfe">${front('pw', t('weiter'), '', { farbe: 'gelb', knapp: true })}${front('pn', t('nochmal'), '', { knapp: true })}${front('pm', t('menue'), '', { farbe: 'dunkel', knapp: true })}</div>`; oben.append(d);
   $('#pw').onclick = () => { d.remove(); ton.wecken(); lauf.pause(false); }; $('#pn').onclick = () => sprintLos(); $('#pm').onclick = () => { loesen(); zeige('start'); }; $('#pw').focus({ preventScroll: true });
 }
@@ -164,26 +165,31 @@ function stimme(k) { const p = stimmen[sprache()]; if (p?.[k]) ton.stimme(p[k], 
 let vier; async function vierTafel() { seite = 'vier'; await ladeVier(); vier.tafel(); }
 async function ladeVier() { if (vier) return; const m = await import('./vier.js'); vier = m.verbinde({ $, oben, t, front, segment, binde, zeige, spielt, versatz, seitlich, schmal, ton, koerper, zeichneKoerper, buehne, regal, wahl, grob, ZEICHEN, zahl, speicher, teilen, kameraFragen, countdown, PLANER, anwenden, wechsle, setzeSeite: s => { seite = s; }, setzeStapel: s => { stapel = s; } }); }
 async function vierLos() { await ladeVier(); vier.los(); }
-function vierPause() { vier.pause(); }
-let aktiv = null; function wechsle(s) { aktiv = s; const z = s || lauf; if (z && buehne) { buehne.beiGroesse = (w, h) => { lauf.beiGroesse(w, h); stapel?.beiGroesse(w, h); }; if (buehne.spiegel) { const sp = z.spiegelDaten?.() || { boden: lauf.korridor.bodenM, verstecken: [lauf.korridor.bodenM] }; Object.assign(buehne.spiegel, sp); } } }
+
+// ---------- Snake ----------
+let snake; async function snakeTafel() { seite = 'snake'; if (!snake) { const m = await import('./snake.js'); snake = m.verbinde({ $, oben, t, front, segment, binde, zeige, spielt, ton, koerper, buehne, regal, wahl, grob, ZEICHEN, zahl, speicher, teilen, PLANER, anwenden, wechsle, setzeSeite: s => { seite = s; }, setzeSchlange: s => { schlange = s; } }); } if (seite === 'snake') snake.tafel(); }
+// Spiele mit eigener Bedienung, solange sie laufen
+const spieler = () => ({ vierlauf: vier, snakelauf: snake })[seite];
+let aktiv = null; function wechsle(s) { aktiv = s; const z = s || lauf; if (z && buehne) { buehne.beiGroesse = (w, h) => { lauf.beiGroesse(w, h); stapel?.beiGroesse(w, h); schlange?.beiGroesse(w, h); }; if (buehne.spiegel) { const sp = z.spiegelDaten?.() || { boden: lauf.korridor.bodenM, verstecken: [lauf.korridor.bodenM] }; Object.assign(buehne.spiegel, { dimmen: null, ...sp }); } } }
 
 // ---------- Eingaben ----------
 const T1 = { ArrowLeft: 'links', KeyA: 'links', ArrowRight: 'rechts', KeyD: 'rechts', ArrowUp: 'hoch', KeyW: 'hoch', ArrowDown: 'runter', KeyS: 'runter', Space: 'hieb', KeyX: 'hieb', Enter: 'hieb' };
 addEventListener('keydown', e => {
-  if (e.target.closest?.('select,input,a')) return; if (seite === 'vierlauf') { if (vier.taste(e, true)) e.preventDefault(); return; }
+  if (e.target.closest?.('select,input,a')) return; if (spieler()) { if (spieler().taste(e, true)) e.preventDefault(); return; }
   if (seite !== 'lauf') return; if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if ($('#pausentafel')) $('#pw').click(); else pause(); return; } if ($('#pausentafel')) return; if (e.code === 'KeyC') $('#ksicht')?.click();
   const a = T1[e.code]; if (a) { e.preventDefault(); if (!e.repeat) lauf.taste(a); }
 });
-addEventListener('keyup', e => { if (seite === 'vierlauf') return vier.taste(e, false); if (T1[e.code] === 'runter') lauf?.taste('runter-los'); });
+addEventListener('keyup', e => { if (spieler()) return spieler().taste(e, false); if (T1[e.code] === 'runter') lauf?.taste('runter-los'); });
 let zug = null;
-spiel.addEventListener('pointerdown', e => { if (e.target.closest('button,a,select,.tafel,.mitte,.kamera')) return; if (seite === 'vierlauf') return vier.zeiger('ab', e); if (seite !== 'lauf') return; zug = { x: e.clientX, y: e.clientY, t: performance.now(), weg: false, id: e.pointerId }; });
-spiel.addEventListener('pointermove', e => { if (seite === 'vierlauf') return vier.zeiger('zieh', e); if (!zug || zug.id !== e.pointerId) return; const dx = e.clientX - zug.x, dy = e.clientY - zug.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return; Math.abs(dx) > Math.abs(dy) ? lauf.taste(dx < 0 ? 'links' : 'rechts') : lauf.taste(dy < 0 ? 'hoch' : 'runter'); zug.x = e.clientX; zug.y = e.clientY; if (!zug.weg) zug.runter = dy > Math.abs(dx); zug.weg = true; });
-for (const n of ['pointerup', 'pointercancel']) spiel.addEventListener(n, e => { if (seite === 'vierlauf') return vier.zeiger('auf', e); if (!zug || zug.id !== e.pointerId) return; if (!zug.weg && n === 'pointerup' && performance.now() - zug.t < 400) lauf.taste('hieb'); lauf.taste('runter-los'); zug = null; });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (seite === 'lauf' && lauf.phase === 'lauf') pause(); if (seite === 'vierlauf') vier.pause(); ton.ctx?.suspend(); } else { letzte = 0; ton.ctx?.resume(); } });
+spiel.addEventListener('pointerdown', e => { if (e.target.closest('button,a,select,.tafel,.mitte,.kamera')) return; if (spieler()) return spieler().zeiger('ab', e); if (seite !== 'lauf') return; zug = { x: e.clientX, y: e.clientY, t: performance.now(), weg: false, id: e.pointerId }; });
+spiel.addEventListener('pointermove', e => { if (spieler()) return spieler().zeiger('zieh', e); if (!zug || zug.id !== e.pointerId) return; const dx = e.clientX - zug.x, dy = e.clientY - zug.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return; Math.abs(dx) > Math.abs(dy) ? lauf.taste(dx < 0 ? 'links' : 'rechts') : lauf.taste(dy < 0 ? 'hoch' : 'runter'); zug.x = e.clientX; zug.y = e.clientY; if (!zug.weg) zug.runter = dy > Math.abs(dx); zug.weg = true; });
+for (const n of ['pointerup', 'pointercancel']) spiel.addEventListener(n, e => { if (spieler()) return spieler().zeiger('auf', e); if (!zug || zug.id !== e.pointerId) return; if (!zug.weg && n === 'pointerup' && performance.now() - zug.t < 400) lauf.taste('hieb'); lauf.taste('runter-los'); zug = null; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (seite === 'lauf' && lauf.phase === 'lauf') pause(); spieler()?.pause(); ton.ctx?.suspend(); } else { letzte = 0; ton.ctx?.resume(); } });
 addEventListener('resize', () => { if (['start', 'sprint', 'vier', 'ergebnis'].includes(seite)) seitlich(); });
 
-addEventListener('hashchange', () => { const h = location.hash.slice(1), z = { sprint: 'sprint', '4d': 'vier' }[h]; if (z && !document.body.classList.contains('spielt')) { scrollTo(0, 0); zeige(z); } });
-document.addEventListener('click', e => { const a = e.target.closest?.('a[href="#sprint"],a[href="#4d"]'); if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); scrollTo(0, 0); zeige(location.hash === '#4d' ? 'vier' : 'sprint'); } });
+const SPRUNG = { sprint: 'sprint', '4d': 'vier', snake: 'snake' };
+addEventListener('hashchange', () => { const h = location.hash.slice(1), z = SPRUNG[h]; if (z && !document.body.classList.contains('spielt')) { scrollTo(0, 0); zeige(z); } });
+document.addEventListener('click', e => { const a = e.target.closest?.('a[href="#sprint"],a[href="#4d"],a[href="#snake"]'); if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); scrollTo(0, 0); zeige(SPRUNG[location.hash.slice(1)]); } });
 
 // ---------- Start ----------
 function schleife(z) {
@@ -196,10 +202,10 @@ function schleife(z) {
   try {
     if (!document.createElement('canvas').getContext('webgl2')) { $('#laden p').textContent = t('keinGL'); return; }
     plus(); buehne = new Buehne($('#leinwand')); regal = await ladeRegal(basis, buehne.stufe, plus); lauf = new Lauf(buehne, regal, ton, melde); lauf.vorwaermen(); plus();
-    wechsle(null); const wunsch = document.body.dataset.spiel || location.hash.slice(1); zeige(wunsch === 'sprint' ? 'sprint' : 'start'); if (wunsch === '4d') zeige('vier');
+    wechsle(null); const wunsch = document.body.dataset.spiel || location.hash.slice(1); zeige(wunsch === 'sprint' ? 'sprint' : 'start'); if (wunsch === '4d' || wunsch === 'snake') zeige(SPRUNG[wunsch]);
     const [wann, fuer] = (speicher.lies('simpli-kamera') || '').split('|'); if (wann) { speicher.schreib('simpli-kamera', ''); if (Date.now() - wann < 60000) kameraFragen(fuer === 'vier' ? 'vier' : 'sprint'); }
     if (new URLSearchParams(location.search).has('kamera')) kameraFragen(seite === 'vier' ? 'vier' : 'sprint');
     lauf.tick(0.016); requestAnimationFrame(z => { letzte = z; schleife(z); $('#laden').classList.add('weg'); setTimeout(() => $('#laden').remove(), 700); });
-    window.bereit = 1; window.__sp = { get lauf() { return lauf; }, get stapel() { return stapel; }, buehne, ton, koerper, zeige, wahl, sprintLos, get vier() { return vier; }, get aktiv() { return aktiv; } };
+    window.bereit = 1; window.__sp = { get lauf() { return lauf; }, get stapel() { return stapel; }, buehne, ton, koerper, zeige, wahl, sprintLos, get vier() { return vier; }, get snake() { return snake; }, get schlange() { return schlange; }, get aktiv() { return aktiv; } };
   } catch (e) { console.error(e); $('#laden p').textContent = t('fehlerLaden'); }
 })();

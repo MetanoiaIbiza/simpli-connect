@@ -138,7 +138,7 @@ class Spiegel {
     k.lookAt(z.x, -z.y, z.z); k.near = kam.near; k.far = kam.far; k.projectionMatrix.copy(kam.projectionMatrix); k.projectionMatrix.elements[8] *= -1; k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); k.updateMatrixWorld();
     this.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(k.projectionMatrix).multiply(k.matrixWorldInverse);
     const aus = this.verstecken || []; const war = aus.map(m => m.visible); aus.forEach(m => { m.visible = false; });
-    r.setRenderTarget(this.rt); r.render(szene, k); r.setRenderTarget(null);
+    this.dimmen?.(true); r.setRenderTarget(this.rt); r.render(szene, k); r.setRenderTarget(null); this.dimmen?.(false);
     aus.forEach((m, i) => { m.visible = war[i]; });
   }
 }
