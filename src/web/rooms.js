@@ -32,7 +32,7 @@ export function softShadows(fine) {
 /** Für alle Materialien: das verfolgte Licht an diesem Bildpunkt (siehe strahlen.js). E: was auf die Fläche fällt, S: was sie spiegelt.
  *  Gemittelt wird nur über Nachbarn auf derselben Fläche. Ergebnis: wie weit es gilt, 0 bis 1 */
 export const RAY_AT = `
-  uniform sampler2D ryG,ryE,ryS; uniform vec4 ryR; uniform float rayK,rayD;
+  uniform sampler2D ryG,ryE,ryS; uniform vec4 ryR; uniform float rayK,rayD,atelier;
   float rayAt(vec3 n,float z,out vec3 E,out vec3 S){ E=vec3(0.); S=vec3(0.); vec2 dz=vec2(dFdx(z),dFdy(z)); if(rayK<=0.) return 0.; dz=clamp(dz,vec2(-z*.05),vec2(z*.05));
     vec2 q=gl_FragCoord.xy*ryR.zw-.5, f=fract(q); ivec2 b=ivec2(floor(q)), m=ivec2(ryR.xy)-1; float w=0.;
     for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1), p=clamp(b+o,ivec2(0),m); vec4 e=texelFetch(ryE,p,0); if(e.a<=0.) continue; vec4 g=texelFetch(ryG,p,0);
@@ -44,7 +44,7 @@ export function createRooms(ctx) {
   const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier } = ctx, big = tier ? [512, 256] : [384, 192];
   const lmA = rt(...big, { depthBuffer: false }), lmB = rt(...big, { depthBuffer: false }), leaf = leaves(), surf = createSurfaces(R);
   const U = { R0: { value: new V3(-2.4, 0, ZW) }, R1: { value: new V3(1.9, 2.72, 4.9) }, wO: { value: new V3() }, wU: { value: new V3(0, 0, 1.6) }, wV: { value: new V3(0, 2, 0) }, wN: { value: new V3(1, 0, 0) }, wG: { value: new V4(2, 3, .02, .02) }, sunP: { value: new V3(-9, 6, 9) }, sunC: { value: new THREE.Color(0, 0, 0) }, wind: { value: new V2() }, leafK: { value: .8 }, leafT: { value: leaf }, lm: { value: lmA.texture }, hp: { value: new V2(.5 / big[0], .5 / big[1]) }, skyT: { value: new THREE.Color() }, real: { value: 1 }, flip: { value: 1 }, sunOn: { value: 0 }, mid: { value: new V3() }, cP: { value: Array.from({ length: 6 }, () => new V4(0, 0, 0, 0)) }, cK: { value: Array.from({ length: 6 }, () => new V3(1, 0, 0)) }, conT: { value: null }, rugB: { value: new V4(0, 0, 0, 0) } };
-  const rays = { ryG: { value: null }, ryE: { value: null }, ryS: { value: null }, ryR: { value: new V4(1, 1, 1, 1) }, rayK: { value: 0 }, rayD: { value: 0 } }, rugC = { value: new THREE.Color(.5, .5, .5) };
+  const rays = { ryG: { value: null }, ryE: { value: null }, ryS: { value: null }, ryR: { value: new V4(1, 1, 1, 1) }, rayK: { value: 0 }, rayD: { value: 0 }, atelier: { value: 0 } }, rugC = { value: new THREE.Color(.5, .5, .5) };
   const G = { skyC: { value: new THREE.Color() }, gndC: { value: new THREE.Color() }, lpP: { value: [0, 1, 2].map(() => new V4()) }, lpC: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) }, lpS: { value: [0, 1, 2].map(() => new V4(1, 1, 1, .5)) }, lpL: { value: [0, 1, 2].map(() => new V3()) }, bx: { value: Array.from({ length: CASTS }, () => new V4()) }, by: { value: new Array(CASTS).fill(0) }, bc: { value: Array.from({ length: CASTS }, () => new THREE.Color(.5, .5, .5)) }, alb: { value: Array.from({ length: 6 }, () => new THREE.Color(.7, .7, .7)) }, mixK: { value: 1 }, seed: { value: new V2() }, area: { value: 1 } };
 
   // ---------- Lichtkarte ----------
@@ -196,7 +196,7 @@ export function createRooms(ctx) {
       #endif`);
     s.fragmentShader = 'varying vec3 vW; uniform float sunOn;\n' + PU + PANE + (ray ? RAY_AT : '') + '\n' + s.fragmentShader.replace('void main() {', '/*STRAHLEN*/\nvoid main() {').replace('#include <lights_fragment_end>', '/*CHROM*/\n#include <lights_fragment_end>\n' + (ray ? `
       #if !defined(PLAIN) && !defined(CHROM)
-        { vec3 rE,rS; ryW=rayAt(inverseTransformDirection(nonPerturbedNormal,viewMatrix),vViewPosition.z,rE,rS); reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseContribution*rE,ryW); reflectedLight.directDiffuse*=1.-ryW*rayD;
+        { vec3 rE,rS; ryW=rayAt(inverseTransformDirection(nonPerturbedNormal,viewMatrix),vViewPosition.z,rE,rS); /*KORN*/ reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseContribution*rE,ryW); reflectedLight.directDiffuse*=1.-ryW*rayD;
           ${ray === 1 ? 'reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,rS*(material.specularColorBlended*material.dfg.x+material.specularF90*material.dfg.y),ryW); reflectedLight.directSpecular*=1.-ryW*rayD;' : ''} }
       #endif` : '')).replace('#include <lights_fragment_begin>', 'float ryW=0.; // so weit gilt hier das verfolgte Licht\n' + THREE.ShaderChunk.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
       #if UNROLLED_LOOP_INDEX == 0

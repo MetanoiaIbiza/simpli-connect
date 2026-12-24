@@ -3,7 +3,7 @@
 // zufällige Richtung, bei Lack einer in Spiegelrichtung. Das Ergebnis sammelt sich über die Bilder und wird dort geglättet, wo es noch rauscht.
 // Chrom verfolgt seine Spiegelbilder selbst, in voller Schärfe. Ohne passende Grafikkarte bleibt alles beim Licht aus scene.js und rooms.js.
 import * as THREE from 'three';
-import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js';
+import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js';
 
 const V3 = THREE.Vector3, WIDE = 256, MAXP = 2048, ROWS = 32; // Zeilen 0 bis 31: Baum, danach Körper
 
@@ -46,11 +46,12 @@ const CORE = `
     vec3 l=k-wO; vec2 L=vec2(length(wU),length(wV)), w=vec2(dot(l,wU)/L.x,dot(l,wV)/L.y); if(abs(dot(l,wN))<.01&&w.x>0.&&w.x<L.x&&w.y>0.&&w.y<L.y){ if(!glass) return vec3(0.); float b=.004+ru*t; vec2 e=smoothstep(vec2(-b),vec2(b),min(w,L-w)-wG.w), c=L/wG.xy, q=abs(fract(w/c+.5)-.5)*c; e*=smoothstep(vec2(wG.z-b),vec2(wG.z+b),q); return mix(alb[g]*lmAt(k,g)*.6,skyAt(d),e.x*e.y); }
     vec3 a=alb[g]; if(g==0&&rugB.z>0.){ vec2 q=abs(k.xz-rugB.xy)-rugB.zw; if(max(q.x,q.y)<0.) a=rugC; } vec3 e; if(!seen(k,NF[g],e)) e=lmAt(k,g); return a*(e+(dayK>.5?sunS(k,NF[g],true):vec3(0.))); }
 #else
-  uniform sampler2D enT; uniform float enI; uniform vec3 kP,kC; uniform vec2 kW;
-  /* Hauptstrahler des Studios */
-  vec3 keyS(vec3 p,vec3 n){ vec3 s=kP-p; float r=length(s), c=dot(n,s)/r; if(c<=0.) return vec3(0.); return kC*(c*pow(max(r,.1),-kW.x)*.3183); }
-  vec3 skin(vec3 p,vec3 n,vec3 c,float t,vec3 d){ vec3 e; if(!near(p,n,d,e)) e=textureCubeUV(enT,n,1.).rgb*enI*(.28+.72*smoothstep(0.,.8,t)); return c*(e+keyS(p,n)*lit(p+n*.012)); }
-  vec3 rest(vec3 o,vec3 d,bool glass,float ru){ return textureCubeUV(enT,d,glass?ru:.3).rgb*enI; }
+  /* Boden des Studios: heller oder dunkler Beton, vom selben Licht beschienen */
+  vec3 ground(vec3 p){ return beton*(panelE(p,vec3(0.,1.,0.))+tent[2]*.8); }
+  vec3 skin(vec3 p,vec3 n,vec3 c,float t,vec3 d){ vec3 e; if(!near(p,n,d,e)) e=tentAt(n,false)*(.28+.72*smoothstep(0.,.8,t))+panelE(p,n)*lit(p+n*.012); return c*e; }
+  vec3 rest(vec3 o,vec3 d,bool glass,float ru){ vec3 c=tentAt(d,false); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k),exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)); } return glass?c+panels(o,d,ru,false):c; }
+  /* Dasselbe für Chrom: Leuchten gedämpft, das Zelt ringsum heller, sonst wäre er nur schwarz und weiß */
+  vec3 restC(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01){ vec3 k=o+d*(o.y/-d.y); c=mix(c,ground(k)*tentG,exp(-dot(k.xz-aP[1].xz,k.xz-aP[1].xz)*.04)*smoothstep(-.01,-.16,d.y)); } return c+min(panels(o,d,ru,true),vec3(9.)); }
 #endif
 `;
 const RND = `
@@ -77,7 +78,10 @@ const TRACE = `precision highp int; layout(location=0) out vec4 oE; layout(locat
             float v=dot(e,vec3(.3,.5,.2)); if(v<=0.) continue; W+=v; if(r*W<v){ r=r*W/v; f=e; to=l; w=v; } else r=(r*W-v)/max(W-v,1e-6); }
           if(w<=0.) continue; far=length(to); d=to/far; far-=.03; f*=W/w;
         #else
-          if(!fl) continue; float a=h.x*6.2832, r=sqrt(h.y)*kW.y; vec3 l=normalize(kP-P), t,b; base(l,t,b); vec3 to=kP+(t*cos(a)+b*sin(a))*r-o; far=length(to); d=to/far; f=keyS(P,N); S+=f;
+          // Wie hell es ohne Schatten wäre, steht fest. Der Strahl klärt nur, ob die Leuchte zu sehen ist: Es rauscht also höchstens im Halbschatten
+          float W=0., v[${NA}]; for(int j=0;j<${NA};j++){ v[j]=aK[j].y<=0.?0.:lampE(j,P,N); f+=aC[j]*v[j]; v[j]*=dot(aC[j],vec3(.3,.5,.2)); W+=v[j]; } if(W<=0.) continue; if(fl) S+=f;
+          float r=h.z*W; int j=0; for(;j<${NA-1};j++){ if(r<v[j]) break; r-=v[j]; } vec3 to=vec3(0.,1.,0.); float best=-1.; for(int q=0;q<2;q++){ vec2 u=fract(h.xy+float(q)*vec2(.7548777,.5698403))*2.-1.; vec3 l=aP[j]+aU[j]*u.x+aV[j]*u.y-o; float r2=dot(l,l), m=max(dot(N,l),0.)*max(-dot(aN[j].xyz,l),0.)/(r2*r2); if(q==0||fract(h.z*97.3)*(best+m)<m){ to=l; } best=q==0?m:best+m; }
+          if(dot(N,to)<=0.) continue; far=length(to); d=to/far; far-=.02;
         #endif
       } else if(k==1){ float r=sqrt(h.x), a=h.y*6.2832; d=normalize(T*(r*cos(a))+B*(r*sin(a))+N*sqrt(max(1.-h.x,1e-4))); }
       else { if(!gl) continue; // sichtbare Mikroflächen des Lacks (GGX)
@@ -88,7 +92,13 @@ const TRACE = `precision highp int; layout(location=0) out vec4 oE; layout(locat
         if(sh){ if(k==0){ if(t<far) E-=f; continue; } if(wkM<0.) continue; vec3 wn=wkN, wc=wkC; L=min(skin(o+d*t,wn,wc,t,d),vec3(9.))-min(rest(o,d,false,0.),vec3(9.)); E+=L; continue; }
       #endif
       if(k==0){ if(t>=far) E+=f; continue; }
-      L=wkM>=0.?skin(o+d*t,wkN,wkC,t,d):rest(o,d,k==2,ru*ru*.6); L*=min(1.,9./max(max(L.r,L.g),max(L.b,1e-3)));
+      
+      #ifdef RAUM
+        L=wkM>=0.?skin(o+d*t,wkN,wkC,t,d):rest(o,d,k==2,ru*ru*.6);
+      #else
+        L=wkM>=0.?skin(o+d*t,wkN,wkC,t,d):rest(o,d,false,0.); if(k==2&&wkM<0.) L+=panels(o,reflect(-V,N),ru*ru*1.35,false); // Glanz der Leuchten: Form und Helligkeit stehen fest, der Strahl klärt nur, ob etwas davor ist
+      #endif
+      L*=min(1.,9./max(max(L.r,L.g),max(L.b,1e-3)));
       if(k==2) S+=L; else { E+=L;
         #ifndef RAUM
           if(fl) S+=wkM>=0.?rest(o,d,false,.3):L;
@@ -97,34 +107,40 @@ const TRACE = `precision highp int; layout(location=0) out vec4 oE; layout(locat
     oE=vec4(E/float(spp),1.); oS=vec4(S/float(spp),1.); }`;
 
 /** Ergebnis der letzten Bilder an die neue Stelle holen und weiter mitteln */
-const GATHER = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform sampler2D tG,tC,tD,tE,tS,pG,pE,pS; uniform vec2 zK,rs; uniform vec3 pC,pB,pX,pY; uniform mat4 pV; uniform float cap,capS;
+const GATHER = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform sampler2D tG,tC,tD,tE,tS,pG,pE,pS; uniform vec2 zK,rs; uniform vec3 pC,pB,pX,pY; uniform mat4 pV; uniform float cap,capS; uniform vec2 prs;
   ` + VIEWER + `
   float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   void main(){ ivec2 px=ivec2(gl_FragCoord.xy); vec4 g=texelFetch(tG,px,0), c=texelFetch(tC,px,0), e=texelFetch(tE,px,0), s=texelFetch(tS,px,0); oE=oS=vec4(0.); if(e.a<.5) return;
-    vec3 P=eC+ahead(vUv)*(zK.y/(texelFetch(tD,px,0).r*2.-1.+zK.x))-c.xyz; vec4 q=pV*vec4(P,1.); vec2 u=(q.xy/q.w*.5+.5)*rs-.5, f=fract(u); ivec2 b=ivec2(floor(u)); vec4 hE=vec4(0.), hS=vec4(0.); float w=0.;
-    if(q.w>0.) for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1), p=b+o; if(p.x<0||p.y<0||p.x>=int(rs.x)||p.y>=int(rs.y)) continue; vec4 h=texelFetch(pE,p,0); if(h.a<.5) continue; vec4 m=texelFetch(pG,p,0); vec2 uv=(vec2(p)+.5)/rs; vec3 Q=pC+(pB+uv.x*pX+uv.y*pY)*m.w; if(abs(dot(g.xyz,Q-P))>.008+.004*q.w||dot(m.xyz,g.xyz)<.88||abs(m.w-q.w)>.08*q.w+.03) continue;
+    vec3 P=eC+ahead(vUv)*(zK.y/(texelFetch(tD,px,0).r*2.-1.+zK.x))-c.xyz; vec4 q=pV*vec4(P,1.); vec2 u=(q.xy/q.w*.5+.5)*prs-.5, f=fract(u); ivec2 b=ivec2(floor(u)); vec4 hE=vec4(0.), hS=vec4(0.); float w=0.;
+    if(q.w>0.) for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1), p=b+o; if(p.x<0||p.y<0||p.x>=int(prs.x)||p.y>=int(prs.y)) continue; vec4 h=texelFetch(pE,p,0); if(h.a<.5) continue; vec4 m=texelFetch(pG,p,0); vec2 uv=(vec2(p)+.5)/prs; vec3 Q=pC+(pB+uv.x*pX+uv.y*pY)*m.w; if(abs(dot(g.xyz,Q-P))>.008+.004*q.w||dot(m.xyz,g.xyz)<.88||abs(m.w-q.w)>.08*q.w+.03) continue;
       vec2 k=mix(1.-f,f,vec2(o)); float v=k.x*k.y+1e-4; w+=v; hE+=h*v; hS+=texelFetch(pS,p,0)*v; }
     float n=0.; if(w>.03){ hE/=w; hS/=w; n=min(hE.a,cap-1.); } else hE=hS=vec4(0.);
     vec3 x=e.rgb, y=s.rgb; if(n>3.){ float m=lum(hE.rgb), k=abs(lum(x)-m), j=abs(m)*5.+.6; if(k>j) x=hE.rgb+(x-hE.rgb)*j/k; } // einzelne Ausreißer
     float l=lum(x); oE=vec4(mix(hE.rgb,x,1./(n+1.)),n+1.); oS=vec4(mix(hS.rgb,y,1./min(n+1.,capS)),mix(hS.a,l*l,1./(n+1.))); }`;
 
 /** Glätten entlang der Flächen. Wo schon viele Strahlen gesammelt sind, bleibt jede Einzelheit stehen. */
-const SMOOTH = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform sampler2D tG,tE,tS; uniform int gap; uniform vec2 rs;
+const SMOOTH = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform sampler2D tG,tE,tS; uniform int gap; uniform vec2 rs; uniform float even;
   ` + VIEWER + `
   float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   vec3 at(ivec2 p,float z){ return ahead((vec2(p)+.5)/rs)*z; }
   void main(){ ivec2 px=ivec2(gl_FragCoord.xy), M=ivec2(rs)-1; vec4 g=texelFetch(tG,px,0), e=texelFetch(tE,px,0), s=texelFetch(tS,px,0); oE=oS=vec4(0.); if(e.a<=0.) return; vec3 P=at(px,g.w); float l=lum(e.rgb), sg=e.a, m=lum(s.rgb);
     if(gap==1){ float v=0., k=0.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ ivec2 p=clamp(px+ivec2(x,y),ivec2(0),M); vec4 a=texelFetch(tE,p,0); if(a.a<=0.||dot(texelFetch(tG,p,0).xyz,g.xyz)<.9) continue; float q=lum(a.rgb), d=a.a<5.?abs(q-l)*1.2+q*.5/a.a:0.; v+=max(texelFetch(tS,p,0).a-q*q,0.)/a.a+d*d; k+=1.; } sg=sqrt(v/max(k,1.))+1e-4; }
-    float I=1./(sg*2.2+abs(l)*.006+1e-4), J=1./(sg*3.+m*.10+.004), w=0., u=0., q2=0.; vec3 A=vec3(0.), B=vec3(0.); float tol=1./(.004+.0022*g.w*float(gap));
+    float ev=gap==1?even:0., I=1./(sg*2.2+abs(l)*(.006+ev)+1e-4), J=1./(sg*3.+m*(.10+ev)+.004), w=0., u=0., q2=0.; vec3 A=vec3(0.), B=vec3(0.); float tol=1./(.004+.0022*g.w*float(gap));
     for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ ivec2 p=px+ivec2(x,y)*gap; if(p.x<0||p.y<0||p.x>M.x||p.y>M.y) continue; vec4 a=texelFetch(tE,p,0); if(a.a<=0.) continue; vec4 h=texelFetch(tG,p,0); float n=max(dot(h.xyz,g.xyz),0.); n*=n; n*=n; n*=n; n*=n; n*=n; float d=abs(dot(g.xyz,at(p,h.w)-P))*tol, k=(x==0?1.:.55)*(y==0?1.:.55)*n*exp(-d*d); vec3 c=texelFetch(tS,p,0).rgb;
       float v=k*exp(-abs(lum(a.rgb)-l)*I), r=k*exp(-abs(lum(c)-m)*J); A+=a.rgb*v; w+=v; q2+=v*v; B+=c*r; u+=r; }
     oE=vec4(A/max(w,1e-5),max(sg*sqrt(q2)/max(w,1e-5),1e-5)); oS=vec4(B/max(u,1e-5),s.a); }`;
 
 /** Spiegelstrahlen für Chrom, je Bildpunkt über die Krümmung verteilt, die er abdeckt. Trifft einer wieder auf Chrom, geht er noch einmal weiter. */
 const CHROME = `
-  vec3 mirrorRays(vec3 P,vec3 V,vec3 N,float ru){ vec3 nx=dFdx(N), ny=dFdy(N); float bend=length(nx)+length(ny); nx*=min(1.,.9/max(length(nx),1e-4)); ny*=min(1.,.9/max(length(ny),1e-4)); int K=clamp(int(bend*22.)+RAYS/2,2,RAYS), i=0, b=0; vec3 j=rnd(7), sum=vec3(0.), o=P, d=N, thr=vec3(1.); float path=0.;
-    for(int s=0;s<RAYS*2;s++){ if(i>=K) break; if(b==0){ vec3 h=fract(j+float(i+1)*vec3(.8191725134,.6710436067,.5497004779)); float a=h.z*6.2832, r=ru*sqrt(h.x*.9/(1.001-h.x)); r=min(r,.35); vec3 T=normalize(abs(N.y)>.9?vec3(1.,0.,0.):cross(vec3(0.,1.,0.),N)), B=cross(N,T); vec3 m=normalize(N+nx*(h.x-.5)+ny*(h.y-.5)+(T*cos(a)+B*sin(a))*r*.5); if(dot(m,V)<.02) m=normalize(m+V*(.04-dot(m,V))); d=reflect(-V,m); o=P+N*.0012; thr=vec3(1.); path=0.; }
-      float t=walk(o,d,1e3,false,0,j.x); if(wkM>=0.){ vec3 q=o+d*t; if(mod(floor(wkM*.5),2.)>.5&&b==0){ thr*=wkC*.94; o=q+wkN*.001; d=reflect(d,wkN); b=1; path=t; continue; } sum+=thr*min(skin(q,wkN,wkC,t,d),vec3(12.)); } else sum+=thr*min(rest(o,d,true,ru*.8),vec3(16.));
+  vec3 mirrorRays(vec3 P,vec3 V,vec3 N,float ru){ vec3 nx=dFdx(N), ny=dFdy(N); float lx=length(nx), ly=length(ny), bend=lx+ly; nx*=min(1.,1./max(lx,1e-4)); ny*=min(1.,1./max(ly,1e-4)); int K=clamp(int(bend*18.)+RAYS/2,2,RAYS), i=0, b=0; float h0=rnd(7).x, wide=ru+.8*min(bend,1.6)/float(K); vec3 sum=vec3(0.), o=P, d=N, thr=vec3(1.); float path=0.;
+    // festes Muster statt Zufall: So steht das Spiegelbild ruhig, auch auf Rohren, die nur zwei Bildpunkte breit sind
+    for(int s=0;s<RAYS*2;s++){ if(i>=K) break; if(b==0){ vec2 h=vec2((float(i)+.5)/float(K),fract(float(i)*.618034+.309))-.5; vec3 m=normalize(N+nx*h.x+ny*h.y); if(dot(m,V)<.02) m=normalize(m+V*(.04-dot(m,V))); d=reflect(-V,m); o=P+N*.0012; thr=vec3(1.); path=0.; }
+      float t=walk(o,d,1e3,false,0,h0); if(wkM>=0.){ vec3 q=o+d*t; if(mod(floor(wkM*.5),2.)>.5&&b==0){ thr*=wkC*.94; o=q+wkN*.001; d=reflect(d,wkN); b=1; path=t; continue; } sum+=thr*min(skin(q,wkN,wkC,t,d),vec3(12.)); }
+      #ifdef RAUM
+        else sum+=thr*min(rest(o,d,true,wide),vec3(16.));
+      #else
+        else sum+=thr*restC(o,d,wide);
+      #endif
       i++; b=0; }
     return sum/float(max(i,1)); }`;
 
@@ -195,18 +211,19 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   function gather() { const things = rooms.things(), id = things.map(q => q[0].uuid).join(); if (id !== propsAt) { propsAt = id; props = things.map(q => [...q, null]); } const next = props.find(q => !q[2]); if (!next) return false; const [o, g] = next, keep = o.visible; o.visible = true; o.updateWorldMatrix(true, true); next[2] = chunks(o, g === 6 ? .03 : g > 3 ? .02 : .036, g === 1 ? 110 : g === 3 ? 90 : 40).map(r => ({ type: 0, axis: 1, m: r.lo.map((l, i) => (l + r.hi[i]) / 2), h: r.lo.map((l, i) => (r.hi[i] - l) / 2), c: r.c, leaf: r.leaf })); o.visible = keep; return true; }
 
   // ---------- Uniforms ----------
+  const panels = createPanels();
   const v3 = () => ({ value: new V3() }), m4 = () => ({ value: new THREE.Matrix4() }), tx = () => ({ value: null });
   const U = { tB: { value: tree }, nB: { value: 0 }, hG: tx(), hE: tx(), hV: m4(), hR: { value: new THREE.Vector2(1, 1) }, shT: tx(), shM: { value: key.shadow.matrix }, shB: { value: 0 }, frame: { value: 0 }, eC: v3(), eB: v3(), eX: v3(), eY: v3(), zK: { value: new THREE.Vector2() }, rs: { value: new THREE.Vector2(1, 1) },
-    hull: { value: new THREE.Vector2() }, rugC: rooms.rugC, skM: tx(), skK: v3(), dayK: { value: 0 }, enT: tx(), enI: { value: 1 }, kP: v3(), kC: v3(), kW: { value: new THREE.Vector2(0, .3) } };
+    hull: { value: new THREE.Vector2() }, rugC: rooms.rugC, skM: tx(), skK: v3(), dayK: { value: 0 }, ...panels.U };
   const F = rooms.rays; // was die Materialien lesen: ryG, ryE, ryS, ryR, rayK, rayD
   const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, pair = depth => { const t = rt(4, 4, { count: 2, ...near, depthBuffer: !!depth, ...(depth ? { depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType) } : {}) }); return t; };
   let Gb = [], T = null, H = [], S = [];
   // ---------- Durchgänge ----------
-  const cube = (() => { const h = env.night.image.height, m = Math.log2(h) - 2; return { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** m, 112))).toFixed(10), CUBEUV_TEXEL_HEIGHT: (1 / h).toFixed(10), CUBEUV_MAX_MIP: m.toFixed(1) }; })(), g3 = { glslVersion: THREE.GLSL3 };
-  const G = rooms.G, RU = { ...rooms.U, ...G }, core = room => (room ? '#define RAUM\n' + PU + LM + PANE : '#include <common>\n#include <cube_uv_reflection_fragment>\n') + CORE;
-  const traceU = { ...RU, ...U, tG: tx(), tC: tx(), tD: tx(), spp: { value: 1 } }, trace = [false, true].map(room => pass(traceU, core(room) + TRACE, { ...g3, defines: room ? {} : { ...cube } }));
-  const gathU = { ...U, tG: traceU.tG, tC: traceU.tC, tD: traceU.tD, tE: tx(), tS: tx(), pG: tx(), pE: tx(), pS: tx(), pC: v3(), pB: v3(), pX: v3(), pY: v3(), pV: U.hV, cap: { value: 1 }, capS: { value: 1 } }, gath = pass(gathU, GATHER, g3);
-  const smU = { ...U, tG: traceU.tG, tE: tx(), tS: tx(), gap: { value: 1 } }, smooth = pass(smU, SMOOTH, g3);
+  const g3 = { glslVersion: THREE.GLSL3 };
+  const G = rooms.G, RU = { ...rooms.U, ...G }, core = room => (room ? '#define RAUM\n' + PU + LM + PANE : PANELS) + CORE;
+  const traceU = { ...RU, ...U, tG: tx(), tC: tx(), tD: tx(), spp: { value: 1 } }, trace = [false, true].map(room => pass(traceU, core(room) + TRACE, g3));
+  const gathU = { ...U, tG: traceU.tG, tC: traceU.tC, tD: traceU.tD, tE: tx(), tS: tx(), pG: tx(), pE: tx(), pS: tx(), pC: v3(), pB: v3(), pX: v3(), pY: v3(), pV: U.hV, cap: { value: 1 }, capS: { value: 1 }, prs: { value: new THREE.Vector2(1, 1) } }, gath = pass(gathU, GATHER, g3);
+  const smU = { ...U, tG: traceU.tG, tE: tx(), tS: tx(), gap: { value: 1 }, even: { value: 0 } }, smooth = pass(smU, SMOOTH, g3);
   // ---------- Was wo liegt: Richtung, Tiefe, Bewegung, Art der Fläche ----------
   const tick = { value: 0 }, gmats = new Map(), gmat = (code, side, wall, gone) => { const id = [code, side, wall, gone ? gone.uid ||= ++uid : 0].join(); let m = gmats.get(id); if (m) return m;
     m = new THREE.ShaderMaterial({ ...g3, side, defines: { ...(wall ? { WALL: 1 } : {}), ...(code === 2 ? { SHELL: 1 } : {}), ...(code === 2.5 ? { GROUND: 1 } : {}) }, uniforms: { ...rooms.U, code: { value: code }, tick, gone: gone || { value: 0 }, ...boxes }, vertexShader: `out vec3 vN,vP,vM; uniform float tick;
@@ -241,38 +258,44 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   function outline(cam, room) { swap.length = 0; inst.forEach(dress); if (room) rooms.g.traverse(dress); else dress(floor); const fv = floor.visible, ro = floor.renderOrder; R.setRenderTarget(Gb[0]); R.setClearColor(0, 0); R.clear(); R.render(furniture, cam); if (room) R.render(rooms.g, cam); else { floor.visible = true; R.render(floor, cam); floor.visible = fv; } R.setClearColor(0, 1); for (const [o, m, v] of swap) { o.material = m; o.visible = v; } }
 
   // ---------- Chrom ----------
-  const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : '') + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.045); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK; }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
+  const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.045); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK; }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
   let state = 0; const ready = [false, false], asked = [false, false];
   /** Programme im Hintergrund übersetzen. Bis sie fertig sind, bleibt das bisherige Licht. */
   function ask(room, cam) { const i = +room; if (asked[i]) return; asked[i] = true; const old = R.getRenderTarget(), dummy = new THREE.InstancedMesh(inst.find((m, k) => mat(names[k]) === 'chrome').geometry, chrome[i], 1); dummy.receiveShadow = true; const jobs = []; R.setRenderTarget(T); jobs.push(R.compileAsync(trace[i], quadCam)); if (!state) { jobs.push(R.compileAsync(gath, quadCam), R.compileAsync(smooth, quadCam)); state = 1; } R.setRenderTarget(main); jobs.push(R.compileAsync(dummy, cam, scene)); R.setRenderTarget(old); Promise.all(jobs).then(() => { ready[i] = true; }).catch(() => {}); }
 
   // ---------- Ablauf ----------
-  /** Stufen: Anteil der Bildpunkte je Richtung, Strahlensätze, Glättungen */
-  const LEVEL = [[.30, 1, 3], [.40, 1, 4], [.50, 1, 4], [.50, 2, 4]]; let level = tier ? 2 : 1, off = !able, w = 0, h = 0, fresh = true, last = '', slow = 0, fastest = 99, then = 0, forced = false;
-  function size() { const f = LEVEL[level][0], cap = tier ? 1.1e6 : 3.2e5, k = Math.min(1, Math.sqrt(cap / (res.value.x * res.value.y * f * f))), W = Math.max(8, Math.round(res.value.x * f * k)), Q = Math.max(8, Math.round(res.value.y * f * k)); if (!T) { Gb = [pair(1), pair(1)]; T = pair(); H = [pair(), pair()]; S = [pair(), pair()]; } if (W === w && Q === h) return; w = W; h = Q; [...Gb, T, ...H, ...S].forEach(t => t.setSize(w, h)); U.rs.value.set(w, h); U.hR.value.set(w, h); fresh = true; }
+  /** Stufen: Anteil der Bildpunkte je Richtung, Strahlensätze, Glättungen, höchste Zahl der Bildpunkte */
+  const LEVEL = [[.30, 1, 3, 3.2e5], [.40, 1, 4, 3.2e5], [.50, 1, 4, tier ? 9e5 : 3.2e5], [.50, 2, 4, tier ? 9e5 : 3.6e5], [.72, 1, 4, 1.5e6], [1, 1, 4, 2.4e6]]; let level = tier ? 2 : 1, most = tier ? 5 : 3, off = !able, w = 0, h = 0, fresh = true, last = '', slow = 0, fastest = 99, then = 0, forced = false;
+  function size() { const f = LEVEL[level][0], k = Math.min(1, Math.sqrt(LEVEL[level][3] / (res.value.x * res.value.y * f * f))); if (!T) { Gb = [pair(1), pair(1)]; T = pair(); H = [pair(), pair()]; S = [pair(), pair()]; fresh = true; } w = Math.max(8, Math.round(res.value.x * f * k)); h = Math.max(8, Math.round(res.value.y * f * k)); }
+  /** Erst beim Beschreiben auf die neue Größe bringen: Das letzte Bild bleibt lesbar, darum rauscht es beim Wechsel der Stufe nicht */
+  const fit = t => { if (t.width !== w || t.height !== h) t.setSize(w, h); };
   const eye = (cam, C, B, X, Y) => { const e = cam.projectionMatrix.elements, m = cam.matrixWorld.elements, x0 = (-1 + e[8]) / e[0], y0 = (-1 + e[9]) / e[5]; C.setFromMatrixPosition(cam.matrixWorld); B.set(m[0] * x0 + m[4] * y0 - m[8], m[1] * x0 + m[5] * y0 - m[9], m[2] * x0 + m[6] * y0 - m[10]); X.set(m[0], m[1], m[2]).multiplyScalar(2 / e[0]); Y.set(m[4], m[5], m[6]).multiplyScalar(2 / e[5]); };
   const prev = m4().value, now = m4().value, before = new Float32Array(16); let calm = 0, fade = 0;
   /** Hat sich etwas von der Einrichtung bewegt, ist verschwunden oder dazugekommen? */
   const shifted = () => { let any = false; for (const q of props) { const o = q[0], p = o.position, on = o.visible && (o.userData.gone || 0) <= .5, w = q[3] ||= [9, 9, 9, 9, 9, 0], v = [p.x, p.y, p.z, o.rotation.y, o.scale.x, +on]; if (v.some((x, i) => Math.abs(x - w[i]) > .003)) { q[3] = v; any = true; } } return any; };
-  /** Zu langsam? Dann weniger Bildpunkte, zuletzt ganz aus. */
-  function pace(t) { const d = t - then; then = t; if (forced || d > 400 || d <= 0) return; slow = slow * .94 + d * .06; if (++calm < 45) return; if (slow > (tier ? 25 : 30)) { calm = 0; if (level > 0) level--; else off = true; } }
+  /** Zu langsam? Dann weniger Bildpunkte, zuletzt ganz aus. Bleibt Luft, geht es stufenweise hinauf, bis das Gerät nicht mehr mitkommt. Der Ruckler beim Laden zählt nicht. */
+  let seen = 0, best = 99; const SLOW = tier ? 25 : 30;
+  function pace(t, rest) { const d = t - then; then = t; if (forced || d > 400 || d <= 0 || ++seen < 50) return; slow = slow ? slow * .94 + Math.min(d, 70) * .06 : d; if (++calm < 45) return; if (calm > 60) best = Math.min(best, slow);
+    if (slow > SLOW || calm < 200 && level > 0 && climbed === level && slow > Math.max(best * 1.22, 14)) { calm = slow = 0; if (climbed === level) most = level - 1; if (level > 0) level--; else off = true; }
+    else if (calm > 110 && rest && level < most && slow < 19) { calm = slow = 0; climbed = ++level; } }
+  let climbed = -1;
   /** Vor dem Hauptbild aufrufen. Gibt zurück, ob verfolgtes Licht bereitsteht.
    *  s: { ok, room, day, style, env, hull, rest: Möbel in Ruhe, dt, slow: Tempo der Teile } */
   function step(cam, s) {
-    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = 0; return false; } size(); const i = +s.room; ask(s.room, cam); if (!ready[i]) return false; pace(performance.now());
-    const id = [s.room, s.day, s.style].join(); U.dayK.value = s.day ? 1 : 0; F.rayD.value = s.room && !s.day ? 1 : 0; if (id !== last) { last = id; fresh = true; was.forEach(q => { q.n = -1; }); } const more = s.room && gather(), moved = [changed(), more, s.room && shifted()].some(Boolean); if (moved || fresh) collect(s.room, s.day);
+    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = 0; return false; } size(); const i = +s.room; ask(s.room, cam); if (!ready[i]) return false; pace(performance.now(), s.rest);
+    const id = [s.room, s.day, s.style].join(); U.dayK.value = s.day ? 1 : 0; F.rayD.value = s.room && s.day ? 0 : 1; F.atelier.value = s.room ? 0 : 1; if (id !== last) { last = id; fresh = true; was.forEach(q => { q.n = -1; }); } const more = s.room && gather(), moved = [changed(), more, s.room && shifted()].some(Boolean); if (moved || fresh) collect(s.room, s.day);
     U.shT.value = key.shadow.map?.depthTexture || null; U.shB.value = key.shadow.bias; U.frame.value++;
     if (s.room) { U.hull.value.set(Math.max(.19, s.hull[6] || 0) + .35, Math.min(s.hull[4] + .28, rooms.U.R1.value.y - .1)); const q = rooms.sky.uniforms; U.skM.value = q.map.value; U.skK.value.set(q.raw.value, q.haze.value, q.bright.value); }
-    else { U.enT.value = s.env; U.enI.value = scene.environmentIntensity; U.kP.value.copy(key.position); U.kC.value.set(key.color.r, key.color.g, key.color.b).multiplyScalar(key.intensity); U.kW.value.set(key.decay, .34); }
+    else panels.place(s.hull, s.yaw, s.pitch, s.dayV, fresh ? 1e3 : s.dt);
     now.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); let turn = 0; now.elements.forEach((v, j) => { turn = Math.max(turn, Math.abs(v - before[j])); before[j] = v; }); U.hV.value.copy(prev); [Gb[0], Gb[1]] = [Gb[1], Gb[0]]; [H[0], H[1]] = [H[1], H[0]];
-    gathU.pC.value.copy(U.eC.value); gathU.pB.value.copy(U.eB.value); gathU.pX.value.copy(U.eX.value); gathU.pY.value.copy(U.eY.value); eye(cam, U.eC.value, U.eB.value, U.eX.value, U.eY.value); U.zK.value.set(cam.projectionMatrix.elements[10], cam.projectionMatrix.elements[14]); tick.value = s.dt * s.slow; const old = R.getRenderTarget(), shadows = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; outline(cam, s.room);
+    gathU.pC.value.copy(U.eC.value); gathU.pB.value.copy(U.eB.value); gathU.pX.value.copy(U.eX.value); gathU.pY.value.copy(U.eY.value); eye(cam, U.eC.value, U.eB.value, U.eX.value, U.eY.value); U.zK.value.set(cam.projectionMatrix.elements[10], cam.projectionMatrix.elements[14]); tick.value = s.dt * s.slow; const old = R.getRenderTarget(), shadows = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; [Gb[0], T, H[0], ...S].forEach(fit); U.rs.value.set(w, h); gathU.prs.value.set(Gb[1].width, Gb[1].height); U.hR.value.copy(gathU.prs.value); if (H[1].width !== Gb[1].width || H[1].height !== Gb[1].height) { H[1].setSize(Gb[1].width, Gb[1].height); fresh = true; } outline(cam, s.room);
     traceU.tG.value = Gb[0].textures[0]; traceU.tC.value = Gb[0].textures[1]; traceU.tD.value = Gb[0].depthTexture; U.hG.value = Gb[1].textures[0]; U.hE.value = H[1].textures[0]; if (fresh) { R.setRenderTarget(H[1]); R.setClearColor(0, 0); R.clear(); R.setClearColor(0, 1); }
     const run = (p, t) => { R.setRenderTarget(t); R.render(p, quadCam); }; traceU.spp.value = LEVEL[level][1]; run(trace[i], T);
     gathU.tE.value = T.textures[0]; gathU.tS.value = T.textures[1]; gathU.pG.value = Gb[1].textures[0]; gathU.pE.value = H[1].textures[0]; gathU.pS.value = H[1].textures[1]; gathU.cap.value = moved ? 12 : s.rest ? 200 : 40; gathU.capS.value = turn > .004 ? 14 : gathU.cap.value; run(gath, H[0]);
-    let a = H[0]; for (let k = 0; k < LEVEL[level][2]; k++) { const b = S[k & 1]; smU.tE.value = a.textures[0]; smU.tS.value = a.textures[1]; smU.gap.value = 1 << k; run(smooth, b); a = b; }
-    F.ryG.value = Gb[0].textures[0]; F.ryE.value = a.textures[0]; F.ryS.value = a.textures[1]; F.ryR.value.set(w, h, w / res.value.x, h / res.value.y); U.hG.value = Gb[0].textures[0]; U.hE.value = H[0].textures[0]; U.hV.value.copy(now); prev.copy(now); F.rayK.value = fade = Math.min(1, fade + s.dt * 3.5); fresh = false; R.setRenderTarget(old); R.shadowMap.autoUpdate = shadows; return true;
+    smU.even.value = .5 * Math.max(0, 1 - w / res.value.x); let a = H[0]; for (let k = 0; k < LEVEL[level][2]; k++) { const b = S[k & 1]; smU.tE.value = a.textures[0]; smU.tS.value = a.textures[1]; smU.gap.value = 1 << k; run(smooth, b); a = b; }
+    F.ryG.value = Gb[0].textures[0]; F.ryE.value = a.textures[0]; F.ryS.value = a.textures[1]; F.ryR.value.set(w, h, w / res.value.x, h / res.value.y); U.hG.value = Gb[0].textures[0]; U.hE.value = H[0].textures[0]; U.hR.value.set(w, h); U.hV.value.copy(now); prev.copy(now); F.rayK.value = fade = Math.min(1, fade + s.dt * 3.5); fresh = false; R.setRenderTarget(old); R.shadowMap.autoUpdate = shadows; return true;
   }
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
   const shiny = inst.filter((m, k) => mat(names[k]) === 'chrome'), wear = (on, room) => { for (const m of shiny) m.material = on ? chrome[+room] : M.chrome; };
-  return { step, wear, U, F, get able() { return able; }, get off() { return off; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: slow, level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
+  return { step, wear, panels, U, F, get depth() { return Gb[0]?.textures[0]; }, get able() { return able; }, get off() { return off; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: slow, level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
 }
