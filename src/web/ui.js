@@ -3,6 +3,8 @@ import { T, LANG, LOCALE } from './i18n.js';
 export const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 export const num = (v, digits) => v.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }), euro = v => LANG === 'de' ? num(v, 2) + ' €' : '€' + num(v, 2);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** Lange Wörter trennen nur an ihrer Fuge, „Lift-up“ bleibt zusammen */
+export const fold = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau)(?=[a-zäöüß]{4})/g, '$1\u00ad').replace(/lift-(?=up)/gi, '$&\u2060');
 const I = {
   undo: '<path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 11h-2"/>', redo: '<path d="m16 5 4 4-4 4M20 9h-9a6 6 0 0 0 0 11h2"/>',
   fresh: '<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400"/><path d="M19.800 3.200v4h-4"/>',

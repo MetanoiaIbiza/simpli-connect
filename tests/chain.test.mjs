@@ -82,3 +82,9 @@ test('Ohne Eckfeld: Darf das tragende Modul es nicht mehr sein, übernimmt das a
   assert.deepEqual(D.asked(D.decode('A430C430A430')), []); assert.equal(D.cost(D.decode('A430C430A430')).open, false);
   const d = D.decode('A430430A430430K0A430430'); assert.deepEqual(D.asked(d), [['Durchgangsbohrung an 80er-Stange', 3], ['Einzelner Außenverbinder für Durchgangsanschluss', 3], ['Normalverbinder für Durchgangsanschluss', 3]]); assert.ok(D.cost(d).open && D.cost(d).sum > 0); // je Ebene einer, dazu der Boden
 });
+test('Tauschen am Eckmöbel: Jeder Vorschlag ergibt ein gültiges Möbel zum genannten Preis, und was fehlt, passt wirklich nicht', () => {
+  let seen = 0, less = 0; for (const d of [...many(40), ...many(20, true)]) { if (!D.roomy(d)) continue; const code = D.encode(d), was = D.cost(d).sum; d.cols.forEach((q, c) => q.cells.forEach((m, r) => {
+    const l = new Map(D.swaps(d, r, c)), all = D.carouselTypes(q.w, m.m); if (q.k || m.t === D.LOW) return assert.equal(l.size, 0, code); assert.equal(l.get(m.t), 0, code); seen++; if (l.size < all.length) less++;
+    for (const t of all) { const n = D.clone(d); n.cols[c].cells[r].t = t; D.mend(n); assert.equal(l.has(t), D.valid(n) && D.roomy(n), `${code}: ${r} ${c} ${t}`); if (l.has(t)) assert.equal(l.get(t), Math.round((D.cost(n).sum - was) * 100) / 100, `${code}: ${r} ${c} ${t}`); }
+  })); assert.equal(D.encode(d), code); } assert.ok(seen > 300 && less > 40, `${seen} Stellen, ${less} mit kürzerer Liste`);
+});

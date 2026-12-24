@@ -1,7 +1,7 @@
 // Zählt der C++-Kern dieselben Teile wie die Original-Stückliste? 400 zufällige Möbel.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { createEngine, PARTS, base } from '../src/web/engine.js';
-import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice, widen, roomy } from '../src/web/design.js'; import { first } from '../src/web/chain.js';
+import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice, widen, roomy, swaps, mend, cost } from '../src/web/design.js'; import { first } from '../src/web/chain.js';
 let s = 11; const rnd = n => (s = (s * 48271) % 2147483647) % n;
 export function random() {
   const low = !rnd(3), cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
@@ -118,6 +118,21 @@ test('Breite umschalten am Eckmöbel: Türen gehen von der Ecke weg auf, das Eck
   const l = decode('A930D430A430'), r = decode('A430C430A930'); widen(l, 0); widen(r, 2); assert.equal(encode(l), 'Ba30D430A430'); assert.equal(encode(r), 'A430C430Bb30'); assert.ok(valid(l) && valid(r)); assert.throws(() => widen(r, 1), /Eckfeld/);
   const u = decode('A430D430A430C430A430'); assert.ok(roomy(u)); widen(u, 0); assert.ok(roomy(u)); widen(u, 2); assert.ok(!roomy(u)); assert.ok(roomy(decode('A430D430B430B430C430A430')));
 });
+// ---------- Tauschen: Was passt an diese Stelle, und was ändert sich am Preis? ----------
+const diff = (d, r, c, t) => { const q = clone(d); q.cols[c].cells[r].t = t; mend(q); return Math.round((cost(q).sum - cost(d).sum) * 100) / 100; };
+test('Tauschen: alle Module dieser Breite mit dem echten Preisunterschied, das Günstigste zuerst, der Entwurf bleibt unberührt', () => {
+  for (const [code, r, c] of [['A430A530', 0, 1], ['B430Ba30', 0, 1], ['A431A231', 0, 0], ['B431B231', 0, 1], ['A430430430A530B430430', 1, 0]]) {
+    const d = decode(code), m = d.cols[c].cells[r], l = swaps(d, r, c), up = q => [...q].sort((a, b) => a - b); assert.equal(encode(d), code);
+    assert.deepEqual(up(l.map(e => e[0])), up(carouselTypes(d.cols[c].w, m.m)), code); assert.deepEqual(l.find(e => e[0] === m.t), [m.t, 0], code);
+    l.forEach(([t, p], i) => { assert.equal(p, diff(d, r, c, t), `${code}: ${t}`); assert.ok(!i || p >= l[i - 1][1], code); });
+  }
+});
+test('Tauschen an der Ecke: Es steht nur da, was wirklich passt. Eckfeld und Aufsatz haben nichts zum Tauschen', () => {
+  const kinds = (code, r, c) => swaps(decode(code), r, c).map(e => e[0]).sort((a, b) => a - b);
+  assert.deepEqual(kinds('A530C430A430', 0, 2), [1, 2, 3, 4]); assert.deepEqual(kinds('A430C430A530', 0, 0), [1, 2, 3, 4]); // eine Klappe am anderen Flügel lässt hier nur offene Fächer
+  assert.deepEqual(kinds('A530C430A430', 0, 1), []); assert.deepEqual(kinds('A430e30A430', 1, 0), []); assert.equal(kinds('A430e30A430', 0, 0).length, 10);
+});
+
 test('Breite umschalten: alles daneben rückt am Stück nach, ohne zu springen, und steht danach wie neu gebaut', () => {
   const X = engine.x, wide = q => q.w === 80 ? .75 : .38, list = () => engine.meshes.flatMap(q => Array.from({ length: engine.count[q.k] }, (_, i) => [q.name, ...[12, 13, 14].map(j => Math.round(q.matrix[i * 16 + j] * 200) + 0)].join(' '))).sort(), feet = () => Array.from({ length: num('foot') }, (_, i) => [12, 13, 14].map(j => spot('foot', i, j)));
   for (const [code, c] of [['A530530A430B430A930', 1], ['A530530A430B430A930', 2], ['A430Ba30', 0], ['A430C430A930A430B430', 3], ['A430C430A930A430B430', 0], ['B430A430D430A430', 1], ['A430A930D430A430A430C430A430A430', 3], ['A430A930D430A430A430C430A430A430', 1]]) {
