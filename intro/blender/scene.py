@@ -158,9 +158,9 @@ def turm_fach(art, w):
             for k, (y, zz) in enumerate(((-.09025, AUSZUG_U), (.09325, AUSZUG_O))): add('ladeh', lambda v, y=y, zz=zz: T(0, -D-v*zz, y), 'front', k)
         wand(lambda s: [q for y, zz, k in rows for q in (('t_slideO', lambda v, y=y: T(0, 0, y) @ (QZ if s > 0 else I4), k), ('t_slideC', lambda v, y=y, zz=zz: T(0, -v*zz/2, y) @ (QZ if s > 0 else I4), k))])
     if art in ('tueren', 'tuerl', 'tuerr', 'schloss'):
-        q = h-.1825 if w == 2 else 0
+        q = .1863 if w == 2 else 0; br = Sc(1.012, 1, 1) if w == 2 else I4       # im 80er so breit wie die anderen Fronten, 3 mm Fuge in der Mitte
         for s in ((-1, 1) if art == 'tueren' else (1,) if art == 'tuerr' else (-1,)):
-            add('tuers' if (art == 'schloss' or art == 'tueren' and s < 0) else 'tuer', lambda v, s=s: T(s*q, -D, 0) @ door_pose(v, s > 0) @ (QZ if s > 0 else I4), 'front', int(s > 0))
+            add('tuers' if art == 'schloss' else 'tuer', lambda v, s=s: T(s*q, -D, 0) @ door_pose(v, s > 0) @ (QZ if s > 0 else I4) @ br, 'front', int(s > 0))
             for y in (-1, 1): add('t_hinge', lambda v, s=s, y=y: T(s*h, -.166, y*.155) @ (QZ if s > 0 else I4))
     return out
 

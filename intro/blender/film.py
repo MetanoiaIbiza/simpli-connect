@@ -21,11 +21,13 @@ def main(out):
     for i, (ch, x0, cells) in enumerate(LET):
         e = empty('S%d' % i); bake(e, [letter(i, t) for t in tt], frames)
         if i == 5 and TURM:                                                                      # letztes I = Funktionsturm in Grün
+            zufall = rnd.getstate(); alt = cells
             cells = [(r, 28, 30) if TURM == '80' else (r, 28.5, 29.5) for r in range(4)]
             for p in layout(cells, open_top=4, turm=True): make(p, e, 0, 'gruen'); count += 1
             for r, a, b in cells:
                 O = T(X((a+b)/2), 0, Y0+r*P+P/2)
                 for n, f, kd, k in turm_fach(TURM_ART[r], b-a): o = make(Part(n, O, 'turm', (r, a, b)), e, 0, 'gruen'); bake(o, [O @ f(turm_v(r, k, t)) for t in tt], frames); count += 1
+            rnd.setstate(zufall); layout(alt, open_top=4)                                       # Zufallszahlen verbrauchen wie ohne Turm: alle anderen Teile fliegen unverändert
             continue
         for p in layout(cells, open_top=4 if i == 5 else None):
             o = make(p, e, 0, FS.get((i, p.cell), 'weiss')); count += 1
@@ -44,12 +46,14 @@ def main(out):
             ms.append(m)
         bake(o, ms, frames)
     if TURM:                                                                                     # Funktionswände und Schubkästen im Turm hellgrau wie in der Vorlage; eigenes Material, damit die Bilder davor gleich bleiben
+        MAT['satin'] = mat('satin', (.80, .81, .83, 1), .5, .45)[0]
         MAT['blech'] = mat('blech', (.60, .59, .57, 1), .15, .42)[0]
         for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.parent and o.parent.name == 'S5']:
             for sl in o.material_slots:
                 if sl.material == MAT['steel']: sl.link = 'OBJECT'; sl.material = MAT['blech']
+                elif sl.material == MAT['chrome'] and o.data.name.split('.')[0] in ('tuer', 'tuers', 'tube40x'): sl.link = 'OBJECT'; sl.material = MAT['satin']       # senkrechte Griffe spiegeln sonst nur das dunkle Studio
     if TURM:                                                                                     # weiches Licht von vorn, nur solange der Turm sich zeigt
-        o = area('Turmlicht', (X(29)+.5, -4.6, 2.7), (X(29), 0, 1.0), 1.5, 1.5, 0, (1, .97, .93), 95); o.light_linking.receiver_collection = bpy.data.collections['ohneBoden']
+        o = area('Turmlicht', (X(29)+.5, -4.6, 2.7), (X(29), 0, 1.0), 1.5, 1.5, 0, (1, .97, .93), 95); o.light_linking.receiver_collection = bpy.data.collections['ohneBoden']; o.visible_glossy = False      # sonst blitzt sein Spiegelbild auf den bewegten Klappen
         for t, e_ in ((T0+.10, 0), (S0+.15, 1), (S0+3.50, 1), (JUMP, 0)): o.data.energy = 48*e_; o.data.keyframe_insert('energy', frame=t*FPS)
     if TURM:                                                                                     # Hebel im Helden, erst da, wenn die Klappe wieder zu ist (vorher bleibt jedes Bild gleich)
         for s_ in (-1, 1):
