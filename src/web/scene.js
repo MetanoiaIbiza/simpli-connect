@@ -1,7 +1,7 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms } from './rooms.js'; import { LIFT, Y0 } from './engine.js';
+import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms, RAY_AT, softShadows } from './rooms.js'; import { createRays } from './strahlen.js'; import { LIFT, Y0 } from './engine.js';
 
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 /** So viel größer als echt zeigt das Karussell einen Fuß */
@@ -19,7 +19,7 @@ export async function createStage(canvas, engine, assets, tier) {
   let pm = new THREE.PMREMGenerator(R);
   const env = { night: studio(pm, false), day: studio(pm, true) };
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); rays.reset(); });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -42,7 +42,7 @@ export async function createStage(canvas, engine, assets, tier) {
  #endif
  wq=modelMatrix*wq; vDg=dot(wq.xyz,vec3(1.,.42,.55)); }`);
     s.fragmentShader = 'float sq(float x){ return x*x; } float strip(vec2 r,float a,float w,float s){ vec2 h=vec2(sin(a),cos(a)); float f=dot(r,h); return f<=.02?0.:smoothstep(w+s,w-s*.3,abs(r.x*h.y-r.y*h.x)/f); } uniform sampler2D aoT; uniform vec3 sheen; uniform float gloss; uniform float mark; varying vec4 vExt; varying vec3 vAo; varying float vDg;\n' + s.fragmentShader
-      .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA);
+      .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=mix(1.,texture2D(aoT,vAo.xy).r,kA); aoV=pow(aoV,1.-.8*ryW); // mit verfolgtem Licht bleibt nur der Rest in feinen Ritzen
         /* Im Schatten bleibt der Lack bei seinem Farbton, nur etwas satter, so wie Licht zwischen lackierten Blechen hin und her geht */
         float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 hue=diffuseColor.rgb/max(mx,.05), aoc=pow(vec3(max(aoV,.02)),1.15-.55*mix(vec3(mx),diffuseColor.rgb,.5))*mix(vec3(1.),hue*hue*.30+.85,clamp((1.-aoV)*1.3,0.,1.)*.7); reflectedLight.indirectDiffuse*=aoc; reflectedLight.indirectSpecular*=aoV*aoV; reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6)*smoothstep(0.,.04,aoV); reflectedLight.directSpecular*=aoV;`)
       .replace('#include <opaque_fragment>', `float fr=sq(1.-saturate(dot(normal,normalize(vViewPosition)))); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
@@ -55,7 +55,7 @@ export async function createStage(canvas, engine, assets, tier) {
     if (still) { Object.assign(s.uniforms, m.userData); s.vertexShader = 'varying float vLow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLow=position.y;');
       s.fragmentShader = 'uniform vec4 haze; uniform float vis; uniform vec2 sink; varying float vLow;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
         gl_FragColor.rgb=mix(gl_FragColor.rgb,haze.rgb,haze.a); { float o=vis; if(sink.y>0.) o*=sink.y*exp(-max(vLow-sink.x,0.)*6.5); ${glass ? 'gl_FragColor.a*=o;' : 'gl_FragColor=vec4(gl_FragColor.rgb*o,o);'} }`); }
-    rooms.sunny(s); }; m.customProgramCacheKey = () => (glass ? 'g' : 'p') + (still ? 's' : ''); return m; };
+    rooms.sunny(s, still || glass ? 0 : 1); }; m.customProgramCacheKey = () => (glass ? 'g' : 'p') + (still ? 's' : ''); return m; };
   let rooms = null;
   /** Gegossener Stahl: feines Korn, das im Licht glitzert */
   const grain = m => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.vertexShader = 'varying vec3 vLoc;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc=position;');
@@ -84,7 +84,7 @@ export async function createStage(canvas, engine, assets, tier) {
       const e = new THREE.InstancedBufferAttribute(ext, 4); e.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aExt', e);
       const m = new THREE.InstancedMesh(g, M[mat(name)], 0); m.instanceMatrix = new THREE.InstancedBufferAttribute(matrix, 16); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (mat(name) === 'paint' || mat(name) === 'glass') { m.instanceColor = new THREE.InstancedBufferAttribute(color, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
-      m.frustumCulled = false; m.castShadow = mat(name) !== 'glass' && !SMALL.has(name); m.userData.small = SMALL.has(name); m.userData.skip = skip.includes(name); m.receiveShadow = true; if (mat(name) === 'glass') m.renderOrder = 5;
+      m.frustumCulled = false; m.castShadow = mat(name) !== 'glass' && !SMALL.has(name); m.userData.small = SMALL.has(name); m.userData.name = name; m.userData.skip = skip.includes(name); m.receiveShadow = true; if (mat(name) === 'glass') m.renderOrder = 5;
       m.count = 0; parent.add(m); if (!trail) return m;
       const v = new THREE.InstancedBufferAttribute(vel, 3); v.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aVel', v);
       const s2 = new THREE.InstancedMesh(g, velM, 0); s2.instanceMatrix = m.instanceMatrix; s2.frustumCulled = false; s2.count = 0; velScene.add(s2); m.userData.v = s2; return m;
@@ -139,7 +139,7 @@ export async function createStage(canvas, engine, assets, tier) {
   function frontMatrix(type, wide, m, i, v) { thumb(type, wide, 0, m, 2 + i, v); const q = engine.meshes.find(e => engine.count[e.k]); return FM.fromArray(q.matrix, 0); }
 
   // ---------- Licht ----------
-  const key = new THREE.SpotLight('#fffaf2', 60, 0, .62, .8, 1.6); key.castShadow = true; key.shadow.mapSize.setScalar(tier ? 2048 : 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 5;
+  softShadows(!!tier); const key = new THREE.SpotLight('#fffaf2', 60, 0, .62, .8, 1.6); key.castShadow = true; key.shadow.mapSize.setScalar(tier ? 2048 : 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 5;
   key.shadow.camera.near = 1; key.shadow.camera.far = 14; scene.add(key, key.target);
   const rim = new THREE.DirectionalLight('#bcd0ff', 1.1); scene.add(rim, rim.target);
   const lampL = new THREE.SpotLight('#ffb766', 0, 7, 1.18, .55, 1.6); scene.add(lampL, lampL.target); // Kegel unter dem Schirm, ohne Schatten
@@ -153,7 +153,7 @@ export async function createStage(canvas, engine, assets, tier) {
   const WD = 'uniform vec3 wl[3]; float wallD(vec2 p){ return min(min(wl[0].z-dot(wl[0].xy,p),wl[1].z-dot(wl[1].xy,p)),wl[2].z-dot(wl[2].xy,p)); }\n';
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: floorU, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
-    fragmentShader: WD + `uniform sampler2D tM; uniform vec4 box,box2,box3; uniform float mode,room,lift,shot,solid,foot; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
+    fragmentShader: WD + RAY_AT + `uniform sampler2D tM; uniform vec4 box,box2,box3; uniform float mode,room,lift,shot,solid,foot; uniform vec2 res,mid,edge; uniform vec3 glowC; uniform vec4 guide; varying vec3 w;
       float sq(float x){ return x*x; } float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       float bx(vec4 b){ vec2 q=abs(w.xz-b.xy)-b.zw; return length(max(q,0.))+min(max(q.x,q.y),0.); }
       void main(){ vec2 uv=gl_FragCoord.xy/res; float d=min(bx(box),min(bx(box2),bx(box3)));
@@ -161,6 +161,7 @@ export async function createStage(canvas, engine, assets, tier) {
         for(int i=0;i<10;i++){ float f=float(i)+.5, r=sqrt(f/10.), a=f*2.4+a0; c+=textureLod(tM,uv+vec2(cos(a),sin(a)*1.6)*r*rough,lod+r*.7).rgb; } c/=10.;
         float V=1.-saturate(normalize(cameraPosition-w).y); float refl=mix(.34,.12,mode)*mix(.55,1.6,V*V)*near*(1.-room);
         float sh=exp(-max(d,0.)*mix(9.,5.5,mode))*mix(.75,.42,mode)*(1.-lift*.8)+smoothstep(.55,0.,d)*.12*(1.-lift*.5); sh*=mix(1.,.62,room);
+        if(rayK>0.&&shot<.5){ if(room>.5) sh*=1.-rayK; else { vec3 a,b; const vec3 l=vec3(.3,.55,.15); float k=rayAt(vec3(0.,1.,0.),1./gl_FragCoord.w,a,b)*smoothstep(1.6,1.,d); sh=mix(sh,clamp(1.-dot(a,l)/max(dot(b,l),1e-3),0.,1.)*mix(.88,.60,mode),k); } } // verfolgter Schatten: Licht mit Möbel im Verhältnis zu Licht ohne
         if(shot>.5){ // auf dem Foto: Kontaktschatten, ein Hauch Spiegelung, beim Schieben Raster und Ring
           vec2 p=w.xz-mid; float r=length(p); sh=mix(exp(-max(d,0.)*9.)*.36+smoothstep(.5,0.,d)*.12,.9,smoothstep(.02,-.09,d))*(1.-lift*.8)*solid; vec3 o=c*mix(.05,.34,V*V*V*V)*near*smoothstep(-.10,.0,d); vec2 g=p/.25, fg=fwidth(g), a=abs(fract(g-.5)-.5)/fg; float lines=(1.-min(min(a.x,a.y),1.))*(1.-smoothstep(.18,.6,max(fg.x,fg.y)));
           float fade=exp(-r*r*.42)*smoothstep(-.02,.05,d), wave=exp(-sq((r-guide.w)/.16))*smoothstep(3.6,1.2,r); float ga=lines*(guide.x*fade*.55+wave*.9), ring=(1.-min(abs(r-guide.z)/fwidth(r)/1.4,1.))*guide.y; ga=max(ga,ring*.95);
@@ -226,7 +227,8 @@ export async function createStage(canvas, engine, assets, tier) {
   const main = rt(4, 4, { samples: 4 }), soft = rt(4, 4), bloom = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const velT = rt(4, 4), smear = rt(4, 4);
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), pass = (u, f, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: FSQ, fragmentShader: 'varying vec2 vUv;\n' + f, depthTest: false, depthWrite: false, ...o })); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); s.u = u; return s; };
-  rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier }); flips.push(rooms.g);
+  rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier }); flips.push(rooms.g); Object.assign(floorU, rooms.rays);
+  const rays = createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, main, res, boxes: { box, box2, box3 }, tier });
   const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=min(texture2D(t,vUv+vec2(cos(a),sin(a))*r*px),1.6); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const smearP = pass({ t: { value: main.texture }, v: { value: velT.texture }, res }, `uniform sampler2D t,v; uniform vec2 res; void main(){ vec2 d=texture2D(v,vUv).xy; vec4 c=texture2D(t,vUv); if(length(d*res)>1.2){
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); c=vec4(0.); for(int i=0;i<14;i++) c+=min(texture2D(t,vUv+d*((float(i)+j)/14.-.5)),vec4(8.)); c/=14.; } gl_FragColor=c; }`);
@@ -242,11 +244,11 @@ export async function createStage(canvas, engine, assets, tier) {
         vec4 F=texture2D(t,vUv); vec3 g=vec3(0.); for(int i=1;i<5;i++) g+=textureLod(b,vUv,float(i)).rgb*(.34-.04*float(i)); vec2 q=(vUv-pr.xy)/pr.zw, e=min(q,1.-q)/fwidth(vUv)*pr.zw; float in_=clamp(e.x+.5,0.,1.)*smoothstep(0.,soft,e.y/px); vec3 P=texture2D(tP,q).rgb;
         if(in_<1.){ vec3 o=vec3(0.); vec2 m=clamp(q,vec2(.03),vec2(.97)); for(int i=0;i<12;i++){ float f=float(i)+.5,r=sqrt(f/12.)*.09,a=f*2.4; o+=textureLod(tP,clamp(m+vec2(cos(a),sin(a))*r,0.,1.),5.).rgb; } o=o/12.*mix(.34,.80,day)+day*.14; P=mix(o,P,in_); }
         float bar=(1.-q.y-scan)/.045, below=smoothstep(0.,.05,min(1.-q.y,1.)-scan); vec3 B=toLin(P); B=mix(B,vec3(dot(B,vec3(.3,.59,.11)))*.30,below*.85); B+=vec3(1.,.74,.22)*exp(-bar*bar)*.55*in_*step(scan,1.3); c=(B*(1.-F.a)+neutral(max(F.rgb+g*amt,0.)))*dip; gl_FragColor=vec4(toS(c)+(h(gl_FragCoord.xy)-.5)*.006,1.); return; }
-      vec2 at=vUv*uk; if(zoom>.003){ vec2 o=d*zoom*.012; c=vec3(texture2D(t,at+o).r,texture2D(t,at).g,texture2D(t,at-o).b); } else c=texture2D(t,at).rgb;
+      vec2 at=vUv; if(room>.5) at+=d*(dot(d,d)-.5)*.02; /* im Zimmer biegt die Linse zum Rand hin ganz leicht */ at*=uk; if(zoom>.003){ vec2 o=d*zoom*.012; c=vec3(texture2D(t,at+o).r,texture2D(t,at).g,texture2D(t,at-o).b); } else c=texture2D(t,at).rgb;
       vec3 g=vec3(0.); for(int i=1;i<6;i++) g+=textureLod(b,at,float(i)).rgb*(.34-.04*float(i)); c+=g*amt; c*=dip;
       if(room>.5){ // Weißabgleich wie in einer Kamera: Er richtet sich nach dem Licht auf Wand und Boden. Sonne bleibt warm, Schatten werden neutral
         vec3 m=vec3(1e-4); for(int i=0;i<4;i++){ float f=.375*(float(i)+.5)/4.; m+=textureLod(lm,vec2(.375+f,.22),0.).rgb+.5*textureLod(lm,vec2(f,.22),0.).rgb; } c*=mix(vec3(1.),dot(m,vec3(.2126,.7152,.0722))/m,mix(.42,.80,day))*ev; }
-      c*=1.-dot(d,d)*mix(.55,.12,day); c=neutral(max(c,0.)); c=toS(max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+(room>.5?.02:.10)*day),0.)); if(room>.5) c=mix(c,c*c*(3.-2.*c),.24); /* bei Tag bleicht das helle Licht den Lack aus */ gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)*.012,1.); }`);
+      c*=1.-dot(d,d)*mix(.55,.12,day); c=neutral(max(c,0.)); c=toS(max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+(room>.5?.02:.10)*day),0.)); if(room>.5) c=mix(c,c*c*(3.-2.*c),.24); /* bei Tag bleicht das helle Licht den Lack aus */ float y=dot(c,vec3(.3,.59,.11)); gl_FragColor=vec4(c+(h(gl_FragCoord.xy)+h(gl_FragCoord.yx+7.3)-1.)*(.008+.030*room*y*(1.-y)),1.); }`); // Bildrauschen wie auf einem Sensor: in den Mitteltönen am stärksten
 
   /** Verlauf hinter dem Karussell, damit die Module auch vor einem hellen Foto gut stehen */
   const scrimP = pass({ y: { value: new THREE.Vector3(0, .1, 0) }, c: { value: new THREE.Color() } }, 'uniform vec3 y,c; void main(){ float a=smoothstep(y.y,y.x,vUv.y)*y.z; gl_FragColor=vec4(c*a,a); }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
@@ -374,7 +376,8 @@ export async function createStage(canvas, engine, assets, tier) {
     R.shadowMap.autoUpdate = false; R.setRenderTarget(mirror); R.setClearColor(0, 1); R.clear(); R.render(scene, mirrorCam); under(false);
     inst.forEach(m => { m.visible = m.count > 0; }); for (const g of flips) { g.scale.y = 1; g.updateMatrixWorld(true); } floor.visible = true; shade.visible = wallG.visible = ph; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
     R.shadowMap.autoUpdate = true;
-    R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!ph) R.render(skyScene, quadCam); R.render(scene, cam);
+    const traced = rays.step(cam, { ok: !ph && !!hullB && (!rm || rooms.laid), room: rm, day: dayV > .5, style: rm ? rooms.style : '', env: studioE, hull: hullB, rest: s.rest && s.lift < .02, dt: s.dt, slow: s.shutter > 0 ? s.shutter * 34 : 1 }); if (traced) rays.wear(true, rm);
+    R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); if (!ph) R.render(skyScene, quadCam); R.render(scene, cam); if (traced) rays.wear(false); rooms.rays.rayK.value = 0; // Karussell, Spiegelboden und Shop-Bilder rechnen ohne Strahlen
     if (ph && s.scrim) { scrimP.u.y.value.set(s.scrim[0], s.scrim[1], s.scrim[2]); scrimP.u.c.value.copy(dayV > .5 ? DAY.b : NIGHT.b); R.render(scrimP, quadCam); }
     gloss.value = shine; if (s.car) { // Karussell: hinten weich, vorne scharf
       s.car.show('soft'); R.setRenderTarget(soft); R.setClearColor(0, 0); R.clear(); R.render(carScene, carCam); R.setClearColor(0, 1);
@@ -386,7 +389,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, fit, rooms, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
+  return { geo, kit, shoot, fit, rooms, rays, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
     /** Bildpunkte je Meter in der Mitte des Möbels, wenn es ganz zu sehen ist */ get base() { return H / 2 / view.base; }, get centre() { return { x: (view.cx + 1) / 2 * W, y: (1 - view.cy) / 2 * H }; },
     /** Zeichnet das Modul am Finger durch eine eigene Kamera: Objektiv oder Entfernung passen nicht zum Karussell */ get own() { return shotV > .5 && !!shot || Math.abs(cam.fov - 30) > .2 || view.dist > 40; } };
 }
