@@ -1,11 +1,11 @@
 // Zählt der C++-Kern dieselben Teile wie die Original-Stückliste? 400 zufällige Möbel.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { createEngine, PARTS } from '../src/web/engine.js';
-import { valid, bom, encode, decode, carouselTypes, START } from '../src/web/design.js';
+import { valid, bom, encode, decode, carouselTypes, START, canExt, size } from '../src/web/design.js';
 let s = 11; const rnd = n => (s = (s * 48271) % 2147483647) % n;
 export function random() {
-  const cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
-  return { cols, ext: !rnd(3) };
+  const low = !rnd(3), cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
+  return { cols, ext: low && !!rnd(4) }; // den 20er-Aufsatz tragen nur 40 und 80 cm
 }
 const engine = await createEngine(readFileSync(new URL('../src/assets/engine.wasm', import.meta.url)));
 const usage = (items, label) => items.reduce((n, i) => n + (i.usage.find(u => u.label === label)?.quantity ?? 0), 0);
@@ -81,22 +81,22 @@ test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
     const op = rnd(9), m = () => ({ t: 4, c: rnd(7), m: 0 }); let what = '';
     if (op > 3 && op < 8 && d.cols.some(c => c.k)) continue; // Eckmöbel nur laden, aufstocken, zerlegen
     if (op === 0) { d = rnd(3) ? random() : nook(rnd(3)) ?? random(); x0 = 0; engine.setGrid(d, x0); X.rebuild(1 + rnd(2), 0, 0); what = 'Laden'; }
-    else if (op < 4) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 5) continue; const r = d.cols[c].cells.push(m()) - 1; if (!valid(d)) { d.cols[c].cells.pop(); continue; } engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'oben anbauen'; }
+    else if (op < 4) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 5) continue; const r = d.cols[c].cells.push(m()) - 1; d.ext &&= canExt(d); if (!valid(d)) { d.cols[c].cells.pop(); continue; } engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'oben anbauen'; }
     else if (op === 4 && d.cols.length < 8) { d.cols.push({ w: rnd(2) ? 80 : 40, cells: [m()] }); engine.io.set([.3, -.6, 2.2, 0, .1, 0, .995, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, d.cols.length - 1); what = 'rechts anbauen'; }
     else if (op === 5 && d.cols.length < 8) { d.cols.unshift({ w: rnd(2) ? 80 : 40, cells: [m()] }); x0 -= wide(d.cols[0]); engine.io.set([-.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, 0); what = 'links anbauen'; }
     else if (op === 6) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 1) d.cols[c].cells.pop(); else if (d.cols.length > 1) { const xr = d.cols.slice(0, c + 1).reduce((n, q) => n + wide(q), x0), w = wide(d.cols[c]); d.cols.splice(c, 1); if (c) X.shift_right_of(xr - .002, -w); else x0 += w; } engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'wegnehmen'; }
-    else if (op === 7) { d.ext = !d.ext; engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Aufsatz'; }
+    else if (op === 7) { if (!canExt(d)) continue; d.ext = !d.ext; engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Aufsatz'; }
     else { X.set_targets(rnd(2), 0); X.nudge(x0, .3, .4, .05); what = 'Zerlegen'; }
     run(rnd(3) ? rnd(100) / 100 : 3.2, what); // mal mitten im Flug weiter, mal ausschwingen lassen
   }
   assert.ok(seen > 5000); X.set_targets(0, 0); for (let i = 0; i < 400; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d));
 });
 
-// ---------- Welche Leiter steht wo: 40, 60, 80, 100, 120, 160, 200, darüber Aufsätze ----------
-const KIT = { SIM001: 2, SIM060: 3, SIM002: 4, SIM100: 5, SIM003: 6, SIM004: 8, SIM005: 10, SIM001B: 21, SIM001A: 22 };
+// ---------- Welche Leiter steht wo: ganze in 40, 80, 120, 160 und 200 cm, die Sonderleitern 60 und 100, darüber 40er-Aufbaumodule ----------
+const KIT = { SIM001: 2, SIM060: 3, SIM002: 4, SIM100: 5, SIM003: 6, SIM004: 8, SIM005: 10, SIM001A: 22 };
 const ordered = d => { const l = bom(d).items; return Object.fromEntries(Object.keys(KIT).map(id => [id, l.filter(q => q.id === id).reduce((n, q) => n + q.quantity, 0)])); }, built = () => Object.fromEntries(Object.entries(KIT).map(([id, k]) => [id, engine.x.count_kit(k)]));
 test('Jede Leiter hat die Größe aus der Stückliste, auch mitten im Umbau', () => {
-  const seen = new Set(), tall = () => { const d = random(); for (const c of d.cols) for (let n = rnd(4); n > 0 && c.cells.length < 8; n--) c.cells.push({ t: 4, c: rnd(7), m: 0 }); return d; };
+  const seen = new Set(), tall = () => { const d = random(); for (const c of d.cols) for (let n = rnd(4); n > 0 && c.cells.length < 8; n--) c.cells.push({ t: 4, c: rnd(7), m: 0 }); d.ext &&= canExt(d); return d; };
   for (let i = 0; i < 500; i++) {
     const d = rnd(4) ? tall() : nook(rnd(3)) ?? tall(); if (!valid(d)) continue; engine.setGrid(d, 0); engine.x.rebuild(1 + rnd(3), 0, 0); for (let k = rnd(50); k > 0; k--) engine.x.update(1 / 30, 8);
     const want = ordered(d); assert.deepEqual(built(), want, encode(d)); for (const id in want) if (want[id]) seen.add(id);
@@ -116,14 +116,24 @@ function clearance() {
 }
 test('Beim Aufstocken und Abnehmen wird die ganze Leiter getauscht, die alte steht, bis die neue da ist, und beide berühren sich nicht', () => {
   const X = engine.x, bases = () => Array.from({ length: engine.count[LAD[0].k] }, (_, i) => pt(LAD[0].matrix, i, 0, 0, 0)), cell = () => ({ t: 4, c: 3, m: 0 }); X.set_targets(0, 0);
-  for (const ext of [false, true]) {
-    const d = { cols: [2, 1].map(n => ({ w: 80, cells: Array.from({ length: n }, cell) })), ext }; settle(d); let before = ordered(d);
-    const step = (mode, r, what) => { engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, 0); X.rebuild(mode, r, 0); let left = 1, t = 0; const bare = [0, 0];
-      while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; const e = loose(), air = clearance(); assert.equal(e, null, `${what}: ${e}`); assert.ok(air > 0, `${what}: Leitern stoßen nach ${t.toFixed(2)} s zusammen, ${(air * 100).toFixed(1)} cm`); const l = bases(); [0, .75].forEach((x, i) => { if (!l.some(p => Math.hypot(p[0] - x, p[2]) < .02 && p[1] < .06)) bare[i] += 1 / 60; }); }
-      assert.equal(left, 0, what); assert.ok(Math.max(...bare) < .95, `${what}: ${Math.max(...bare).toFixed(2)} s ohne Leiter`); const now = ordered(d); assert.deepEqual(built(), now, what); assert.notDeepEqual(now, before, what); before = now; };
-    for (let n = 3; n <= 7; n++) { d.cols[0].cells.push(cell()); step(0, n - 1, `auf ${n} Fächer${ext ? ' mit Aufsatz' : ''}`); }
-    for (let n = 6; n >= 2; n--) { d.cols[0].cells.pop(); step(2, 0, `zurück auf ${n} Fächer${ext ? ' mit Aufsatz' : ''}`); }
+  const d = { cols: [2, 1].map(n => ({ w: 80, cells: Array.from({ length: n }, cell) })), ext: false }, stack = d.cols[0].cells; settle(d); let before = ordered(d);
+  const step = (mode, r, what) => { engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, 0); X.rebuild(mode, r, 0); let left = 1, t = 0; const bare = [0, 0];
+    while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; const e = loose(), air = clearance(); assert.equal(e, null, `${what}: ${e}`); assert.ok(air > 0, `${what}: Leitern stoßen nach ${t.toFixed(2)} s zusammen, ${(air * 100).toFixed(1)} cm`); const l = bases(); [0, .75].forEach((x, i) => { if (!l.some(p => Math.hypot(p[0] - x, p[2]) < .02 && p[1] < .06)) bare[i] += 1 / 60; }); }
+    assert.equal(left, 0, what); assert.ok(Math.max(...bare) < .95, `${what}: ${Math.max(...bare).toFixed(2)} s ohne Leiter`); const now = ordered(d); assert.deepEqual(built(), now, what); assert.notDeepEqual(now, before, what); before = now; };
+  const up = () => { stack.push(cell()); d.ext &&= canExt(d); step(0, stack.length - 1, `auf ${size(d).h} cm`); }, down = () => { stack.pop(); step(2, 0, `zurück auf ${size(d).h} cm`); }, ext = () => { d.ext = !d.ext; step(2, 0, `Aufsatz ${d.ext ? 'auf' : 'weg, wieder'} ${size(d).h} cm`); };
+  for (let n = 3; n <= 7; n++) up(); for (let n = 6; n >= 2; n--) down();
+  // 20er-Aufsatz: Aus 80 wird die ganze 100, aus 40 die ganze 60. Kommt ein Fach auf 60, sind es 100, auf 100 sind es 120 ohne Aufsatz.
+  const at = (h, ...l) => { assert.equal(size(d).h, h); for (const id of l) assert.ok(before[id], `${h} cm: ${id} fehlt`); assert.equal(before.SIM060 > 0, h === 60); assert.equal(before.SIM100 > 0, h === 100); };
+  ext(); at(100, 'SIM100'); ext(); at(80, 'SIM002'); down(); at(40, 'SIM001'); ext(); at(60, 'SIM060'); up(); at(100, 'SIM100'); up(); at(120, 'SIM003'); assert.equal(d.ext, false); down(); at(80, 'SIM002'); ext(); down(); at(60, 'SIM060'); ext(); at(40, 'SIM001');
+});
+test('Einen 20er-Aufsatz gibt es nur auf 40 und 80 cm, nie ein 20er-Aufbaumodul', () => {
+  for (const w of [80, 40]) for (let n = 1; n <= 10; n++) {
+    const cells = Array.from({ length: n }, () => ({ t: 4, c: 3, m: 0 })), d = { cols: [{ w, cells }], ext: true }, ok = n < 3; assert.equal(canExt(d), ok, `${n * 40} cm`); assert.equal(valid(d), ok, `${n * 40} cm`);
+    const open = decode(`${w === 80 ? 'A' : 'B'}${'430'.repeat(n)}X`), l = ordered(open), tall = Math.max(0, n - 5); assert.equal(open.ext, ok); assert.equal(size(open).h, n * 40 + (ok ? 20 : 0)); // alte Links öffnen ohne Aufsatz
+    const id = ok ? ['SIM060', 'SIM100'][n - 1] : ['SIM003', 'SIM004', 'SIM005'][Math.min(n, 5) - 3]; for (const k in l) assert.equal(l[k], k === id ? 2 : k === 'SIM001A' ? 2 * tall : 0, `${n * 40} cm, ${k}`);
   }
+  for (let i = 0; i < 400; i++) { const d = rnd(4) ? random() : nook(rnd(3)) ?? random(); assert.ok(!bom(d).items.some(q => q.id === 'SIM001B'), encode(d)); assert.ok(!d.ext || [60, 100].includes(size(d).h), encode(d)); }
+  assert.equal(decode('A430430C430430A430430X').ext, false, 'an der Ecke nie');
 });
 
 test('Schraubenlöcher: vertieft ist immer die freie Seite, vorn ist keine Leiter gelocht', () => {

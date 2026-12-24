@@ -142,8 +142,8 @@ static void slot(u8 t, V3 p, Q q, int r, int c, const Cell *cell = 0, int sub = 
 
 enum Way { AHEAD, SIDEWAYS, ABOVE };                 // Weg einer Leiter an ihren Platz: zwischen zwei Modulen von vorn, außen von der Seite, innen an der Ecke von oben
 static struct Rungs { short from, n; signed char way, side; } rungs[MAXC + 2]; // Leiter je Naht: ihre Stücke in slots, von unten nach oben. side: freie Seite, -1 links, 1 rechts
-/** Größen in Schritten von 20 cm. Ganze Leitern sind 2, 3, 4, 5, 6, 8 und 10, dazu kommen zwei Aufsätze. */
-static const int EXT20 = 21, EXT40 = 22;
+/** Größen in Schritten von 20 cm. Ganze Leitern sind 2, 4, 6, 8 und 10, dazu die Sonderleitern 3 und 5. Über 200 cm sitzen 40er-Aufbaumodule. */
+static const int EXT40 = 22;
 
 /** Raster nach Bauteilen. Stückzahlen entsprechen der Original-Stückliste (Test: tests/engine.test.mjs). */
 static void layout(const Grid &g) {
@@ -153,9 +153,9 @@ static void layout(const Grid &g) {
     // Die Löcher gehen quer durch die Leiter. Vertieft ist die Seite, von der die Schraube kommt, also die freie. Hat sie zwei gleich hohe Nachbarn (sub = 1), passt beides.
     int l = b == g.cl ? 0 : a, r1 = g.cr >= 0 && b == g.cr + 1 ? 0 : d; Q q = l < r1 ? QY : QI;
     float x = colX(g, b); int from = nslots;
-    // Welche Leiter hierher gehört, sagt die Stückliste (reference-bom.mjs): eine ganze bis 200 cm. Aus 40 und 80 wird mit der 20er-Ebene 60 und 100, sonst kommt ein Aufsatz oben drauf.
+    // Welche Leiter hierher gehört, sagt die Stückliste (reference-bom.mjs): eine ganze bis 200 cm, darüber 40er-Aufbaumodule. Mit der 20er-Ebene wird aus 40 die ganze Leiter 60 und aus 80 die ganze 100, höher gibt es sie nicht (canExt in design.js).
     int low = 0; for (int r = 0; r < n; r++) low += g.h[r] < .3f; int high = n - low, whole = high > 5 ? 5 : high; bool plus = low && (high == 1 || high == 2); int own = high ? whole + plus : n;
-    auto rung = [&](u8 t, int r, int u) { slot(t, {x, levelY(g, r), 0}, q, r, b, 0, l == r1); Slot &s = slots[nslots - 1]; s.unit = (u8)u; s.kit = (u8)(!u ? whole * 2 + plus : g.h[own + u - 1] < .3f ? EXT20 : EXT40); };
+    auto rung = [&](u8 t, int r, int u) { slot(t, {x, levelY(g, r), 0}, q, r, b, 0, l == r1); Slot &s = slots[nslots - 1]; s.unit = (u8)u; s.kit = (u8)(!u ? whole * 2 + plus : EXT40); };
     rung(P_BASE, 0, 0); for (int r = 0; r < n; r++) rung(g.h[r] < .3f ? P_SEG20 : P_SEG40, r, r < own ? 0 : r - own + 1); rung(P_CAP, n, n > own ? n - own : 0);
     bool nook = (g.cr >= 0 && b == g.cr) || (g.cl >= 0 && b == g.cl + 1); rungs[b] = {(short)from, (short)(nslots - from), (signed char)(nook ? ABOVE : l && r1 ? AHEAD : SIDEWAYS), (signed char)(l ? 1 : -1)};
     if (g.cr >= 0 && b > g.cr + 1) bend(g, from, 1); else if (b < g.cl) bend(g, from, 2);
@@ -237,7 +237,7 @@ static bool seated(const Part &p) { return p.state == REST || (p.state == FLY &&
 /** So lange vor dem Andocken der neuen Leiter geht die alte. */
 static const float AWAY = .42f;
 /** Steht die Leiter, oder ist ihr Platz schon frei für sie? Ein Aufsatz muss dafür sitzen. */
-static bool stands(const Part &p) { return p.kit < EXT20 && p.state == FLY ? p.t > p.ts - AWAY : seated(p); }
+static bool stands(const Part &p) { return p.kit < EXT40 && p.state == FLY ? p.t > p.ts - AWAY : seated(p); }
 /** Eine Leiter oder ein Aufsatz geht als Ganzes um den Drehpunkt hub. */
 static void depart(const short *unit, int n, V3 hub, V3 d, Q turnBy, float t) {
   for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; q.arm = q.cp - hub; q.state = LEAVE; q.spare = NEEDED; q.t = t; q.p0 = hub; q.q0 = q.cq; q.s0 = q.cs; q.p1 = hub + d; q.q1 = mul(turnBy, q.cq); }
@@ -329,7 +329,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
     int foot = -1; for (int j = 0; j < nparts; j++) { const Part &f = parts[j]; if (!used[j] && f.type == P_BASE && len(f.home - s.p) < .003f && stands(f) && (foot < 0 || f.spare == OLD_LADDER)) foot = j; }
     if (foot < 0) continue; swaps[b] = true; static short unit[MAXR * 2]; int n = 0, old = stack(parts[foot]); V3 out = l.way == SIDEWAYS ? V3{l.side * .42f, .40f, -.12f} : l.way == AHEAD ? V3{0, .66f, 0} : V3{0, .08f, -.55f};
     for (int m = 0; m < nparts && n < MAXR * 2; m++) if (!used[m] && ladder(parts[m].type) && stack(parts[m]) == old && stands(parts[m])) { unit[n++] = m; used[m] = true; }
-    for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; if (q.spare == OLD_CAP) for (int m = 0; m < n; m++) { const Part &e = parts[unit[m]]; if (e.type != P_CAP && e.kit >= EXT20 && len(e.home - q.home) < .003f) q.alive = false; } } // unter einem Aufsatz, der schon sitzt
+    for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; if (q.spare == OLD_CAP) for (int m = 0; m < n; m++) { const Part &e = parts[unit[m]]; if (e.type != P_CAP && e.kit == EXT40 && len(e.home - q.home) < .003f) q.alive = false; } } // unter einem Aufsatz, der schon sitzt
     for (int k = 0; k < n; k++) { Part &q = parts[unit[k]]; q.spare = OLD_LADDER; q.col = b; q.wing = s.wing; q.out = turn(out, s.wing); }
   }
   V3 cc{0, 0, 0}, O{io[0], io[1], io[2]}; Q oq{io[3], io[4], io[5], io[6]}; float os = io[7];
@@ -681,7 +681,7 @@ EXPORT(bounds) void bounds() {
   V3 m = center(G); Plan p = plan(G); io[0] = p.x0; io[3] = p.x1; io[1] = 0; io[4] = m.y * 2 + .0183f; io[2] = -PZ; io[5] = PZ + .03f + maxf(p.l, p.r); io[6] = p.l; io[7] = p.r;
 }
 /** Zahl der Leitern oder Aufsätze einer Größe, für den Abgleich mit der Stückliste. */
-EXPORT(count_kit) int count_kit(int kit) { int n = 0; for (int i = 0; i < nparts; i++) { const Part &p = parts[i]; n += p.alive && p.state != LEAVE && !p.spare && p.kit == kit && (kit >= EXT20 ? p.type == P_SEG20 || p.type == P_SEG40 : p.type == P_BASE); } return n; }
+EXPORT(count_kit) int count_kit(int kit) { int n = 0; for (int i = 0; i < nparts; i++) { const Part &p = parts[i]; n += p.alive && p.state != LEAVE && !p.spare && p.kit == kit && p.type == (kit == EXT40 ? P_SEG40 : P_BASE); } return n; }
 /** Zahl der sichtbaren Teile je Sorte, für den Abgleich mit der Stückliste. */
 EXPORT(count_type) int count_type(int t) { int n = 0; for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].state != LEAVE && !parts[i].spare && parts[i].type == t) n++; return n; }
 

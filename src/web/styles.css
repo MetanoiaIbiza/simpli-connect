@@ -64,7 +64,7 @@ body.day #size{border-color:rgba(122,93,0,.34)}
 body.room #modName{width:auto;max-width:100%;padding:0 11px;border-radius:9px;background:var(--card)}
 /* Leere Bühne */
 #last{position:fixed;z-index:3;display:none;align-items:center;border-radius:15px;height:44px;padding:0 17px;text-align:left;white-space:nowrap}body.none #last{display:flex}#last b{display:block;font-size:13px}#last small{display:block;color:var(--mu);font-size:11px;margin-top:2px}
-body.none :is([data-view],#ext){opacity:.42}body.none :is(#bullet,#tilt){display:none}body.none #chip{padding-right:15px}
+body.none :is([data-view],#ext),#ext.no{opacity:.42}body.none :is(#bullet,#tilt){display:none}body.none #chip{padding-right:15px}
 /* Dein Zimmer */
 #trace{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#trace path{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-dasharray:1;opacity:0;animation:trace .8s both cubic-bezier(.2,.8,.3,1)}#trace .k2,#trace .k3{stroke:var(--y)}#trace .foot{stroke:var(--y);stroke-width:3.5;stroke-linejoin:round;filter:drop-shadow(0 0 7px var(--y));animation:trace 1.25s .5s both cubic-bezier(.3,.7,.2,1)}@keyframes trace{0%{stroke-dashoffset:1;opacity:0}40%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
 #file{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none}

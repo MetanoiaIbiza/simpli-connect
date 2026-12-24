@@ -42,7 +42,7 @@ export function solids(d, x0) {
   const [l, r] = corners(d), wide = q => q.w === 80 ? W80 : W40, X = c => d.cols.slice(0, c).reduce((n, q) => n + wide(q), x0), at = (c, x, z) => r >= 0 && c > r ? [X(r + 1) - Z - z, Z + x - X(r + 1)] : c < l ? [X(l) + Z + z, Z + X(l) - x] : [x, z];
   const seq = d.cols.map((_, c) => c), n = Math.max(0, l); return [...(n ? seq.slice(0, n + 1).reverse() : []), ...seq.slice(n)].map(c => { const q = d.cols[c], a = at(c, X(c), -Z), b = at(c, X(c) + wide(q), Z); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), Y0 + q.cells.length * H, c]; });
 }
-/** Ebenen von unten nach oben; true = 20-cm-Aufsatz */
+/** Ebenen von unten nach oben; true = 20-cm-Aufsatz, nur auf 40 und 80 cm (canExt in design.js) */
 export function gridRows(d) {
   const n = Math.max(0, ...d.cols.map(c => c.cells.length));
   return [...Array(n).fill(false), ...(d.ext ? [true] : [])];

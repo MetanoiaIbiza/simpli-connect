@@ -2,7 +2,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { freeze } from '../src/web/model.js'; import { readParts, mirrored, mat } from '../src/web/parts.js'; import { createEngine, palette, centre, W80, W40, H, Z, Y0 } from '../src/web/engine.js'; import * as D from '../src/web/design.js';
 let s = 7; const rnd = n => (s = (s * 48271) % 2147483647) % n;
-const random = () => ({ cols: Array.from({ length: 1 + rnd(4) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(4) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = D.carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; }), ext: !rnd(3) });
+const random = () => { const low = !rnd(3); return { cols: Array.from({ length: 1 + rnd(4) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 4) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = D.carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; }), ext: low && !!rnd(4) }; }; // den 20er-Aufsatz tragen nur 40 und 80 cm
 const file = n => readFileSync(new URL('../src/assets/' + n, import.meta.url)), wasm = file('engine.wasm'), geo = readParts(new Uint8Array(file('parts.bin'))); geo.plater = mirrored(geo.plate);
 const box = f => { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const { geometry: g } of f.groups) { const p = g.attributes.position.array; for (let i = 0; i < p.length; i++) { const c = i % 3; if (p[i] < lo[c]) lo[c] = p[i]; if (p[i] > hi[c]) hi[c] = p[i]; } } return { lo, hi }; };
 const near = (a, b, e, why) => assert.ok(Math.abs(a - b) <= e, `${why}: ${a.toFixed(4)} statt ${b.toFixed(4)}`);

@@ -86,7 +86,7 @@ export const parts = [
   { id: 'eck', name: 'Eckverbinder', cat: 'frame', sku: () => 'SIM101', text: 'Verbinder für Möbel über Eck.' },
   { id: 'front', name: 'Front 80 × 40', cat: 'front', paint: true, sku: (o, c) => getEinzelschubladeArtNr(c), text: 'Einzelne Front, 40 cm hoch. Korpus und Klappenmechanik gehören nicht dazu.' },
   { id: 'wand', name: 'Funktionswand', cat: 'panel', sku: () => 'SIM023', text: 'Seitenwand aus Edelstahl. Sie trägt Türen, Klappen und Auszüge.' },
-  { id: 'aufsatz', name: 'Erweiterung', cat: 'frame', opts: [['h', 'Höhe', cm([40, 20]), 40]], sku: o => o.h === 40 ? 'SIM001A' : 'SIM001B', text: o => o.h === 40 ? 'Macht eine Regalleiter 40 cm höher.' : '20 cm hohes Aufbaumodul. Lieferzeit: 12 Wochen.' },
+  { id: 'aufsatz', name: '40er-Aufbaumodul', cat: 'frame', sku: () => 'SIM001A', text: 'Macht eine Regalleiter 40 cm höher.' }, // ein 20er gibt es nicht, 60 und 100 cm sind ganze Leitern
   { id: 'daempfer', name: 'Gasdruckdämpfer', cat: 'extra', sku: () => 'SIM033', text: 'Für Klappen, die nach oben öffnen. Du brauchst zwei pro Klappe.' },
   { id: 'griff', name: 'Griff', cat: 'extra', sku: () => 'SIM0011', text: 'Für Klappen und Schubladen.' },
   { id: 'schloss', name: 'Schloss', cat: 'extra', opts: [['k', 'Schließung', [['a', 'Gleich'], ['b', 'Verschieden']], 'a']], sku: o => o.k === 'a' ? 'SIM1000a' : 'SIM1000b', text: o => o.k === 'a' ? 'Typ A: Ein Schlüssel passt für alle Schlösser.' : 'Typ B: Jedes Schloss hat seinen eigenen Schlüssel.' },

@@ -41,6 +41,9 @@ export const bent = d => d.cols.some(c => c.k);
 const sum = l => l.reduce((n, c) => n + c.w, 0);
 /** Außenmaße in cm: Breite, Höhe, längere Seite über Eck, beide Seiten [links, rechts] */
 export function size(d) { const [l, r] = corners(d), sides = [l < 0 ? 0 : sum(d.cols.slice(0, l + 1)), r < 0 ? 0 : sum(d.cols.slice(r))]; return { w: sum(d.cols.slice(Math.max(0, l), r < 0 ? undefined : r + 1)), side: Math.max(...sides), sides, h: height(d) * 40 + (d.ext ? 20 : 0), d: 40 }; }
+/** Leitern gibt es ganz in 40, 80, 120, 160 und 200 cm, darüber geht es mit 40er-Aufbaumodulen weiter. Dazu kommen die Sonderleitern 60 und 100 cm.
+ *  Einen 20er-Aufsatz trägt deshalb nur ein Möbel mit 40 oder 80 cm Höhe. 140, 180 oder 220 cm gibt es nicht. */
+export const canExt = d => !bent(d) && [1, 2].includes(height(d));
 export const clone = d => JSON.parse(JSON.stringify(d));
 /** Leere Bühne: Das Hologramm zeigt den Platz für das erste Modul */
 export const EMPTY = () => ({ cols: [], ext: false });
@@ -65,7 +68,7 @@ function toCorner(d) {
     runs: [...(l < 0 ? [] : [q.slice(0, l)]), q.slice(l + 1, r < 0 ? undefined : r), ...(r < 0 ? [] : [q.slice(r + 1)])].map(c => ({ columns: arm(c) })),
     joints: [...(l < 0 ? [] : [joint(l, 'left')]), ...(r < 0 ? [] : [joint(r, 'right')])] };
 }
-export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (!bent(d)) return calculateReferenceBom(toConfig(d)); if (d.ext) throw new TypeError('Aufsatz und Ecke gehen nicht zusammen'); return calculateCornerBom(toCorner(d)); };
+export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (d.ext && !canExt(d)) throw new TypeError('Einen 20er-Aufsatz gibt es nur auf 40 und 80 cm Höhe'); return bent(d) ? calculateCornerBom(toCorner(d)) : calculateReferenceBom(toConfig(d)); };
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
 /** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link */
@@ -73,11 +76,11 @@ export const encode = d => d.cols.map(c => (c.k === 'l' ? 'D' : c.k ? 'C' : c.w 
 export function decode(s) {
   try {
     s = String(s).trim().replace(/^.*#/, '').replace(/^m-/, '');
-    const ext = s.endsWith('X'), cols = [];
+    const cols = [];
     if (!/^([ABCD]([1-9a-d][0-6][0-3])+)+X?$/.test(s)) return null;
     for (const [, w, body] of s.matchAll(/([ABCD])([0-9a-d]+)/g)) cols.push({ w: w === 'A' ? 80 : 40, ...(w === 'C' ? { k: true } : w === 'D' ? { k: 'l' } : {}), cells: body.match(/.{3}/g).map(q => ({ t: parseInt(q[0], 16), c: +q[1], m: +q[2] })) });
-    const d = { cols, ext };
-    if (cols.length > MAX_COLS || height(d) + ext > MAX_ROWS) return null;
+    const d = { cols, ext: false }; d.ext = s.endsWith('X') && canExt(d); // ältere Links mit 140 cm und mehr öffnen ohne Aufsatz
+    if (cols.length > MAX_COLS || height(d) > MAX_ROWS) return null;
     const [l, r] = corners(d); if (cols.filter(c => c.k).length !== (l >= 0) + (r >= 0) || r >= 0 && l > r || cols.some(c => c.k && c.cells.some(m => m.t !== 4 || m.m))) return null;
     bom(d); return d;
   } catch { return null; }
