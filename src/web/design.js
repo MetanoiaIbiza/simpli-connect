@@ -23,7 +23,7 @@ export const LOW = 14;
 /** Füße: Die schwarzen gehören zu jeder Leiter. Die beiden anderen ersetzen sie am ganzen Möbel und kommen in Vierersets (src/domain). */
 export const FEET = [{ name: 'Schwarze Füße', key: 'black-plastic' }, { name: 'Chromfüße', key: 'chrome-adjustable' }, { name: 'Rollen', key: 'casters' }];
 export const hasFront = t => t >= 5 && t !== LOW;
-const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
+const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2, 1] } }; // ohne-rueckwand gibt es nur in 80
 const rings = new Map(), one = (t, m, w) => ({ w, cells: [{ t, c: 3, m }] });
 /** Reihenfolge im Karussell nach Preis: Das günstigste Modul steht beim Start in der Mitte, die nächsten abwechselnd rechts und links davon. Zu sehen sind am Anfang also die fünf günstigsten. */
 function ring(key, list, cols) {
@@ -65,6 +65,15 @@ export function stack(c, m) { const cap = lifted(c) ? [c.cells.pop()] : [], r = 
 export function tidy(d) {
   for (const gone = []; ;) { const bad = d.cols.map((c, i) => i).filter(i => lifted(d.cols[i]) && !fitsLow(d, i)); if (!bad.length) return gone; const i = bad.sort((a, b) => tall(d.cols[a]) - tall(d.cols[b]))[0]; d.cols[i].cells.pop(); gone.push(i); }
 }
+/** Was es in der anderen Breite nicht gibt, wird dort zum nächsten Verwandten: aus Klappen und Schubladen eine Tür, aus einer Tür ein Türenpaar */
+const KIN = { 40: { 3: 4, 5: 10, 6: 10, 7: 10, 8: 10, 9: 10, 12: 13 }, 80: { 10: 9, 11: 9, 13: 12 } };
+/** Schaltet eine Spalte auf die andere Breite um. Rückgabe: [vorher, nachher] für jedes Modul, das dabei ein anderes wurde */
+export function widen(d, c) {
+  const q = d.cols[c], r = corners(d)[1], to = q.w === 80 ? 40 : 80, made = []; if (q.k) throw new TypeError('Das Eckfeld bleibt 40 cm breit'); q.w = to;
+  q.cells.forEach(m => { let t = KIN[to][m.t]; if (!t) return; if (t === 10 && r >= 0 && c > r) t = flip(t); made.push([m.t, t]); m.t = t; }); return made; // im rechten Flügel sitzt der Anschlag vorn
+}
+/** Zwischen zwei Flügeln müssen die Fronten noch aufgehen */
+export const roomy = d => { const [l, r] = corners(d); return l < 0 || r < 0 || sum(d.cols.slice(l + 1, r)) >= 80; };
 export const clone = d => JSON.parse(JSON.stringify(d));
 /** Leere Bühne: Das Hologramm zeigt den Platz für das erste Modul */
 export const EMPTY = () => ({ cols: [] });

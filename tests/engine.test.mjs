@@ -1,7 +1,7 @@
 // Zählt der C++-Kern dieselben Teile wie die Original-Stückliste? 400 zufällige Möbel.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { createEngine, PARTS, base } from '../src/web/engine.js';
-import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice } from '../src/web/design.js';
+import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice, widen, roomy, corners } from '../src/web/design.js';
 let s = 11; const rnd = n => (s = (s * 48271) % 2147483647) % n;
 export function random() {
   const low = !rnd(3), cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
@@ -81,18 +81,41 @@ test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
   const X = engine.x, wide = q => q.w === 80 ? .75 : .38; let d = random(), x0 = 0, seen = 0, step = 0; X.set_open(0, 0, 0); X.jump_hover(0); X.set_targets(0, 0); engine.setGrid(d, x0); X.rebuild(1, 0, 0);
   const run = (sec, what) => { for (let t = 0; t < sec; t += 1 / 60) { X.update(1 / 60, 8); step++; const e = loose(); assert.equal(e, null, `Schritt ${step}, nach ${what}, ${encode(d)}: ${e}`); seen += engine.count[LAD[0].k]; } };
   for (let i = 0; i < 260; i++) {
-    const op = rnd(9), m = () => ({ t: 4, c: rnd(7), m: 0 }); let what = '';
-    if (op > 3 && op < 8 && d.cols.some(c => c.k)) continue; // Eckmöbel nur laden, aufstocken, zerlegen
+    const op = rnd(10), m = () => ({ t: 4, c: rnd(7), m: 0 }); let what = '';
+    if (op > 3 && op < 8 && d.cols.some(c => c.k)) continue; // Eckmöbel nur laden, aufstocken, zerlegen, Breite umschalten
     if (op === 0) { d = rnd(3) ? random() : nook(rnd(3)) ?? random(); x0 = 0; engine.setGrid(d, x0); X.rebuild(1 + rnd(2), 0, 0); what = 'Laden'; }
     else if (op < 4) { const c = rnd(d.cols.length); if (d.cols[c].cells.length > 5) continue; const r = stack(d.cols[c], m()); tidy(d); if (!valid(d)) { d.cols[c].cells.pop(); continue; } engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'oben anbauen'; }
     else if (op === 4 && d.cols.length < 8) { d.cols.push({ w: rnd(2) ? 80 : 40, cells: [m()] }); engine.io.set([.3, -.6, 2.2, 0, .1, 0, .995, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, d.cols.length - 1); what = 'rechts anbauen'; }
     else if (op === 5 && d.cols.length < 8) { d.cols.unshift({ w: rnd(2) ? 80 : 40, cells: [m()] }); x0 -= wide(d.cols[0]); engine.io.set([-.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, 0, 0); what = 'links anbauen'; }
-    else if (op === 6) { const c = rnd(d.cols.length); if (own(d.cols[c]) > 1) { d.cols[c].cells.splice(own(d.cols[c]) - 1, 1); tidy(d); } else if (d.cols.length > 1) { const xr = d.cols.slice(0, c + 1).reduce((n, q) => n + wide(q), x0), w = wide(d.cols[c]); d.cols.splice(c, 1); tidy(d); if (c) X.shift_right_of(xr - .002, -w); else x0 += w; } engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'wegnehmen'; }
+    else if (op === 6) { const c = rnd(d.cols.length); if (own(d.cols[c]) > 1) { d.cols[c].cells.splice(own(d.cols[c]) - 1, 1); tidy(d); } else if (d.cols.length > 1) { const w = wide(d.cols[c]); d.cols.splice(c, 1); tidy(d); if (c) X.shift_from(c, -w); else x0 += w; } engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'wegnehmen'; }
     else if (op === 7) { const l = lowSpots(d), on = d.cols.filter(lifted); if (on.length && (!l.length || rnd(2))) { on[rnd(on.length)].cells.pop(); engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Aufsatz weg'; } else if (l.length) { const c = l[rnd(l.length)], r = d.cols[c].cells.push({ t: LOW, c: rnd(7), m: 0 }) - 1; engine.io.set([.3, -.6, 2.2, 0, 0, 0, 1, .35, 0]); engine.setGrid(d, x0); X.rebuild(0, r, c); what = 'Aufsatz'; } else continue; }
+    else if (op === 8) { const c = rnd(d.cols.length); if (d.cols[c].k) continue; const was = wide(d.cols[c]), next = clone(d); widen(next, c); if (!valid(next)) continue; d = next; const dx = wide(d.cols[c]) - was; X.shift_from(c, dx); if (c < corners(d)[0]) x0 -= dx; engine.setGrid(d, x0); X.rebuild(2, 0, 0); what = 'Breite'; }
     else { X.set_targets(rnd(2), 0); X.nudge(x0, .3, .4, .05); what = 'Zerlegen'; }
     run(rnd(3) ? rnd(100) / 100 : 3.2, what); // mal mitten im Flug weiter, mal ausschwingen lassen
   }
   assert.ok(seen > 5000); X.set_targets(0, 0); for (let i = 0; i < 400; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d));
+});
+
+// ---------- Breite einer fertigen Spalte: 80 oder 40 ----------
+test('Breite umschalten: jedes Modul findet seinen Verwandten, Farbe und Glas bleiben, die Stückliste rechnet', () => {
+  for (const w of [80, 40]) for (const m of [0, 1]) for (const t of carouselTypes(w, m)) {
+    const d = { cols: [{ w, cells: [{ t, c: 2, m }] }, { w: 80, cells: [{ t: 4, c: 1, m: 0 }] }] }, was = encode(d), made = widen(d, 0), now = d.cols[0].cells[0]; assert.equal(d.cols[0].w, 120 - w);
+    assert.ok(carouselTypes(120 - w, m).includes(now.t), `${w}: ${t} wird ${now.t}`); assert.deepEqual([now.c, now.m], [2, m]); assert.ok(valid(d), encode(d)); assert.deepEqual(made, now.t === t ? [] : [[t, now.t]]); assert.notEqual(encode(d), was); assert.equal(size(d).w, 200 - w);
+  }
+  const d = decode('A530530B430A530'); widen(d, 0); assert.equal(encode(d), 'Ba30a30B430A530'); widen(d, 1); assert.equal(encode(d), 'Ba30a30A430A530'); widen(d, 0); assert.equal(encode(d), 'A930930A430A530');
+  const low = decode('A430e30A430'); widen(low, 0); assert.equal(encode(low), 'B430e30A430'); assert.ok(valid(low)); // der Aufsatz bleibt oben drauf
+});
+test('Breite umschalten am Eckmöbel: Türen gehen von der Ecke weg auf, das Eckfeld bleibt, ein U behält Platz', () => {
+  const l = decode('A930D430A430'), r = decode('A430C430A930'); widen(l, 0); widen(r, 2); assert.equal(encode(l), 'Ba30D430A430'); assert.equal(encode(r), 'A430C430Bb30'); assert.ok(valid(l) && valid(r)); assert.throws(() => widen(r, 1), /Eckfeld/);
+  const u = decode('A430D430A430C430A430'); assert.ok(roomy(u)); widen(u, 0); assert.ok(roomy(u)); widen(u, 2); assert.ok(!roomy(u)); assert.ok(roomy(decode('A430D430B430B430C430A430')));
+});
+test('Breite umschalten: alles daneben rückt am Stück nach, ohne zu springen, und steht danach wie neu gebaut', () => {
+  const X = engine.x, wide = q => q.w === 80 ? .75 : .38, list = () => engine.meshes.flatMap(q => Array.from({ length: engine.count[q.k] }, (_, i) => [q.name, ...[12, 13, 14].map(j => Math.round(q.matrix[i * 16 + j] * 200) + 0)].join(' '))).sort(), feet = () => Array.from({ length: num('foot') }, (_, i) => [12, 13, 14].map(j => spot('foot', i, j)));
+  for (const [code, c] of [['A530530A430B430A930', 1], ['A530530A430B430A930', 2], ['A430Ba30', 0], ['A430C430A930A430B430', 3], ['A430C430A930A430B430', 0], ['B430A430D430A430', 1], ['A430A930D430A430A430C430A430A430', 3], ['A430A930D430A430A430C430A430A430', 1]]) {
+    const d = decode(code); let x0 = 0; settle(d); const was = feet(), old = wide(d.cols[c]); widen(d, c); const dx = wide(d.cols[c]) - old; X.shift_from(c, dx); if (c < corners(d)[0]) x0 -= dx; engine.setGrid(d, x0); X.rebuild(2, 0, 0); X.update(1 / 60, 8);
+    for (const a of was) assert.ok(feet().some(b => gap(a, b) < .03), `${code}, Spalte ${c}: ein Fuß springt`); assert.equal(num('foot'), was.length, `${code}: keine Leiter geht weg`);
+    let left = 1, t = 0; while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; assert.equal(loose(), null, code); } assert.equal(left, 0, 'kommt nicht an'); for (let i = 0; i < 120; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d)); const after = list(); engine.setGrid(d, x0); X.rebuild(3, 0, 0); for (let i = 0; i < 20; i++) X.update(.03, 8); assert.deepEqual(after, list(), `${code}, Spalte ${c}`);
+  }
 });
 
 // ---------- Füße: schwarz (dabei), verchromt oder Rollen (im Viererset) ----------

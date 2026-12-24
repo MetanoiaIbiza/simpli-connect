@@ -168,7 +168,7 @@ function nook(p) {
     const d = D.clone(S.d), m = { t: left ? D.flip(t) : t, c: S.color, m: S.mat }; let gone = []; delete d.foot;
     if (p.kind === 'top') { const k = d.cols[p.c].cells, w = d.cols[p.c + (left ? -1 : 1)].cells; if (k.length === w.length) k.push(field()); w.push(m); gone = D.tidy(d); } // steht das Eckfeld auf dieser Ebene schon, kommt nur der Flügel dazu
     else { const f = { w: 40, k: left ? 'l' : true, cells: (left ? d.cols[0] : d.cols.at(-1)).cells.filter(m => m.t !== D.LOW).map(field) }, w = { w: q.w, cells: [m] }; left ? d.cols.unshift(w, f) : d.cols.push(f, w); }
-    if (D.valid(d)) return { d, open: t !== q.type, gone };
+    if (D.valid(d) && D.roomy(d)) return { d, open: t !== q.type, gone };
   } return null;
 }
 function connectNook(p) {
@@ -177,14 +177,14 @@ function connectNook(p) {
   const c = top ? p.c + (left ? -1 : 1) : left ? 0 : S.d.cols.length - 1; fly(S.d.cols[c].cells.length - 1, c, left, p.side);
 }
 /** Darf das Möbel nach der Änderung f so stehen? Prüft gegen die Originalregeln. */
-const could = f => { if (!D.bent(S.d)) return true; const d = D.clone(S.d); f(d); D.tidy(d); return D.valid(d); };
+const could = f => { if (!D.bent(S.d)) return true; const d = D.clone(S.d); f(d); D.tidy(d); return D.valid(d) && D.roomy(d); };
 function allowed(p) {
   if (!p) return false; if (hollow()) return p.kind === 'first' && !mod().nook; const q = mod(), [l, r] = D.corners(S.d);
   if (isFoot(q)) return p.kind === 'foot' && fits(q);
   if (q.low) return p.kind === 'top' && !D.lifted(S.d.cols[p.c]) && D.fitsLow(S.d, p.c);
   if (q.nook) { // Ecke: an ein freies Ende oder als weitere Ebene auf eine vorhandene Ecke
     if (!p.side) return false; if (p.kind === 'top') { const w = S.d.cols[p.c + (p.side === 2 ? -1 : 1)], n = w.cells.length; return w.w === q.w && n <= S.d.cols[p.c].cells.length && n < D.MAX_ROWS && !!nook(p); }
-    if ((p.side === 2 ? l : r) >= 0 || S.d.cols.length > D.MAX_COLS - 2) return false; const free = S.d.cols.slice(l < 0 ? 0 : l + 1, r < 0 ? undefined : r).reduce((n, c) => n + wid(c), 0); return (l < 0 && r < 0 || free >= W80) && !!nook(p); // zwischen zwei Flügeln müssen die Fronten noch aufgehen
+    return (p.side === 2 ? l : r) < 0 && S.d.cols.length <= D.MAX_COLS - 2 && !!nook(p);
   }
   if (p.kind === 'top' && D.bent(S.d) && !could(d => { const q = d.cols[p.c]; D.stack(q, q.k ? { t: 4, c: S.color, m: 0 } : { t: type(), c: S.color, m: S.mat }); })) return false;
   return p.kind === 'top' ? (S.d.cols[p.c].k || S.d.cols[p.c].w === q.w) && D.own(S.d.cols[p.c]) < D.MAX_ROWS : S.d.cols.length < D.MAX_COLS;
@@ -204,14 +204,22 @@ function socketBox(p) {
 function remove(r, c) {
   const col = S.d.cols[c], cap = col.cells[r].t === D.LOW; if (!cap && D.count(S.d) === 1) { load(D.EMPTY()); return; } // das letzte Modul: zurück zum Hologramm
   if (!cap && r < D.own(col) - 1) return toast('Nimm zuerst das Modul darüber weg');
-  const last = !cap && r === 0, side = wing(c), w = wOf(c), xr = colX(c) + w, row = S.d.cols.filter((q, i) => !q.k && !wing(i)).length;
+  const last = !cap && r === 0, side = wing(c), w = wOf(c), row = S.d.cols.filter((q, i) => !q.k && !wing(i)).length;
   if (last && D.bent(S.d) && (col.k || !side && row === 1)) return toast('Die Ecke braucht auf beiden Seiten ein Modul');
   const cut = d => { d.cols[c].cells.splice(r, 1); if (last) { d.cols.splice(c, 1); delete d.cols[0].k; delete d.cols.at(-1).k; } }; if (!could(cut)) return toast('Hier hält das Modul die Ecke'); // ohne Flügel ist das Eckfeld wieder ein gewöhnliches Fach
   remember(); select(null); S.open.delete(`${r} ${c}`); engine.x.set_open(r, c, 0); cut(S.d); trim(c);
-  if (last) { if (side === 2 || c === 0) S.x0 += w; else if (!side) engine.x.shift_right_of(xr - .002, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
+  if (last) { if (side === 2 || c === 0) S.x0 += w; if (side || c) engine.x.shift_from(c, -w); engine.x.shift_open(c, -1); moveOpen((a, b) => b === c ? null : `${a} ${b > c ? b - 1 : b}`); }
   audio.whoosh(false); apply(2); opens(); refresh();
 }
 function swap(r, c) { const m = S.d.cols[c].cells[r], t = type(); if (S.d.cols[c].k) return toast('Das Eckfeld bleibt offen'); if (S.row === 3) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (!could(d => { d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; })) return toast('An der Ecke würden sich die Griffe stoßen'); if (S.d.cols[c].w !== mod().w) return toast(`Wähle dafür ein ${S.d.cols[c].w}er-Modul`); if (m.t === t && m.m === S.mat && m.c === S.color) return toast('Dieses Modul steht schon hier. Blättere unten zu einem anderen.'); remember(); S.d.cols[c].cells[r] = { t, c: S.color, m: S.mat }; S.open.delete(`${r} ${c}`); opens(); audio.whoosh(); apply(2); select(null); refresh(); }
+/** Eine fertige Spalte auf die andere Breite umschalten. Wer gleich wieder zurückschaltet, bekommt seine Module unverändert zurück. */
+function widen(r, c) {
+  const q = S.d.cols[c], was = wid(q), p = D.decode(S.past.at(-1)?.c || ''), back = p?.cols[c] && p.cols[c].w !== q.w && D.encode({ ...p, cols: p.cols.map((k, i) => i === c ? q : k) }) === D.encode(S.d);
+  if (!could(d => D.widen(d, c))) return toast('Zwischen den beiden Ecken müssen es 80 cm bleiben');
+  release(); audio.unlock(); remember(); const made = back ? [] : D.widen(S.d, c); if (back) S.d.cols[c] = p.cols[c]; const w = S.d.cols[c].w, dx = wOf(c) - was, lost = made.find(([t]) => t < 9);
+  S.open.forEach(k => { if (+k.split(' ')[1] === c) S.open.delete(k); }); if (wing(c) === 2) S.x0 -= dx; engine.x.shift_from(c, dx); audio.whoosh(w > 40); navigator.vibrate?.(12); apply(2); opens(); S.bought = false; refresh(); select({ r, c }); status(`${w} cm breit`); setTimeout(refresh, 2200);
+  if (lost) toast(`„${D.TYPES[lost[0]].name}“ gibt es nur in 80 cm. Hier sitzt jetzt „${D.TYPES[lost[1]].name}“.`);
+}
 function toggleOpen(r, c) { release(); const k = `${r} ${c}`; S.open.has(k) ? S.open.delete(k) : S.open.add(k); engine.x.set_open(r, c, S.open.has(k) ? 1 : 0); audio.whoosh(S.open.has(k), .07); popover(); }
 function history(a, b) { const h = a.pop(); if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = h.c ? D.decode(h.c) : D.EMPTY(); holo.fast = !hollow(); S.x0 = h.x0; select(null); S.open.clear(); opens(); match(); audio.whoosh(false); apply(2); refresh(); }
 function load(d) { release(); remember(); S.d = d; S.x0 = centre(d); match(); look(); S.open.clear(); opens(); select(null); holo.fast = !hollow(); apply(hollow() ? 2 : 1); audio.whoosh(!hollow()); refresh(); }
@@ -362,7 +370,7 @@ function build() {
     if (shop.on && (q.view || q.mode || q.do)) { closeShop(); if (S[q.view]) return; }
     if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
     else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
-    else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), del: () => remove(r, c) })[q.p](); }
+    else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), wide: () => widen(r, c), del: () => remove(r, c) })[q.p](); }
     else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
       tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
       camera: () => { if (!blocked()) camera.open(); }, photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
@@ -426,10 +434,10 @@ function refresh() {
 /** Kleingedrucktes neben dem Namen eines Extras: was es kostet oder wo es passt */
 const extra = q => !isFoot(q) ? fits(q) ? 'auf 40 oder 80 cm' : 'passt hier nicht' : q.foot === (S.d.foot || 0) ? 'montiert' : !fits(q) ? 'nicht mit Ecke' : (n => `${n < 0 ? '−' : '+'}${euro(Math.abs(n))}`)(D.footPrice(S.d, q.foot));
 function popover() {
-  const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = cellAt(s), w = wOf(s.c), h = tall(m);
+  const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = cellAt(s), col = S.d.cols[s.c], w = wOf(s.c), h = tall(m);
   stage.select.position.set(...at(s.c, colX(s.c) + w / 2, levelY(s.r) + h / 2, .003)); stage.select.rotation.y = wing(s.c) ? -Math.PI / 2 : 0; stage.select.scale.set(w + .012, h + .012, 2 * Z + .02);
   const row = S.mode === 'color' && desk.matches ? D.COLORS.map(swatch).join('') : S.mode === 'mat' ? D.MATERIALS.map((q, i) => `<button class="tb" data-m="${i}" aria-pressed="${m.m === i}"><i class="chipm m${i}"></i>${q.name}</button>`).join('') : '';
-  p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? 'Schließen' : 'Öffnen'}</button>` : ''}${m.t === D.LOW ? '' : '<button class="tb" data-p="swap" data-i="swap">Tauschen</button>'}<button class="tb" data-p="del" data-i="trash">Entfernen</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
+  p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? 'Schließen' : 'Öffnen'}</button>` : ''}${m.t === D.LOW ? '' : '<button class="tb" data-p="swap" data-i="swap">Tauschen</button>'}${col.k ? '' : `<button class="tb" data-p="wide" data-i="wide" aria-label="Spalte auf ${120 - col.w} cm Breite umschalten">Auf ${120 - col.w} cm</button>`}<button class="tb" data-p="del" data-i="trash">Entfernen</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
 }
 
 // ---------- Fenster ----------

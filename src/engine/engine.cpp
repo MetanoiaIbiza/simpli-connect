@@ -303,9 +303,10 @@ EXPORT(set_feet) void set_feet(int kind, float x, float z, float speed) {
   if (speed <= 0) hopY = hopV = 0;
 }
 
-/** Spalten rücken zusammen oder machen Platz: Teile rechts von x verschieben, sichtbar bleibt es stetig. */
-EXPORT(shift_right_of) void shift_right_of(float x, float dx) {
-  for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].home.x > x) { parts[i].home.x += dx; parts[i].off.x -= dx; parts[i].p1.x += dx; }
+/** Spalte c wird um dx breiter, schmaler oder fällt weg: Was außen daran anschließt, rückt am Stück nach, sichtbar bleibt es stetig. In der Reihe heißt außen nach rechts, im Flügel nach vorn. Vor dem neuen Raster rufen. */
+EXPORT(shift_from) void shift_from(int c, float dx) {
+  int w = wing(G, c); float edge = w == 1 ? PZ + colX(G, c + 1) - colX(G, G.cr + 1) : w == 2 ? PZ + colX(G, G.cl) - colX(G, c) : colX(G, c + 1); V3 d = w ? V3{0, 0, dx} : V3{dx, 0, 0};
+  for (int i = 0; i < nparts; i++) { Part &p = parts[i]; if (!p.alive || (w && p.wing != w) || (w ? p.home.z : p.home.x) < edge - .002f) continue; p.home = p.home + d; p.off = p.off - d; p.p1 = p.p1 + d; }
 }
 
 /**
