@@ -127,7 +127,7 @@ const SMOOTH = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; 
   vec3 at(ivec2 p,float z){ return ahead((vec2(p)+.5)/rs)*z; }
   void main(){ ivec2 px=ivec2(gl_FragCoord.xy), M=ivec2(rs)-1; vec4 g=texelFetch(tG,px,0), e=texelFetch(tE,px,0), s=texelFetch(tS,px,0); oE=oS=vec4(0.); if(e.a<=0.) return; vec3 P=at(px,g.w); float l=lum(e.rgb), sg=e.a, m=lum(s.rgb);
     if(gap==1){ float v=0., k=0.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ ivec2 p=clamp(px+ivec2(x,y),ivec2(0),M); vec4 a=texelFetch(tE,p,0); if(a.a<=0.||dot(texelFetch(tG,p,0).xyz,g.xyz)<.9) continue; float q=lum(a.rgb), d=a.a<5.?abs(q-l)*1.2+q*.5/a.a:0.; v+=max(texelFetch(tS,p,0).a-q*q,0.)/a.a+d*d; k+=1.; } sg=sqrt(v/max(k,1.))+1e-4; }
-    float ev=gap==1?even:0., I=1./(sg*2.2+abs(l)*(.006+ev)+1e-4), J=1./(sg*3.+m*(.10+ev)+.004), w=0., u=0., q2=0.; vec3 A=vec3(0.), B=vec3(0.); float tol=1./(.004+.0022*g.w*float(gap));
+    float ev=gap==1?even:even*.35, I=1./(sg*2.2+abs(l)*(.006+ev)+1e-4), J=1./(sg*3.+m*(.10+ev)+.004), w=0., u=0., q2=0.; vec3 A=vec3(0.), B=vec3(0.); float tol=1./(.004+.0022*g.w*float(gap));
     for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ ivec2 p=px+ivec2(x,y)*gap; if(p.x<0||p.y<0||p.x>M.x||p.y>M.y) continue; vec4 a=texelFetch(tE,p,0); if(a.a<=0.) continue; vec4 h=texelFetch(tG,p,0); float n=max(dot(h.xyz,g.xyz),0.); n*=n; n*=n; n*=n; n*=n; n*=n; float d=abs(dot(g.xyz,at(p,h.w)-P))*tol, k=(x==0?1.:.55)*(y==0?1.:.55)*n*exp(-d*d); vec3 c=texelFetch(tS,p,0).rgb;
       float v=k*exp(-abs(lum(a.rgb)-l)*I), r=k*exp(-abs(lum(c)-m)*J); A+=a.rgb*v; w+=v; q2+=v*v; B+=c*r; u+=r; }
     oE=vec4(A/max(w,1e-5),max(sg*sqrt(q2)/max(w,1e-5),1e-5)); oS=vec4(B/max(u,1e-5),s.a); }`;
@@ -294,7 +294,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
     traceU.tG.value = Gb[0].textures[0]; traceU.tC.value = Gb[0].textures[1]; traceU.tD.value = Gb[0].depthTexture; U.hG.value = Gb[1].textures[0]; U.hE.value = H[1].textures[0]; if (fresh) { R.setRenderTarget(H[1]); R.setClearColor(0, 0); R.clear(); R.setClearColor(0, 1); }
     const run = (p, t) => { R.setRenderTarget(t); R.render(p, quadCam); }; traceU.spp.value = LEVEL[level][1]; run(trace[i], T);
     gathU.tE.value = T.textures[0]; gathU.tS.value = T.textures[1]; gathU.pG.value = Gb[1].textures[0]; gathU.pE.value = H[1].textures[0]; gathU.pS.value = H[1].textures[1]; gathU.cap.value = moved ? 12 : s.rest ? 200 : 40; gathU.capS.value = turn > .004 ? 14 : gathU.cap.value; run(gath, H[0]);
-    smU.even.value = .5 * Math.max(0, 1 - w / res.value.x); let a = H[0]; for (let k = 0; k < LEVEL[level][2]; k++) { const b = S[k & 1]; smU.tE.value = a.textures[0]; smU.tS.value = a.textures[1]; smU.gap.value = 1 << k; run(smooth, b); a = b; }
+    smU.even.value = Math.max(.11, .5 * Math.max(0, 1 - w / res.value.x)); let a = H[0]; for (let k = 0; k < LEVEL[level][2]; k++) { const b = S[k & 1]; smU.tE.value = a.textures[0]; smU.tS.value = a.textures[1]; smU.gap.value = 1 << k; run(smooth, b); a = b; }
     F.ryG.value = Gb[0].textures[0]; F.ryE.value = a.textures[0]; F.ryS.value = a.textures[1]; F.ryR.value.set(w, h, w / res.value.x, h / res.value.y); U.hG.value = Gb[0].textures[0]; U.hE.value = H[0].textures[0]; U.hR.value.set(w, h); U.hV.value.copy(now); prev.copy(now); F.rayK.value = fade = Math.min(1, fade + s.dt * 3.5); fresh = false; R.setRenderTarget(old); R.shadowMap.autoUpdate = shadows; return true;
   }
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
