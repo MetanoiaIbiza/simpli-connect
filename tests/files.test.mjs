@@ -29,7 +29,7 @@ function native(d) {
     grid: rows.map((row, r) => row.map((q, col) => q.type === 'empty' ? { id: `cell-${r}-${col}`, row: r, col, type: pick(['empty', 'ghost']) } : { id: `cell-${r}-${col}`, row: r, col, type: BACK[q.type] ?? q.type, ...(q.color === 'weiss' && rnd(2) ? {} : { color: q.color }), ...(q.material === 'glass' ? { shelfMaterial: 'glas', glassFinish: glass[q.glassFinish] } : rnd(2) ? { shelfMaterial: 'metall' } : {}) })) };
 }
 test('Gerade Entwürfe von früher öffnen Modul für Modul gleich, egal wie sie eingepackt sind', () => {
-  for (const code of [...CODES.filter(c => !D.bent(D.decode(c))), 'A530e30A530e30', 'B430430e30', 'A130230330430']) for (const wrap of [v => v, v => ({ format: 'simpli', version: 3, state: { config: v } }), v => ({ design: v })]) assert.equal(D.encode(read(JSON.stringify(wrap(native(D.decode(code))))).designs[0]), code);
+  for (const code of [...CODES.filter(c => !D.bent(D.decode(c))), 'A530e30A530e30', 'B430430e30', 'A130230330430']) for (const wrap of [v => v, v => ({ format: 'simpli-connect', version: 1, config: v }), v => ({ format: 'simpli', version: 3, state: { config: v } }), v => ({ design: v })]) assert.equal(D.encode(read(JSON.stringify(wrap(native(D.decode(code))))).designs[0]), code);
   for (let i = 0; i < 80; i++) { const d = random(rnd(3)); assert.equal(D.encode(read(JSON.stringify(native(d))).designs[0]), D.encode(d)); }
 });
 test('Früher galten Farbe und Glas oft für das ganze Möbel', () => {
@@ -62,9 +62,20 @@ test('Links und Codes von früher und heute', () => {
   assert.deepEqual(read(`${url}#reference=${b64}`).designs, [d]); for (const q of '#?') assert.deepEqual(read(`${url}${q}eckentwurf=${encodeURIComponent(JSON.stringify(D.toCorner(e)))}`).designs, [e]);
   for (const code of CODES) for (const text of [code, `#m-${code}`, ` https://x.test/?intro=0#m-${code}\n`]) assert.equal(D.encode(read(text).designs[0]), code);
 });
+test('Der Knopf „Teilen“ von früher gab bei geraden Möbeln das ganze Raster mit', () => {
+  const url = 'https://simpli-connect.com/konfigurator/', pack = v => Buffer.from(JSON.stringify(v)).toString('base64');
+  for (let i = 0; i < 60; i++) { const d = random(rnd(3)), text = pack(native(d)); for (const t of [text.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''), text, encodeURIComponent(text)]) assert.equal(D.encode(read(`${url}#design=${t}`).designs[0]), D.encode(d)); }
+  const v = native(D.decode('A530A430430A530530A630')); v.grid.forEach(row => { row[1] = { ...row[1], type: 'empty' }; }); assert.deepEqual(read(`${url}#design=${pack(v)}`).designs.map(D.encode), ['A530530A630', 'A530']);
+});
+test('Ein kaputter Link sagt, dass es am Link liegt', () => {
+  const url = 'https://simpli-connect.com/konfigurator/', bad = /^Error: Dieser Entwurfslink ist ungültig oder unvollständig$/, v = native(D.decode('A530A530')), pack = (key, f) => { const q = structuredClone(v); f(q); return `${url}#${key}=${Buffer.from(JSON.stringify(q)).toString('base64url')}`; };
+  for (const text of ['#design=', '#design=abc', '#design=%', '#reference=abc', '#eckentwurf=%7B', '#eckentwurf=%7B%7D', '#m-', '#m-A5', '#m-A530K0', '#m-A530x']) assert.throws(() => read(url + text), bad, text);
+  const whole = pack('design', () => {}); assert.equal(D.encode(read(whole).designs[0]), 'A530A530'); for (const n of [1, 40, 200]) assert.throws(() => read(whole.slice(0, -n)), bad); for (const key of ['design', 'reference']) assert.throws(() => read(pack(key, q => { q.columnWidths[0] = 99; })), bad);
+  assert.throws(() => read(pack('design', q => { q.grid[0].forEach(c => { c.type = 'empty'; }); })), /^Error: Der Entwurf ist leer$/); for (const text of [url, `${url}?utm=design`, `${url}#shop`]) assert.throws(() => read(text), /Darin steckt kein Simpli-Entwurf/);
+});
 test('Fremde und kaputte Dateien bekommen einen verständlichen Satz', () => {
   const none = /Darin steckt kein Simpli-Entwurf/, v = native(D.decode('A530A530')), change = f => { const q = structuredClone(v); f(q); return JSON.stringify(q); };
-  for (const text of ['', 'Hallo', '{}', '[]', 'null', '7', '"A530"x', '{"grid":[]}', '{"grid":[[1]],"columnWidths":[75]}', 'https://simpli-connect.com/', 'https://simpli-connect.com/#reference=abc', JSON.stringify({ grid: {}, columnWidths: 'x' }), change(q => { q.columnWidths[0] = 99; }), change(q => { q.grid[0][0].type = 'constructor'; }), change(q => { q.grid[0][0].color = 'lila'; }), change(q => { q.grid[0][0].glassFinish = 'constructor'; q.grid[0][0].shelfMaterial = 'glas'; })]) assert.throws(() => read(text), none, text);
+  for (const text of ['', 'Hallo', '{}', '[]', 'null', '7', '"A530"x', '{"grid":[]}', '{"grid":[[1]],"columnWidths":[75]}', 'https://simpli-connect.com/', JSON.stringify({ grid: {}, columnWidths: 'x' }), change(q => { q.columnWidths[0] = 99; }), change(q => { q.grid[0][0].type = 'constructor'; }), change(q => { q.grid[0][0].color = 'lila'; }), change(q => { q.grid[0][0].glassFinish = 'constructor'; q.grid[0][0].shelfMaterial = 'glas'; })]) assert.throws(() => read(text), none, text);
   assert.throws(() => read(change(q => { q.grid[0].forEach(c => { c.type = 'empty'; }); })), /ist leer/); const air = native(D.decode('A530530')); air.grid[1][0].type = 'empty'; assert.throws(() => read(JSON.stringify(air)), /ohne Halt/);
   const wide = native({ cols: Array.from({ length: 25 }, () => ({ w: 80, cells: [{ t: 4, c: 3, m: 0 }] })) }); assert.throws(() => read(JSON.stringify(wide)), /25 Spalten.*bis zu 24/); assert.throws(() => read(change(q => { q.columnWidths[0] = 38; })), /Spaltenbreite/); assert.ok(LIMIT >= toFile({ cols: Array.from({ length: 24 }, () => ({ w: 80, cells: Array(10).fill({ t: 4, c: 3, m: 3 }) })) }, 'x').length);
 });
@@ -72,9 +83,16 @@ test('Fremde und kaputte Dateien bekommen einen verständlichen Satz', () => {
 // ---------- Stückliste ----------
 test('Die Tabelle hat jede Position, rechnet auf und öffnet in Excel ohne Umwege', () => {
   for (const code of ['A830A730', 'A530530A530530e30A530530', 'K5A430A430', 'A530530B430430A530530F2']) {
-    const d = D.decode(code), b = D.bom(d), text = csv(d); assert.equal(text[0], '\uFEFF'); assert.ok(text.endsWith('\r\n')); const rows = text.slice(1).trimEnd().split('\r\n').map(r => r.slice(1, -1).split('";"')), num = v => +v.replace(',', '.'); assert.ok(rows.every(r => r.length === 7), code);
-    const goods = rows.slice(1, 1 + b.items.length), last = rows.at(-1); assert.deepEqual(goods.map(r => r[0]), b.items.map(i => i.id)); for (const r of goods) assert.ok(Math.abs(num(r[2]) * num(r[4]) - num(r[5])) < .011, r.join()); assert.equal(Math.round(goods.reduce((n, r) => n + num(r[5]) * 100, 0)), Math.round(num(last[5]) * 100)); assert.equal(num(last[5]), D.cost(d).sum); assert.doesNotMatch(text, /undefined|NaN|\d\.\d/);
+    const d = D.decode(code), b = D.bom(d), text = csv(d, [1.5236, .8266, .4]); assert.equal(text[0], '\uFEFF'); assert.ok(text.endsWith('\r\n')); const rows = text.slice(1).trimEnd().split('\r\n').map(r => r.slice(1, -1).split('";"')), num = v => +v.replace(',', '.'); assert.ok(rows.every(r => r.length === 11), code);
+    const goods = rows.slice(1, 1 + b.items.length), end = 1 + b.items.length + D.asked(d).length, last = rows[end]; assert.deepEqual(goods.map(r => r[0]), b.items.map(i => i.id)); for (const r of goods) assert.ok(Math.abs(num(r[2]) * num(r[8]) - num(r[9])) < .011, r.join()); assert.equal(Math.round(goods.reduce((n, r) => n + num(r[9]) * 100, 0)), Math.round(num(last[9]) * 100)); assert.equal(num(last[9]), D.cost(d).sum); assert.doesNotMatch(text, /undefined|NaN|\d\.\d/);
+    for (const [, name, sets, , each, need, get, spare] of goods) { assert.equal(num(sets) * num(each), num(get), name); assert.equal(num(get) - num(need), num(spare), name); assert.ok(num(spare) >= 0, name); } assert.deepEqual(rows.slice(end + 1, end + 4).map(r => r.slice(0, 4)), [['', '', '', ''], ['Außenmaße', 'Breite in cm', 'Höhe in cm', 'Tiefe in cm'], ['', '152,4', '82,7', '40']]);
     const open = D.cost(d).open; assert.equal(/Preis auf Anfrage/.test(text), open); assert.match(last[1], open ? /^Bekannte Teile/ : /^Gesamt/); assert.equal(/Durchgangsbohrung, in den Sets/.test(text), open);
   }
-  assert.match(csv(D.decode('A830A730')), /"SIM018";[^\r]*;"1,5";"Set"/); // ein halbes Schubladenset
+  assert.match(csv(D.decode('A830A730'), [1, 1, 1]), /"SIM018";[^\r]*;"1,5";"Set";"2";"3";"3";"0"/); assert.match(csv(D.decode('K5A430A430'), [1, 1, 1]), /"SIM010-yellow";[^\r]*;"2";"Set";"2";"3";"4";"1"/); // ein halbes Schubladenset, eine Seitenwand bleibt übrig
+});
+test('Unter den Teilen steht, welches Modul wo sitzt', () => {
+  const list = code => { const l = csv(D.decode(code), [1, 1, 1]).trimEnd().split('\r\n').map(r => r.slice(1, -1).split('";"').join('|').replace(/\|+$/, '')); return l.slice(l.findIndex(r => /^Modul\|/.test(r))); };
+  assert.deepEqual(list('A530B402e30'), ['Modul|Farbe / Oberfläche|Spalte von links|Ebene von unten|Rasterbreite in cm|Rasterhöhe in cm', 'Klappe|Gelb|1|1|75|38', 'Offenes Fach|Klarglas|2|1|38|38', 'Aufsatz 20 cm|Gelb|2|2|38|20']);
+  assert.deepEqual(list('A530D430A430A460C400A530'), ['Modul|Farbe / Oberfläche|Reihe|Spalte von links|Ebene von unten|Rasterbreite in cm|Rasterhöhe in cm', 'Klappe|Gelb|Linker Flügel|1|1|75|38', 'Eckfeld|Gelb|Vorn|1|1|38|38', 'Offenes Fach|Gelb|Vorn|2|1|75|38', 'Offenes Fach|Rot|Vorn|3|1|75|38', 'Eckfeld|Weiß|Vorn|4|1|38|38', 'Klappe|Gelb|Rechter Flügel|1|1|75|38']);
+  assert.deepEqual([...new Set(list('A430C430A430G430A430').slice(1).map(r => r.split('|')[2]))], ['Vorn', 'Flügel rechts 1', 'Flügel rechts 2']); for (const code of CODES) assert.equal(list(code).length - 1, D.decode(code).cols.reduce((n, q) => n + q.cells.length, 0), code);
 });

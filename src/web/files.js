@@ -1,6 +1,6 @@
 // Entwurf und Stückliste als Datei. Liest auch Dateien und Links aus dem früheren Konfigurator.
 import * as D from './design.js';
-import { toCornerChain } from '../domain/reference-bom.mjs'; import { T, LANG, known } from './i18n.js';
+import { toCornerChain } from '../domain/reference-bom.mjs'; import { runs, runOf } from './chain.js'; import { T, LANG, known } from './i18n.js';
 
 /** Größte Entwurfsdatei in Bytes, wie im früheren Konfigurator */
 export const LIMIT = 150000;
@@ -26,7 +26,7 @@ function straight(all) {
   const old = all.material === undefined, up = l => old ? [...l].reverse() : l, grid = up(all.grid), high = up(all.rowHeights || grid.map(() => 38)), parts = []; let part = null, lost = 0, flat = false;
   all.columnWidths.forEach((w, i) => {
     const q = { w: w > 60 ? 80 : 40, cells: [] }; let gap = false; if (![38, 40, 75, 80].includes(w)) fail(NONE);
-    grid.forEach((row, r) => { if (!full(row[i])) gap = true; else if (gap) fail(T('In der Datei schwebt ein Modul ohne Halt')); else if (D.lifted(q)) lost++; else { q.cells.push(cell(row[i], all, old, high[r] === 20)); if (high[r] > 40) flat = true; } });
+    grid.forEach((row, r) => { if (!full(row[i])) gap = true; else if (gap) fail(T('Im Entwurf schwebt ein Modul ohne Halt')); else if (D.lifted(q)) lost++; else { q.cells.push(cell(row[i], all, old, high[r] === 20)); if (high[r] > 40) flat = true; } });
     if (all.top20?.[i]) q.cells.push(cell(all.top20[i], all, old, true));
     if (!q.cells.length) part = null; else { if (!part) parts.push(part = { cols: [] }); part.cols.push(q); }
   });
@@ -54,26 +54,37 @@ function find(v, deep = 6) {
   if (!v || typeof v !== 'object' || !deep) return null; if (v.layout === 'corner' || Array.isArray(v.grid) && Array.isArray(v.columnWidths)) return v;
   for (const q of Object.values(v)) { const f = find(q, deep - 1); if (f) return f; } return null;
 }
+/** Link auf ein Möbel: heute #m- und der Kurzcode, früher das ganze Raster, bei Ecken als Text, sonst verpackt (Base64) */
+export const LINK = /#m-|[#?&](reference|design|eckentwurf)=([^&#\s]*)/;
 /** Liest Datei, Link oder Code. designs: die Möbel darin, das größte zuerst. lost: Aufsätze, die es so nicht gibt und die deshalb fehlen. flat: Ein doppelt hohes Fach von früher ist jetzt 40 cm hoch.
  *  Geht es nicht, sagt der Fehler in einem Satz, warum. */
 export function read(text) {
   text = String(text).replace(/^\uFEFF/, '').trim(); const one = d => ({ designs: [d], lost: 0, flat: false }), own = D.decode(text); if (own) return one(own);
-  const link = /[#?&](reference|eckentwurf)=([^&#\s]+)/.exec(text); let v;
-  try { v = JSON.parse(!link ? text : link[1] === 'reference' ? atob(link[2].replace(/-/g, '+').replace(/_/g, '/')) : decodeURIComponent(link[2])); } catch { fail(NONE); }
-  const mine = typeof v?.code === 'string' && D.decode(v.code), all = find(v); if (mine) return one(mine); if (!all) fail(NONE);
+  const link = LINK.exec(text), [, kind, load] = link || [], none = link ? T('Dieser Entwurfslink ist ungültig oder unvollständig') : NONE; let v;
+  try { v = JSON.parse(!kind ? text : kind === 'eckentwurf' ? decodeURIComponent(load) : atob(decodeURIComponent(load).replace(/-/g, '+').replace(/_/g, '/'))); } catch { fail(none); }
+  const mine = typeof v?.code === 'string' && D.decode(v.code), all = find(v); if (mine) return one(mine); if (!all) fail(none);
   try {
-    const { parts, ...r } = all.layout === 'corner' ? corner(all) : straight(all); if (!parts.length) fail(T('Der Entwurf in der Datei ist leer'));
+    const { parts, ...r } = all.layout === 'corner' ? corner(all) : straight(all); if (!parts.length) fail(T('Der Entwurf ist leer'));
     return { ...r, designs: parts.map(d => { const n = d.cols.length; if (n > D.MAX_COLS) fail(T`Der Entwurf hat ${n} Spalten, hier gehen bis zu ${D.MAX_COLS}`); r.lost += D.tidy(d).length; D.bom(d); return D.decode(D.encode(d)) || fail(NONE); }), lost: r.lost };
-  } catch (e) { return fail(e.plain ? e.message : e.name === 'ConfigValidationError' && known(e.message) ? T(e.message) : NONE); }
+  } catch (e) { return fail(e.plain && e.message !== NONE ? e.message : e.name === 'ConfigValidationError' && known(e.message) ? T(e.message) : none); }
 }
 
 // ---------- Stückliste ----------
 const [SPLIT, DOT] = LANG === 'de' ? [';', ','] : [',', '.'], money = v => v.toFixed(2).replace('.', DOT), amount = v => String(v).replace('.', DOT);
-/** Stückliste als Tabelle für Excel und Co.: Trennzeichen und Komma so, wie Excel sie in der Sprache erwartet, und die Kennung am Anfang, damit Umlaute stimmen */
-export function csv(d) {
-  const b = D.bom(d), open = b.totalPrice === null, rows = [[T('Artikel'), T('Bezeichnung'), T('Menge'), T('Einheit'), T('Einzelpreis in EUR'), T('Summe in EUR'), T('Hinweis')],
-    ...b.items.map(i => [i.id, T(i.name), amount(i.quantity), i.packSize > 1 ? T('Set') : T('Stück'), money(i.pricePerUnit), money(i.total), i.manufacturingPieces ? T`${i.standardPieces} Standardstangen und ${i.manufacturingPieces} Stangen mit Durchgangsbohrung, in den Sets enthalten` : i.usage.map(u => `${T(u.label)}: ${amount(u.quantity)}`).join(' / ')]),
-    ...D.asked(d).map(([name, n]) => ['', T(name), amount(n), T('Stück'), '', '', T('Preis auf Anfrage')]),
-    ['', open ? T('Bekannte Teile inkl. 19 % MwSt.') : T('Gesamt inkl. 19 % MwSt., zzgl. Versand'), '', '', '', money(open ? b.knownSubtotal : b.totalPrice), '']];
-  return '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(SPLIT)).join('\r\n') + '\r\n';
+/** Name der Reihe i eines Eckmöbels: Die Grundreihe steht vorn, alle anderen sind Flügel. Gibt es auf einer Seite mehrere, zählen sie von der Mitte nach außen. */
+function wing(R, i) {
+  const left = i < R.base, k = Math.abs(i - R.base), one = (left ? R.base : R.length - 1 - R.base) < 2; if (!k) return T('Vorn');
+  return left ? one ? T('Linker Flügel') : T`Flügel links ${k}` : one ? T('Rechter Flügel') : T`Flügel rechts ${k}`;
+}
+/** Stückliste als Tabelle für Excel und Co.: Trennzeichen und Komma so, wie Excel sie in der Sprache erwartet, und die Kennung am Anfang, damit Umlaute stimmen.
+ *  Unter den Teilen stehen die Außenmaße und, welches Modul wo sitzt. size: Breite, Höhe und Tiefe in Metern */
+export function csv(d, size) {
+  const b = D.bom(d), open = b.totalPrice === null, R = runs(d), bent = D.bent(d), rows = [[T('Artikel'), T('Bezeichnung'), T('Menge'), T('Einheit'), T('Stück je Einheit'), T('Benötigte Stück'), T('Gelieferte Stück'), T('Übrige Stück'), T('Einzelpreis in EUR'), T('Summe in EUR'), T('Hinweis')],
+    ...b.items.map(i => [i.id, T(i.name), amount(i.quantity), i.packSize > 1 ? T('Set') : T('Stück'), i.packSize, i.requiredPieces, i.totalPieces, i.totalPieces - i.requiredPieces, money(i.pricePerUnit), money(i.total), i.manufacturingPieces ? T`${i.standardPieces} Standardstangen und ${i.manufacturingPieces} Stangen mit Durchgangsbohrung, in den Sets enthalten` : i.usage.map(u => `${T(u.label)}: ${amount(u.quantity)}`).join(' / ')]),
+    ...D.asked(d).map(([name, n]) => ['', T(name), amount(n), T('Stück'), '', '', '', '', '', '', T('Preis auf Anfrage')]),
+    ['', open ? T('Bekannte Teile inkl. 19 % MwSt.') : T('Gesamt inkl. 19 % MwSt., zzgl. Versand'), '', '', '', '', '', '', '', money(open ? b.knownSubtotal : b.totalPrice)],
+    [], [T('Außenmaße'), T('Breite in cm'), T('Höhe in cm'), T('Tiefe in cm')], ['', ...size.map(v => amount(Math.round(v * 1000) / 10))],
+    [], [T('Modul'), T('Farbe / Oberfläche'), ...(bent ? [T('Reihe')] : []), T('Spalte von links'), T('Ebene von unten'), T('Rasterbreite in cm'), T('Rasterhöhe in cm')],
+    ...d.cols.flatMap((q, c) => { const i = runOf(R, c); return q.cells.map((m, r) => [q.k ? T('Eckfeld') : D.TYPES[m.t].name, (m.m ? D.MATERIALS[m.m] : D.COLORS[m.c]).name, ...(bent ? [wing(R, i)] : []), c - R[i].from + 1, r + 1, q.w === 80 ? 75 : 38, m.t === D.LOW ? 20 : 38]); })];
+  return '\uFEFF' + rows.map(r => rows[0].map((_, i) => r[i] ?? '').map(v => `"${String(v).replace(/"/g, '""')}"`).join(SPLIT)).join('\r\n') + '\r\n';
 }
