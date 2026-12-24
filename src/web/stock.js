@@ -7,12 +7,12 @@ const bytes = s => { const t = atob(s), a = new Uint8Array(t.length); for (let i
 
 /** Mittlere Farbe eines Bildes, für die Körper im verfolgten Licht */
 const tones = new WeakMap();
-export function toneOf(t) { if (!t?.image) return [1, 1, 1]; let q = tones.get(t); if (q) return q; q = [.6, .6, .6]; try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; q = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) q[k] += (d[i + k] / 255) ** 2 / 64; } catch { /* kein Bild: Mittelwert */ } tones.set(t, q); return q; }
+export function toneOf(t) { if (!t?.image) return [1, 1, 1]; let q = tones.get(t); if (q) return q; q = [.6, .6, .6]; try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'medium'; /* sonst zählen beim entpackten Bild nur 64 einzelne Punkte */ x.drawImage(t.image, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; q = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) q[k] += (d[i + k] / 255) ** 2 / 64; } catch { /* kein Bild: Mittelwert */ } tones.set(t, q); return q; }
 
 /** fine: starke Grafikkarte. Sonst kommen große Bilder in halber Größe in den Speicher. */
 export function createStock(R, fine) {
   const IN = globalThis.ZIMMER, BASE = globalThis.ZIMMER_BASE || 'zimmer/', shelf = new Map(), aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
-  // Ein großes Bild zu entpacken dauert auf dem Handy so lange wie zehn Bilder der Bühne. Chromium macht das nebenher, alle anderen Browser und die einzelne Datei nehmen den geraden Weg.
+  // Ein Bild mit 2048 Punkten zu entpacken hält die Bühne auf einem schnellen PC rund 50 ms an. Chromium macht das nebenher, alle anderen Browser und die einzelne Datei nehmen den geraden Weg.
   const AHEAD = !IN && typeof createImageBitmap === 'function' && !!navigator.userAgentData;
   const json = n => IN ? IN[n] ? Promise.resolve(IN[n]) : Promise.reject() : fetch(BASE + n).then(r => r.ok ? r.json() : Promise.reject());
   const image = n => new Promise((ok, no) => { const i = new Image(); if (/^https?:/.test(BASE)) i.crossOrigin = 'anonymous'; i.onload = () => (i.decode && !AHEAD ? i.decode().catch(() => {}) : Promise.resolve()).then(() => ok(i)); i.onerror = no; i.src = IN ? IN[n] || 'data:,' : BASE + n; });
