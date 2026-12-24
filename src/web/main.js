@@ -31,7 +31,8 @@ async function boot() {
   let span = innerWidth; addEventListener('resize', () => { measure(); if (ready && span !== innerWidth) refresh(); span = innerWidth; }); desk.addEventListener('change', measure); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure(); snug();
   apply(direct ? 3 : 1); if (S.bullet && !calm && !direct && S.d.cols.some(q => q.cells.some(m => D.hasFront(m.t)))) { S.hold = true; engine.x.jump_hover(1); holdUntil = 13; } if (calm) { engine.x.rebuild(3, 0, 0); }
   if (from) stage.view.yaw = calm ? stage.view.tyaw : stage.view.tyaw - 1.23; else if (calm || direct) { holo.drive = 1; stage.view.yaw = stage.view.tyaw; } else { dolly = { t: 0, p: 0, rate: 1 }; holo.town = true; } kinoClass(); refresh(); if (!calm && self === top && matchMedia('(pointer:coarse)').matches) tilt.auto().then(on => setTimeout(() => { $('#tilt').hidden = tilt.on; snug(); }, on ? 1600 : 0)); shown = price - .01;
-  if (dolly) { dollyTo(.6); step(.02); cam(.02); draw(.02); dollyTo(0); stage.view.first = true; } // einmal alles zeichnen, damit der Einstieg nicht stockt
+  await stage.prepare(S.day, !direct); // einmal alles zeichnen, damit der Einstieg nicht stockt
+  if (dolly) { dollyTo(.6); step(.02); cam(.02); draw(.02); dollyTo(0); } else { const v = { ...stage.view }; cam(1e-4); draw(1e-4); Object.assign(stage.view, v); } stage.view.first = true;
   ready = true; built(); begin(); if (direct) openShop(); else if (from && /[?&]ar\b/.test(location.search)) camera.open(false);
 }
 /** Extras: der 20er-Aufsatz und die Füße. foot: Nummer in D.FEET */

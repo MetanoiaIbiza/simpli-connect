@@ -46,7 +46,7 @@ const rayAt = own => `
 export const RAY_AT = rayAt(false);
 
 export function createRooms(ctx) {
-  const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier } = ctx, big = tier ? [512, 256] : [384, 192];
+  const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, make, geo, tier } = ctx, big = tier ? [512, 256] : [384, 192];
   const card = () => ({ n: 0, cold: 0, cur: rt(...big, { depthBuffer: false }), nxt: rt(...big, { depthBuffer: false }) }), full = card(), empty = card(), leaf = leaves(), surf = createSurfaces(R);
   const U = { R0: { value: new V3(-2.4, 0, ZW) }, R1: { value: new V3(1.9, 2.72, 4.9) }, wO: { value: new V3() }, wU: { value: new V3(0, 0, 1.6) }, wV: { value: new V3(0, 2, 0) }, wN: { value: new V3(1, 0, 0) }, wG: { value: new V4(2, 3, .02, .02) }, sunP: { value: new V3(-9, 6, 9) }, sunC: { value: new THREE.Color(0, 0, 0) }, wind: { value: new V2() }, leafK: { value: .8 }, leafT: { value: leaf }, lm: { value: full.cur.texture }, lm0: { value: empty.cur.texture }, hp: { value: new V2(.5 / big[0], .5 / big[1]) }, skyT: { value: new THREE.Color() }, real: { value: 1 }, flip: { value: 1 }, sunOn: { value: 0 }, mid: { value: new V3() }, cP: { value: Array.from({ length: 6 }, () => new V4(0, 0, 0, 0)) }, cK: { value: Array.from({ length: 6 }, () => new V3(1, 0, 0)) }, conT: { value: null }, rugB: { value: new V4(0, 0, 0, 0) } };
   const rays = { ryG: { value: null }, ryE: { value: null }, ryS: { value: null }, ryR: { value: new V4(1, 1, 1, 1) }, rayK: { value: 0 }, rayD: { value: 0 }, atelier: { value: 0 } }, rugC = { value: new THREE.Color(.5, .5, .5) };
@@ -173,7 +173,7 @@ export function createRooms(ctx) {
     glaze(); yield; furnish(); stock.keep(names); first = true; dirty = true; dark(); day = null; style = id;
   }
   /** Dateien eines Stils holen. Dauert es zu lange, geht es mit gerechneten Oberflächen los, und die Fotos kommen nach. */
-  const asked = {}, load = id => { asked[id] ||= performance.now(); return stock.load(needs(id)); }, ready = id => stock.ready(needs(id)) || performance.now() - (asked[id] ?? 1e12) > 8000, fuller = () => lean && !!style && stock.whole(needs(style));
+  const asked = {}, load = id => { asked[id] = performance.now(); return stock.load(needs(id)); }, ready = id => stock.ready(needs(id)) || performance.now() - (asked[id] ?? 1e12) > 8000, fuller = () => lean && !!style && stock.whole(needs(style));
   let todo = null, trash = []; const wear = id => { todo = outfit(id); }, work = all => { while (todo) { if (todo.next().done) todo = null; else if (!all) break; } return !!todo; }, dress = id => { wear(id); work(true); };
   /** Alte Teile weg. Die Materialien bleiben bis zum nächsten Umzug, sonst müssten ihre Programme neu gebaut werden. */
   const clear = p => { p.traverse(o => { const q = o.geometry; if (q && q !== plane && (!q.attributes.wear || q.userData.own)) q.dispose(); /* gescannte Formen gehören dem Lager */ if (o.material && o.material !== view) trash.push(o.material); }); p.clear(); };
@@ -383,8 +383,8 @@ export function createRooms(ctx) {
   /** Zerlegt schweben die Teile einzeln: Der Kasten des Möbels hält dann kein Licht mehr auf. Ebenso mit Strahlen: Die Karte zeigt das leere Zimmer, den Schatten rechnen sie genau */
   const air = on => { if (on === loft) return; loft = on; tall.forEach((y, i) => { G.by.value[i] = on ? 0 : y; }); settle(6); };
   const solids = (list, all) => { wait = list; wait.all = all; }, land = () => { if (!wait) return; const l = wait; wait = null; cols = l.all; let same = true; G.bx.value.forEach((v, i) => { const b = l[i], y = b ? b[4] : 0; if (tall[i] !== y || b && (v.x !== b[0] || v.y !== b[1] || v.z !== b[2] || v.w !== b[3] || Math.abs(G.bc.value[i].r - b[5][0]) + Math.abs(G.bc.value[i].g - b[5][1]) + Math.abs(G.bc.value[i].b - b[5][2]) > .01)) same = false; if (b) { v.set(b[0], b[1], b[2], b[3]); G.bc.value[i].setRGB(...b[5]); } tall[i] = y; G.by.value[i] = loft ? 0 : y; }); if (!same) settle(6); };
-  /** Programme im Leerlauf bauen, damit der erste Blick ins Zimmer nicht stockt */
-  const compile = (cam, target) => { const old = R.getRenderTarget(); R.setRenderTarget(full.cur); R.compile(gather, quadCam); R.setRenderTarget(target); R.compileAsync(g, cam, scene).catch(() => {}); R.setRenderTarget(old); };
+  /** Programme im Leerlauf übersetzen, damit der erste Blick ins Zimmer nicht stockt. Gibt eine Frage zurück: Sind sie fertig? */
+  const compile = (cam, target) => { const a = make(gather, quadCam, full.cur), b = make(g, cam, target, scene); return () => a() && b(); };
   return { g, U, G, rays, rugC, sky: view, things, face, air, get ev() { return S?.ev?.[day ? 0 : 1] ?? 1; }, tone, light, stir, load, ready, fuller, rest, stock, dress, wear, work, compile, layout, lamps, mirrorWorld, peek, sunny, solids, land, first() { first = true; }, reset() { envT = null; if (style) dress(style); }, get laid() { return !!style && !first; }, get count() { return full.n; }, get style() { return style; } };
 }
 /** Fußleiste mit kleiner Fase, 1 m lang */

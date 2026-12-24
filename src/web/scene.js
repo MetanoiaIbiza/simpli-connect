@@ -19,7 +19,7 @@ export async function createStage(canvas, engine, assets, tier) {
   let pm = new THREE.PMREMGenerator(R);
   const env = { night: studio(pm, false), day: studio(pm, true) };
   /** Holt das Handy den Grafikspeicher zurück (App gewechselt, Speicher knapp), entsteht das Licht danach neu */
-  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); rays.reset(); });
+  canvas.addEventListener('webglcontextrestored', () => { pm = new THREE.PMREMGenerator(R); env.night = studio(pm, false); env.day = studio(pm, true); lightPhoto(); rooms.reset(); rays.reset(); kept.clear(); kleinAsk = built = null; if (prep > 2) rooms.g.visible ? prep = 4 : order(); });
   scene.environment = carScene.environment = env.night;
 
   // ---------- Bauteile ----------
@@ -249,10 +249,14 @@ export async function createStage(canvas, engine, assets, tier) {
   // ---------- Bildkette: Szene, Unschärfe hinten im Karussell, Lichtschein, Ausgabe ----------
   const main = rt(4, 4, { samples: 4 }), soft = rt(4, 4), bloom = rt(4, 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), pass = (u, f, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: FSQ, fragmentShader: 'varying vec2 vUv;\n' + f, depthTest: false, depthWrite: false, ...o })); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); s.u = u; return s; };
-  rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, geo, tier }); flips.push(rooms.g); Object.assign(floorU, rooms.rays);
-  const rays = createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, main, res, boxes: { area, areas }, tier }); Object.assign(floorU, rays.panels.U); const klein = Object.assign(createKlein({ form: rays.form, panels: rays.panels }), { code: KLEIN(GLANZ) });
-  /** Licht der kleinen Module: Es wird im Hintergrund übersetzt, sobald das Studio steht */
-  let kleinAsked = false; const warmKlein = () => { kleinAsked = true; const u = klein.uniforms(), jobs = [M.paint, M.steel].map(m => { const k = patch(m.clone(), false, true); k.defines.KLEIN = 1; k.userData.klein = { ...u, kK: { value: 0 } }; const g = new THREE.Mesh(inst[0].geometry, k); return R.compileAsync(g, carCam, carScene); }); Promise.all(jobs).then(() => { klein.ready = true; }).catch(() => {}); };
+  /** Programme vorab und nebeneinander übersetzen lassen und danach behalten. o: Teile oder Durchgänge, c: Kamera, t: Ziel (null ist die Leinwand), from: Szene, aus der Licht und Umgebung kommen.
+   *  Ohne das übersetzt die Grafikkarte jedes erst beim ersten Zeichnen, eins nach dem anderen, und so lange steht das Bild. Gibt eine Frage zurück: Sind sie fertig? fine(): Hat die Karte alle angenommen? */
+  const kept = new Set(), make = (o, c, t = main, from = null) => { const old = R.getRenderTarget(), l = new Set(); R.setRenderTarget(t); for (const q of [].concat(o)) for (const m of R.compile(q, c, from)) for (const p of R.properties.get(m).programs?.values() || []) l.add(p); R.setRenderTarget(old);
+    for (const p of l) if (!kept.has(p)) { kept.add(p); p.usedTimes++; } const f = () => [...l].every(p => p.isReady()); f.fine = () => [...l].every(p => R.getContext().getProgramParameter(p.program, R.getContext().LINK_STATUS)); return f; };
+  rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, make, geo, tier }); flips.push(rooms.g); Object.assign(floorU, rooms.rays);
+  const rays = createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, make, main, res, boxes: { area, areas }, tier }); Object.assign(floorU, rays.panels.U); const klein = Object.assign(createKlein({ form: rays.form, panels: rays.panels }), { code: KLEIN(GLANZ) });
+  /** Licht der kleinen Module: Es wird im Hintergrund übersetzt */
+  let kleinAsk = null; const warmKlein = () => { const u = klein.uniforms(); kleinAsk = make([M.paint, M.steel].map(m => { const k = patch(m.clone(), false, true); k.defines.KLEIN = 1; k.userData.klein = { ...u, kK: { value: 0 } }; return new THREE.Mesh(inst[0].geometry, k); }), carCam, main, carScene); };
   const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=min(texture2D(t,vUv+vec2(cos(a),sin(a))*r*px),1.6); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   // Tiefenschärfe der Bauansicht: Der Boden vor und hinter dem Möbel wird weich, das Möbel selbst bleibt scharf. Gelesen wird das fertig geglättete Bild, geschrieben in den Puffer mit vier Proben je Bildpunkt, darum geht es ohne Zwischenbild
   // sharpT: wie unscharf jede Stelle ist. Rund um das Möbel zählt die schärfste Nachbarstelle, sonst liefe seine Farbe in den Hintergrund
@@ -342,7 +346,7 @@ export async function createStage(canvas, engine, assets, tier) {
     // Licht, Schatten und Raum richten sich nach dem ganzen Möbel, nicht nach dem Bildausschnitt
     b = hullB = hull; stand(plots, k, dt);
     { const rise = Math.tan(view.pitch) * P1 * .42, line = view.flat * Math.max(0, 1 - view.pitch * 3); sky.material.uniforms.hz.value = (1 + view.cy + rise + (-view.ty * P1 / view.dist - rise) * line) / 2; } // genau von vorn: Der Boden ist nur noch eine Linie
-    if (roomV > .5) { rooms.layout(b, H > W * 1.05, dt, k); rooms.lamps(b, dayV > .5, now); rooms.peek(cam, dt); return; }
+    if (inside() && rooms.style) { rooms.layout(b, H > W * 1.05, dt, k); rooms.lamps(b, dayV > .5, now); rooms.peek(cam, dt); return; }
     beam(b);
   }
   let now = 0, hullB = null; /** Hauptlicht wieder wie im Studio */
@@ -355,7 +359,8 @@ export async function createStage(canvas, engine, assets, tier) {
   function setPhoto(p) {
     if (!p) { leave = true; return; } leave = false; shotTex?.dispose(); shotTex = new THREE.CanvasTexture(p.canvas); shotTex.generateMipmaps = true; shotTex.minFilter = THREE.LinearMipmapLinearFilter; shotTex.anisotropy = 4; outP.u.tP.value = shotTex; shot = p; lightPhoto();
   }
-  function lightPhoto() { if (!shot) return; const l = shot.light, t = new THREE.DataTexture(l.env, l.EW, l.EH, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; shotEnv?.dispose(); shotEnv = pm.fromEquirectangular(t).texture; t.dispose(); }
+  function lightPhoto() { if (!shot) return; const l = shot.light, t = new THREE.DataTexture(l.env, l.EW, l.EH, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; shotEnv?.dispose(); shotEnv = pm.fromEquirectangular(t).texture; t.dispose();
+    const e = scene.environment; scene.environment = shotEnv; make([furniture, shade, wallG], cam, main, scene); scene.environment = e; } // eigenes Licht, eigene Programme: übersetzen, während das Foto vermessen wird
   const VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3(), VF = new THREE.Vector3(), VR = new THREE.Vector3(), Vm = new THREE.Matrix4();
   /** Kamera genau dorthin, wo das Handy beim Foto war.
    *  q: Standort des Möbels in Kamerahöhen { u: seitlich, d: Abstand, turn: Drehung, px, pz: Drehpunkt im Möbel, h: Kamerahöhe in m }, r: Lage des Fotos in px */
@@ -375,11 +380,18 @@ export async function createStage(canvas, engine, assets, tier) {
   const WHITE = new THREE.Color(1, 1, 1), tintA = new THREE.Color(), hazeC = new THREE.Color(); let dayV = 0, roomV = 0, primed = false;
   const mirrorCam = new THREE.PerspectiveCamera();
   const tintN = new THREE.Color();
-  let want = 'nordic', swapT = 1, prep = 0, waits = false;
+  let want = 'nordic', swapT = 1, prep = 0, since = 0, built = null, waits = false;
   /** Raumstil wechseln: kurz abblenden, im Dunkeln umziehen, wieder aufblenden */
   function setStyle(id) { if (id === want) return; want = id; if (rooms.g.visible || prep) prep = 0, warm(); }
-  /** Im Leerlauf laden (1), Stück für Stück vorbereiten (2), fertig (3). Steht man schon im Zimmer, bleibt das alte, bis das neue geladen ist. */
-  function warm() { if (prep) return; prep = 1; const id = want; rooms.load(id).then(() => { if (prep !== 1 || id !== want) return; if (rooms.g.visible || rooms.style === want) prep = 3; else { prep = 2; rooms.wear(want); } }); }
+  /** Zimmer im Leerlauf herrichten: Dateien holen (1), Stück für Stück einrichten (2), Programme übersetzen (3), fertig (4). Erst dann geht es hinein, bis dahin bleibt das bisherige Bild. */
+  function warm() { if (prep) return; prep = 1; rooms.load(want); rays.ask(true, cam); }
+  const order = () => { prep = 3; since = performance.now(); const a = rooms.compile(cam, main), b = rays.marks(true, cam); built = () => a() && b(); }, inside = () => roomV > .5 && (prep === 4 || rooms.g.visible);
+  /** Ein Schritt je Bild, und mehrere, wenn schon jemand wartet (ms: so lange höchstens). Steht man schon im Zimmer, zieht es in render() um, im Dunkeln. Kommen die Fotos eines Stils erst später, wird er noch einmal eingerichtet. */
+  function furnishOn(ms) {
+    const here = rooms.g.visible, t = performance.now() - since; if (built && (t > (here ? 4e3 : 8e3) || built() && (t > 1500 || rays.ask(true, cam)()))) built = null; if (prep === 3 && !built) prep = 4;
+    if (here) { if (prep === 1 && rooms.style === want && !rooms.fuller()) prep = built ? 3 : 4; return; } // doch wieder der Stil, der schon steht
+    if (prep === 1 && rooms.ready(want) || prep === 4 && roomV < .01 && rooms.fuller()) { prep = 2; if (rooms.style !== want || rooms.fuller()) rooms.wear(want); } else if (prep === 2) { let more; do more = rooms.work(); while (more && performance.now() - since - t < ms); if (!more) order(); }
+  }
   /** Farbstimmung von Hintergrund und Boden. t: 0 Nacht bis 1 Tag, tint: Farbe des Möbels */
   function mood(t, tint) {
     bgA.value.lerpColors(NIGHT.a, DAY.a, t); bgB.value.lerpColors(NIGHT.b, DAY.b, t); tintN.setRGB(...tint); { const l = Math.max(tintN.r, tintN.g, tintN.b, .02); tintN.multiplyScalar(1 / l).lerp(WHITE, .52); }
@@ -402,10 +414,20 @@ export async function createStage(canvas, engine, assets, tier) {
     outP.u.time.value = outP.u.zoom.value = 0; outP.u.dip.value = 1; outP.u.amt.value = day ? .18 : .55; R.setRenderTarget(null); R.setViewport(0, 0, w, h); R.render(outP, quadCam);
     R.setViewport(0, 0, canvas.width, canvas.height); uk.value.set(1, 1); [main, mirror, bloom].forEach(whole); u.asp.value = W / H; sheen.value.z = glint; area.value = feet; areas.value = rows; scene.children.forEach((c, i) => { c.visible = was[i]; }); q.g.visible = false; return true;
   }
+  /** Vor dem ersten Bild: alle Programme der Bühne auf einmal bestellen. Wartet, bis das erste Bild ohne Stocken kommt, höchstens 8 Sekunden, und mit light auf das verfolgte Licht noch kurz dazu. Dauert das länger, blendet es später ein. */
+  async function prepare(day, light = true) {
+    if (R.getContext().isContextLost()) return; fit(); scene.environment = carScene.environment = day ? env.day : env.night; const t = performance.now(), until = (f, ms) => new Promise(ok => { const go = () => f() || performance.now() - t > ms ? ok() : setTimeout(go, 16); go(); });
+    const l = [make(scene.children.filter(o => !o.isLight && o !== rooms.g && o !== shade && o !== wallG), cam, main, scene), make(carScene, carCam), make([skyScene, softP, brightP, sharpP, dofP, aaP, unP], quadCam), make(outP, quadCam, null)], lit = rays.ask(false, cam);
+    if (!rays.off) warmKlein(); await until(() => l.every(f => f()), 8000); if (light) await until(lit, performance.now() - t + 1500);
+  }
   /** @param s {day, room, lift, dt, time, zoom, car, shutter, tint} */
   function render(s) {
     if (R.getContext().isContextLost()) return; fit(); shotV = damp(shotV, s.photo && shot && !leave ? 1 : 0, 6.5, s.dt); if (leave && shotV < .5) { shot = null; leave = false; } const ph = shotV > .5 && !!shot; floorU.shot.value = outP.u.shot.value = ph ? 1 : 0; shade.visible = ph;
-    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo && !prep) warm(); const rdy = rooms.ready(want); waits = !!s.room && !s.photo && (!rdy || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || rdy || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = roomV > .5 && !ph; room.value = rm ? 1 : 0; const swap = () => rm && rdy && (rooms.style !== want || rooms.fuller()); if (rm && !rooms.g.visible) rooms.first(); else if (swap() && rooms.style) swapT = swapT >= 1 ? 0 : swapT > .5 ? 1 - swapT : swapT; rooms.g.visible = rm; swapT = Math.min(1, swapT + s.dt / .66); if (swapT >= .5 && swap()) { prep = 3; rooms.dress(want); } else if (prep === 2 && !rooms.work()) { prep = 3; rooms.compile(cam, main); } rooms.rest(s.rest && s.lift < .02 && !s.hollow); floorU.lift.value = s.lift;
+    dayV = damp(dayV, s.day ? 1 : 0, 6, s.dt); if (s.room && !s.photo) warm(); furnishOn(s.room && !s.photo ? 24 : 0); waits = !!s.room && !s.photo && (prep < 4 || rooms.g.visible && rooms.style !== want); roomV = damp(roomV, s.room && (s.photo || prep === 4 || rooms.g.visible) ? 1 : 0, 6, s.dt); mode.value = dayV; now = s.time; const rm = inside() && !ph; room.value = rm ? 1 : 0; if (rm && !rooms.g.visible) rooms.first(); rooms.g.visible = rm;
+    if (rm && rooms.ready(want) && (rooms.style !== want || rooms.fuller())) { // Umzug: abblenden, ein letztes dunkles Bild, dann alles auf einmal. Ein Standbild (ohne Karussell) wartet nicht
+      if (swapT > .5) swapT = swapT >= 1 ? 0 : 1 - swapT; if (s.car && swapT < .5) swapT = Math.min(.5, swapT + s.dt / .66); else { rooms.dress(want); order(); if (s.car) { rays.hold(); return; } swapT = 1; }
+    } else if (rm && built && s.car) { rays.hold(); return; } else swapT = Math.min(1, swapT + s.dt / .66); // Bis alles übersetzt ist, bleibt das dunkle Bild stehen, die Seite läuft weiter
+    rooms.rest(s.rest && s.lift < .02 && !s.hollow); floorU.lift.value = s.lift;
     mood(dayV, s.tint); if (rm && rooms.laid) { rooms.tone(bgA.value, dayV > .5); bgB.value.copy(bgA.value).multiplyScalar(.8); bgT.value.setScalar(0); } dust.material.uniforms.time.value = s.time; dust.visible = dayV < .5 && !s.room && !ph;
     const studioE = dayV > .5 ? env.day : env.night; carScene.environment = studioE; scene.environment = ph ? shotEnv : studioE; if (!ph) scene.environmentRotation.y = 0; hazeC.copy(bgB.value).lerp(bgA.value, .4).multiplyScalar(dayV);
     if (rm) { rooms.air(s.lift > .5); if (s.rest) rooms.land(); if (rooms.laid) { if (!primed) { primed = true; R.setRenderTarget(main); R.render(scene, cam); } rooms.light(!rays.off); scene.environment = rooms.mirrorWorld(pm, hullB) || env.day; carScene.environment = scene.environment; } scene.environmentIntensity = 1; }
@@ -423,7 +445,7 @@ export async function createStage(canvas, engine, assets, tier) {
     R.shadowMap.autoUpdate = false; R.setRenderTarget(mirror); R.setClearColor(0, 0); R.clear(); below.value = rm || ph ? 0 : 1; tubes.value = rm || ph ? 0 : outP.u.film.value; R.render(scene, mirrorCam); below.value = tubes.value = 0; R.setClearColor(0, 1); under(false);
     inst.forEach(m => { m.visible = m.count > 0; }); for (const g of flips) { g.scale.y = 1; g.updateMatrixWorld(true); } floor.visible = true; shade.visible = wallG.visible = ph; ghost.visible = gv; select.visible = sv; dust.visible = dv; pads.forEach((p, i) => { p.visible = zv[i]; });
     R.shadowMap.autoUpdate = true;
-    const traced = rays.step(cam, { ok: !ph && !!hullB && (!rm || rooms.laid), room: rm, day: dayV > .5, style: rm ? rooms.style : '', env: studioE, hull: hullB, rest: s.rest && s.lift < .02, dt: s.dt, slow: s.shutter > 0 ? s.shutter * 34 : 1, yaw: view.yaw, pitch: view.pitch, dayV }); const film = traced && !rm ? rooms.rays.rayK.value : 0; floorU.foc.value = cam.projectionMatrix.elements[5] / 2; outP.u.film.value = klein.film = film; if (film > 0) { pave(); if (s.car) { if (!kleinAsked) { R.setRenderTarget(main); warmKlein(); } rays.idle(klein.work(3)); } if (floorU.cV.value) floorU.cV.value = Math.min(1, floorU.cV.value + Math.min(s.dt, .05) * 2.5); } if (traced) rays.wear(true, rm);
+    const traced = rays.step(cam, { ok: !ph && !!hullB && (!rm || rooms.laid), room: rm, day: dayV > .5, style: rm ? rooms.style : '', env: studioE, hull: hullB, rest: s.rest && s.lift < .02, dt: s.dt, slow: s.shutter > 0 ? s.shutter * 34 : 1, yaw: view.yaw, pitch: view.pitch, dayV }); const film = traced && !rm ? rooms.rays.rayK.value : 0; floorU.foc.value = cam.projectionMatrix.elements[5] / 2; outP.u.film.value = klein.film = film; if (film > 0) { pave(); if (s.car) { if (!kleinAsk) warmKlein(); klein.ready ||= kleinAsk() && kleinAsk.fine(); rays.idle(klein.work(3)); } if (floorU.cV.value) floorU.cV.value = Math.min(1, floorU.cV.value + Math.min(s.dt, .05) * 2.5); } if (traced) rays.wear(true, rm);
     R.setRenderTarget(main); if (ph) R.setClearColor(0, 0); R.clear(); sky.material.uniforms.film.value = film; if (!ph) R.render(skyScene, quadCam); sky.material.uniforms.film.value = 0; const pj = cam.projectionMatrix.elements, j8 = pj[8], j9 = pj[9]; if (traced) { tickA = tickA % 16 + 1; pj[8] += (halton(tickA, 2) - .5) * 2 / canvas.width; pj[9] += (halton(tickA, 3) - .5) * 2 / canvas.height; } R.render(scene, cam); pj[8] = j8; pj[9] = j9; if (traced) rays.wear(false); rooms.rays.rayK.value = 0; // Karussell, Spiegelboden und Shop-Bilder rechnen ohne Strahlen
     if (film > .02 && !R.extensions.has('WEBGL_multisampled_render_to_texture')) { // Schärfe auf das Möbel: vorn ganz, hinten läuft sie sanft aus
       const [x0, x1, top, front] = rays.panels.hull, e = cam.matrixWorld.elements, c = cam.position, z = e[8] * (c.x - (x0 + x1) / 2) + e[9] * (c.y - top / 2) + e[10] * (c.z - (front - .19) / 2), d = Math.abs(e[8]) * (x1 - x0) / 2 + Math.abs(e[9]) * top / 2 + Math.abs(e[10]) * (front + .19) / 2;
@@ -441,7 +463,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, fit, rooms, rays, klein, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, set plots(v) { plots = v; }, move, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
+  return { geo, kit, shoot, fit, prepare, rooms, rays, klein, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, set plots(v) { plots = v; }, move, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
     /** Bildpunkte je Meter in der Mitte des Möbels, wenn es ganz zu sehen ist */ get base() { return H / 2 / view.base; }, get centre() { return { x: (view.cx + 1) / 2 * W, y: (1 - view.cy) / 2 * H }; },
     /** Zeichnet das Modul am Finger durch eine eigene Kamera: Objektiv oder Entfernung passen nicht zum Karussell */ get own() { return shotV > .5 && !!shot || Math.abs(cam.fov - 30) > .2 || view.dist > 40; } };
 }

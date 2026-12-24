@@ -56,10 +56,12 @@ const RND = `
   vec3 rnd(int k){ return fract(vec3(pcg(uvec3(uvec2(gl_FragCoord.xy),uint(k)))>>8u)/16777216.+float(frame&1023)*vec3(.8191725134,.6710436067,.5497004779)); }`;
 const VIEWER = `uniform vec3 eC,eB,eX,eY; vec3 ahead(vec2 u){ return eB+u.x*eX+u.y*eY; }`;
 
-const TRACE = `precision highp int; layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform sampler2D tG,tC,tD; uniform vec2 zK; uniform int spp;
+/** Schreibt Licht (E) und Glanz (S) zusammen in ein einziges Ziel, je zwei halbe Zahlen in einer ganzen. Mit zwei Zielen übersetzt Windows ein Programm beim ersten Zeichnen
+ *  noch einmal, egal wie gut es vorbereitet war. Bei diesem hier stand die Seite dann mehrere Sekunden still. */
+const TRACE = `precision highp int; layout(location=0) out uvec4 oP; uniform sampler2D tG,tC,tD; uniform vec2 zK; uniform int spp;
   ` + VIEWER + RND + `
   void base(vec3 n,out vec3 t,out vec3 b){ float s=n.z<0.?-1.:1., a=-1./(s+n.z), c=n.x*n.y*a; t=vec3(1.+s*n.x*n.x*a,s*c,-s*n.x); b=vec3(c,s+n.y*n.y*a,-n.y); }
-  void main(){ ivec2 px=ivec2(gl_FragCoord.xy); vec4 g=texelFetch(tG,px,0), c=texelFetch(tC,px,0); oE=oS=vec4(0.); if(c.w<.5) return;
+  void main(){ ivec2 px=ivec2(gl_FragCoord.xy); vec4 g=texelFetch(tG,px,0), c=texelFetch(tC,px,0); oP=uvec4(0u); if(c.w<.5) return;
     vec3 V=ahead(vUv), P=eC+V*(zK.y/(texelFetch(tD,px,0).r*2.-1.+zK.x)), N=normalize(g.xyz); V=-normalize(V); vec3 o=P+N*.0015+V*.0006, E=vec3(0.), S=vec3(0.), T,B; base(N,T,B); int off=c.w>=3.?int(c.w-2.5):0; bool gl=c.w<2.; float ru=max(c.w-1.,.04);
     #ifdef RAUM
       bool sh=c.w>1.9&&c.w<2.1; // Wand und Boden: Dieselben Strahlen einmal mit Möbeln (E) und einmal ohne (S). Das Verhältnis der beiden ändert das Licht des leeren Zimmers, siehe rooms.js
@@ -105,13 +107,13 @@ const TRACE = `precision highp int; layout(location=0) out vec4 oE; layout(locat
           if(fl) S+=wkM>=0.?rest(o,d,false,.3):L;
         #endif
       } }
-    oE=vec4(E/float(spp),1.); oS=vec4(S/float(spp),1.); }`;
+    E=clamp(E/float(spp),0.,6e4); S=clamp(S/float(spp),0.,6e4); /* kaputte Werte blieben sonst über alle Bilder stehen */ oP=uvec4(packHalf2x16(E.xy),packHalf2x16(vec2(E.z,1.)),packHalf2x16(S.xy),packHalf2x16(vec2(S.z,1.))); }`;
 
 /** Ergebnis der letzten Bilder an die neue Stelle holen und weiter mitteln */
-const GATHER = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform sampler2D tG,tC,tD,tE,tS,pG,pE,pS; uniform vec2 zK,rs; uniform vec3 pC,pB,pX,pY; uniform mat4 pV; uniform float cap,capS; uniform vec2 prs;
+const GATHER = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; uniform highp usampler2D tP; uniform sampler2D tG,tC,tD,pG,pE,pS; uniform vec2 zK,rs; uniform vec3 pC,pB,pX,pY; uniform mat4 pV; uniform float cap,capS; uniform vec2 prs;
   ` + VIEWER + `
   float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
-  void main(){ ivec2 px=ivec2(gl_FragCoord.xy); vec4 g=texelFetch(tG,px,0), c=texelFetch(tC,px,0), e=texelFetch(tE,px,0), s=texelFetch(tS,px,0); oE=oS=vec4(0.); if(e.a<.5) return; bool sh=c.w>1.9&&c.w<2.1; // mit und ohne Möbel: gleich gemittelt, damit sich das Rauschen im Verhältnis aufhebt
+  void main(){ ivec2 px=ivec2(gl_FragCoord.xy); uvec4 raw=texelFetch(tP,px,0); vec4 g=texelFetch(tG,px,0), c=texelFetch(tC,px,0), e=vec4(unpackHalf2x16(raw.x),unpackHalf2x16(raw.y)), s=vec4(unpackHalf2x16(raw.z),unpackHalf2x16(raw.w)); oE=oS=vec4(0.); if(e.a<.5) return; bool sh=c.w>1.9&&c.w<2.1; // mit und ohne Möbel: gleich gemittelt, damit sich das Rauschen im Verhältnis aufhebt
     vec3 P=eC+ahead(vUv)*(zK.y/(texelFetch(tD,px,0).r*2.-1.+zK.x))-c.xyz; vec4 q=pV*vec4(P,1.); vec2 u=(q.xy/q.w*.5+.5)*prs-.5, f=fract(u); ivec2 b=ivec2(floor(u)); vec4 hE=vec4(0.), hS=vec4(0.); float w=0.;
     if(q.w>0.) for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1), p=b+o; if(p.x<0||p.y<0||p.x>=int(prs.x)||p.y>=int(prs.y)) continue; vec4 h=texelFetch(pE,p,0); if(h.a<.5) continue; vec4 m=texelFetch(pG,p,0); vec2 uv=(vec2(p)+.5)/prs; vec3 Q=pC+(pB+uv.x*pX+uv.y*pY)*m.w; if(abs(dot(g.xyz,Q-P))>.008+.004*q.w||dot(m.xyz,g.xyz)<.88||abs(m.w-q.w)>.08*q.w+.03) continue;
       vec2 k=mix(1.-f,f,vec2(o)); float v=k.x*k.y+1e-4; w+=v; hE+=h*v; hS+=texelFetch(pS,p,0)*v; }
@@ -175,7 +177,7 @@ function chunks(obj, cell, limit) {
     if (out.length <= limit || turn === 6) return out.slice(0, limit * 2); }
 }
 
-export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, main, res, boxes, tier }) {
+export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, make, main, res, boxes, tier }) {
   const gl = R.getContext(), able = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
   // ---------- Suchbaum ----------
   const D = new Float32Array(WIDE * ROWS * 2 * 4), tree = new THREE.DataTexture(D, WIDE, ROWS * 2, THREE.RGBAFormat, THREE.FloatType); tree.needsUpdate = true;
@@ -223,7 +225,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   const g3 = { glslVersion: THREE.GLSL3 };
   const G = rooms.G, RU = { ...rooms.U, ...G, lm: rooms.U.lm0 /* leeres Zimmer: Die Schatten der Möbel kommen von den Strahlen */ }, core = room => (room ? '#define RAUM\n' + PU + LM + PANE : PANELS) + CORE;
   const traceU = { ...RU, ...U, tG: tx(), tC: tx(), tD: tx(), spp: { value: 1 } }, trace = [false, true].map(room => pass(traceU, core(room) + TRACE, g3));
-  const gathU = { ...U, tG: traceU.tG, tC: traceU.tC, tD: traceU.tD, tE: tx(), tS: tx(), pG: tx(), pE: tx(), pS: tx(), pC: v3(), pB: v3(), pX: v3(), pY: v3(), pV: U.hV, cap: { value: 1 }, capS: { value: 1 }, prs: { value: new THREE.Vector2(1, 1) } }, gath = pass(gathU, GATHER, g3);
+  const gathU = { ...U, tG: traceU.tG, tC: traceU.tC, tD: traceU.tD, tP: tx(), pG: tx(), pE: tx(), pS: tx(), pC: v3(), pB: v3(), pX: v3(), pY: v3(), pV: U.hV, cap: { value: 1 }, capS: { value: 1 }, prs: { value: new THREE.Vector2(1, 1) } }, gath = pass(gathU, GATHER, g3);
   const smU = { ...U, tG: traceU.tG, tC: traceU.tC, tE: tx(), tS: tx(), gap: { value: 1 }, even: { value: 0 } }, smooth = pass(smU, SMOOTH, g3);
   // ---------- Was wo liegt: Richtung, Tiefe, Bewegung, Art der Fläche ----------
   const tick = { value: 0 }, gmats = new Map(), gmat = (code, side, wall, gone) => { const id = [code, side, wall, gone ? gone.uid ||= ++uid : 0].join(); let m = gmats.get(id); if (m) return m;
@@ -256,20 +258,25 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
     else if (o === floor) g = gmat(2.5, THREE.FrontSide); else if (u.own) g = gmat(m.defines.PLAIN ? 0 : 2, m.side, m.defines.WALL ? 1 : 0);
     else if (u.gone && !m.transparent) { const k = o.userData.ray || 0; g = gmat(k && !m.defines.PLAIN ? 3 + k : 0, m.side, 0, u.gone); } else if (!m.transparent) g = gmat(0, m.side);
     swap.push([o, m, o.visible]); if (g) o.material = g; else o.visible = false; };
-  function outline(cam, room) { swap.length = 0; inRoom = room; inst.forEach(dress); if (room) rooms.g.traverse(dress); else dress(floor); const fv = floor.visible, ro = floor.renderOrder; R.setRenderTarget(Gb[0]); R.setClearColor(0, 0); R.clear(); R.render(furniture, cam); if (room) R.render(rooms.g, cam); else { floor.visible = true; R.render(floor, cam); floor.visible = fv; } R.setClearColor(0, 1); for (const [o, m, v] of swap) { o.material = m; o.visible = v; } }
+  const dressed = (room, run) => { swap.length = 0; inRoom = room; inst.forEach(dress); if (room) rooms.g.traverse(dress); else dress(floor); run(); for (const [o, m, v] of swap) { o.material = m; o.visible = v; } };
+  const outline = (cam, room) => dressed(room, () => { const fv = floor.visible; R.setRenderTarget(Gb[0]); R.setClearColor(0, 0); R.clear(); R.render(furniture, cam); if (room) R.render(rooms.g, cam); else { floor.visible = true; R.render(floor, cam); floor.visible = fv; } R.setClearColor(0, 1); });
+  /** Diese Materialien vorab übersetzen. Im Zimmer geht das erst, wenn es eingerichtet ist */
+  function marks(room, cam) { if (off) return () => true; if (!T) size(); if (room) rooms.things(); let f; dressed(room, () => { f = make(swap.filter(([o, m]) => o.material !== m).map(q => q[0]), cam, Gb[0]); }); return f; }
 
   // ---------- Chrom ----------
   const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.09); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK;${room ? '' : ' reflectedLight.directSpecular*=1.-rayK;'} }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
-  let state = 0, wait = 0; const ready = [false, false], asked = [false, false];
-  /** Erst drei Bilder nach dem ersten übersetzen, damit die Seite sofort steht. Läuft der Logo-Film, geschieht das dahinter, denn dann zeichnet die Bühne noch nicht */
-  function soon(room, cam) { wait = 1; let k = 3; const go = () => { if (k--) requestAnimationFrame(go); else { wait = 2; if (!off) ask(room, cam); } }; requestAnimationFrame(go); }
-  /** Programme im Hintergrund übersetzen. Bis sie fertig sind, bleibt das bisherige Licht. */
-  function ask(room, cam) { const i = +room; if (asked[i]) return; asked[i] = true; const old = R.getRenderTarget(), dummy = new THREE.InstancedMesh(inst.find((m, k) => mat(names[k]) === 'chrome').geometry, chrome[i], 1); dummy.receiveShadow = true; const jobs = []; R.setRenderTarget(T); jobs.push(R.compileAsync(trace[i], quadCam)); if (!state) { jobs.push(R.compileAsync(gath, quadCam), R.compileAsync(smooth, quadCam)); state = 1; } R.setRenderTarget(main); jobs.push(R.compileAsync(dummy, cam, scene)); R.setRenderTarget(old); Promise.all(jobs).then(() => { ready[i] = true; }).catch(() => {}); }
+  const ready = [false, false], asked = [null, null];
+  /** Programme fürs Studio oder fürs Zimmer im Hintergrund übersetzen. Bis sie fertig sind, bleibt das bisherige Licht. Gibt eine Frage zurück: Sind sie so weit?
+   *  Kommt eine Grafikkarte mit einem davon nicht zurecht, bleibt es dabei. */
+  function ask(room, cam) {
+    const i = +room; if (off) return () => true; if (asked[i]) return asked[i]; if (!T) size(); const dummy = new THREE.InstancedMesh(inst.find((m, k) => mat(names[k]) === 'chrome').geometry, chrome[i], 1); dummy.receiveShadow = true;
+    const jobs = [make([trace[i], gath, smooth], quadCam), make(dummy, cam, main, scene), ...(room ? [] : [marks(false, cam)])]; return asked[i] = () => { if (!ready[i] && !off && jobs.every(f => f())) { if (jobs.every(f => f.fine())) ready[i] = true; else off = true; } return ready[i] || off; };
+  }
 
   // ---------- Ablauf ----------
   /** Stufen: Anteil der Bildpunkte je Richtung, Strahlensätze, Glättungen, höchste Zahl der Bildpunkte */
   const LEVEL = [[.30, 1, 3, 3.2e5], [.40, 1, 4, 3.2e5], [.50, 1, 4, tier ? 9e5 : 3.2e5], [.50, 2, 4, tier ? 9e5 : 3.6e5], [.72, 1, 4, 1.5e6], [1, 1, 4, 2.4e6]]; let level = tier ? 2 : 1, off = !able, w = 0, h = 0, fresh = true, last = '', then = 0, forced = false;
-  function size() { const f = LEVEL[level][0], k = Math.min(1, Math.sqrt(LEVEL[level][3] / (res.value.x * res.value.y * f * f))); if (!T) { Gb = [pair(1), pair(1)]; T = pair(); H = [pair(), pair()]; S = [pair(), pair()]; fresh = true; } w = Math.max(8, Math.round(res.value.x * f * k)); h = Math.max(8, Math.round(res.value.y * f * k)); }
+  function size() { const f = LEVEL[level][0], k = Math.min(1, Math.sqrt(LEVEL[level][3] / (res.value.x * res.value.y * f * f))); if (!T) { Gb = [pair(1), pair(1)]; T = rt(4, 4, { ...near, depthBuffer: false, type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI' }); H = [pair(), pair()]; S = [pair(), pair()]; fresh = true; } w = Math.max(8, Math.round(res.value.x * f * k)); h = Math.max(8, Math.round(res.value.y * f * k)); }
   /** Erst beim Beschreiben auf die neue Größe bringen: Das letzte Bild bleibt lesbar, darum rauscht es beim Wechsel der Stufe nicht */
   const fit = t => { if (t.width !== w || t.height !== h) t.setSize(w, h); };
   const eye = (cam, C, B, X, Y) => { const e = cam.projectionMatrix.elements, m = cam.matrixWorld.elements, x0 = (-1 + e[8]) / e[0], y0 = (-1 + e[9]) / e[5]; C.setFromMatrixPosition(cam.matrixWorld); B.set(m[0] * x0 + m[4] * y0 - m[8], m[1] * x0 + m[5] * y0 - m[9], m[2] * x0 + m[6] * y0 - m[10]); X.set(m[0], m[1], m[2]).multiplyScalar(2 / e[0]); Y.set(m[4], m[5], m[6]).multiplyScalar(2 / e[5]); };
@@ -283,7 +290,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   /** Vor dem Hauptbild aufrufen. Gibt zurück, ob verfolgtes Licht bereitsteht.
    *  s: { ok, room, day, style, env, hull, rest: Möbel in Ruhe, dt, slow: Tempo der Teile } */
   function step(cam, s) {
-    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = then = 0; return false; } size(); const i = +s.room; if (wait < 2) { if (!wait) soon(s.room, cam); return false; } ask(s.room, cam); if (!ready[i]) { then = 0; return false; } const real = pace(performance.now(), i, s.rest); if (out) { if (fade > 0) { speed.settle(); fade -= Math.max(s.dt, real) * 3.5; } if (fade <= 0) { fade = 0; fresh = true; return false; } }
+    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = then = 0; return false; } size(); const i = +s.room; if (!ready[i]) { ask(s.room, cam)(); if (!ready[i]) { then = 0; return false; } } const real = pace(performance.now(), i, s.rest); if (out) { if (fade > 0) { speed.settle(); fade -= Math.max(s.dt, real) * 3.5; } if (fade <= 0) { fade = 0; fresh = true; return false; } }
     const id = [s.room, s.day, s.style].join(); U.dayK.value = s.day ? 1 : 0; F.rayD.value = s.room && s.day ? 0 : 1; F.atelier.value = s.room ? 0 : 1; if (id !== last) { last = id; fresh = true; was.forEach(q => { q.n = -1; }); } const more = s.room && gather(), moved = [changed(), more, s.room && shifted()].some(Boolean); if (moved || fresh) collect(s.room, s.day);
     U.shT.value = key.shadow.map?.depthTexture || null; U.shB.value = key.shadow.bias; U.frame.value++;
     if (s.room) { U.hull.value.set(Math.max(.19, s.hull[6] || 0) + .35, Math.min(s.hull[4] + .28, rooms.U.R1.value.y - .1)); const q = rooms.sky.uniforms; U.skM.value = q.map.value; U.skK.value.set(q.raw.value, q.haze.value, q.bright.value); }
@@ -292,12 +299,12 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
     gathU.pC.value.copy(U.eC.value); gathU.pB.value.copy(U.eB.value); gathU.pX.value.copy(U.eX.value); gathU.pY.value.copy(U.eY.value); eye(cam, U.eC.value, U.eB.value, U.eX.value, U.eY.value); U.zK.value.set(cam.projectionMatrix.elements[10], cam.projectionMatrix.elements[14]); tick.value = s.dt * s.slow; const old = R.getRenderTarget(), shadows = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; [Gb[0], T, H[0], ...S].forEach(fit); U.rs.value.set(w, h); gathU.prs.value.set(Gb[1].width, Gb[1].height); U.hR.value.copy(gathU.prs.value); if (H[1].width !== Gb[1].width || H[1].height !== Gb[1].height) { H[1].setSize(Gb[1].width, Gb[1].height); fresh = true; } outline(cam, s.room);
     traceU.tG.value = Gb[0].textures[0]; traceU.tC.value = Gb[0].textures[1]; traceU.tD.value = Gb[0].depthTexture; U.hG.value = Gb[1].textures[0]; U.hE.value = H[1].textures[0]; if (fresh) { R.setRenderTarget(H[1]); R.setClearColor(0, 0); R.clear(); R.setClearColor(0, 1); }
     const run = (p, t) => { R.setRenderTarget(t); R.render(p, quadCam); }; traceU.spp.value = LEVEL[level][1]; run(trace[i], T);
-    gathU.tE.value = T.textures[0]; gathU.tS.value = T.textures[1]; gathU.pG.value = Gb[1].textures[0]; gathU.pE.value = H[1].textures[0]; gathU.pS.value = H[1].textures[1]; gathU.cap.value = moved ? 12 : s.rest ? 200 : 40; gathU.capS.value = turn > .004 ? 14 : gathU.cap.value; run(gath, H[0]);
+    gathU.tP.value = T.texture; gathU.pG.value = Gb[1].textures[0]; gathU.pE.value = H[1].textures[0]; gathU.pS.value = H[1].textures[1]; gathU.cap.value = moved ? 12 : s.rest ? 200 : 40; gathU.capS.value = turn > .004 ? 14 : gathU.cap.value; run(gath, H[0]);
     smU.even.value = Math.max(.11, .5 * Math.max(0, 1 - w / res.value.x)); let a = H[0]; for (let k = 0; k < LEVEL[level][2]; k++) { const b = S[k & 1]; smU.tE.value = a.textures[0]; smU.tS.value = a.textures[1]; smU.gap.value = 1 << k; run(smooth, b); a = b; }
     F.ryG.value = Gb[0].textures[0]; F.ryE.value = a.textures[0]; F.ryS.value = a.textures[1]; F.ryR.value.set(w, h, w / res.value.x, h / res.value.y); U.hG.value = Gb[0].textures[0]; U.hE.value = H[0].textures[0]; U.hR.value.set(w, h); U.hV.value.copy(now); prev.copy(now); F.rayK.value = fade = out ? fade : Math.min(1, fade + s.dt * 3.5); fresh = false; R.setRenderTarget(old); R.shadowMap.autoUpdate = shadows; return true;
   }
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
   const shiny = inst.filter((m, k) => mat(names[k]) === 'chrome'), wear = (on, room) => { for (const m of shiny) m.material = on ? chrome[+room] : M.chrome; };
-  return { step, wear, /** Rechenzeit, die nicht am Licht liegt, zählt beim Tempo nicht mit */ idle(ms) { spent = ms; }, panels, form, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
-    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off || out && fade <= 0; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: speed.ms, level: out ? -1 : level }; }, reset() { fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
+  return { step, wear, ask, marks, /** Rechenzeit, die nicht am Licht liegt, zählt beim Tempo nicht mit */ idle(ms) { spent = ms; }, /** Dieses Bild fällt aus */ hold() { then = 0; }, panels, form, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
+    /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, get off() { return off || out && fade <= 0; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: speed.ms, level: out ? -1 : level }; }, reset() { asked.fill(null); ready.fill(false); fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
 }
