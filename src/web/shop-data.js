@@ -4,7 +4,7 @@ import * as D from './design.js';
 import { allProducts, getFlaechensetArtNr, getFlaechensetGlasArtNr, getTuerArtNr, getKlapptuerArtNr, getSchubladenFrontArtNr, getEinzelschubladeArtNr } from '../domain/catalog.mjs';
 
 /** Alle Fächer in Farbe c. Glas behält seine Farbziffer, sie ist dort nicht zu sehen. */
-export const hue = (code, c) => code.replace(/([ABCD])([0-9a-d]+)/g, (_, w, b) => w + b.replace(/(.)(.)(.)/g, `$1${c}$3`));
+export const hue = (code, c) => code.replace(/([ABCDGH])([0-9a-e]+)/g, (_, w, b) => w + b.replace(/(.)(.)(.)/g, `$1${c}$3`));
 /** Aufbau ohne Farbe: daran erkennt der Shop ein Möbel wieder */
 export const shape = code => hue(code, 0).replace(/F\d$/, '');
 const x = (n, s) => s.repeat(n);

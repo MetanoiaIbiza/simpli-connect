@@ -277,8 +277,8 @@ export function createRooms(ctx) {
   const span = b => Math.max(b[4], b[3] - b[0], (b[6] || 0) * 1.3);
   /** Zimmer um das Möbel herum bauen. b: Hülle, port: Handy hochkant. Auf der Fensterseite ist Platz für Leuchte und Sessel, auf der anderen rückt die Wand näher. */
   function layout(b, port, dt, k = 1) {
-    const wl = b[8] || 0, wr = b[9] || 0, flip = wl > 0 && !wr, near = port ? .60 : 1.15, wide = port ? 1.55 : 2.05, w = b[3] - b[0], cx = (b[0] + b[3]) / 2, wing = Math.max(wl, wr), a0 = U.R0.value, a1 = U.R1.value, f = first ? 1e3 : 3.2 * k, W = S.win; T.flip = flip; T.port = port;
-    const to = [b[0] - (wl ? .11 : flip ? near : wide), b[3] + (wr ? .11 : flip ? wide : near), Math.max(2.72, b[4] + .46), Math.max(port ? 5.6 : 5.2, wing + 3.6)], was = [a0.x, a1.x, a1.y, a1.z]; a0.x = damp(a0.x, to[0], f, dt); a1.x = damp(a1.x, to[1], f, dt); a1.y = damp(a1.y, to[2], f, dt); a1.z = damp(a1.z, to[3], f, dt); a0.z = ZW; box = b;
+    const wl = b[8] || 0, wr = b[9] || 0, flip = wl > 0 && !wr, near = port ? .60 : 1.15, wide = port ? 1.55 : 2.05, w = b[3] - b[0], cx = (b[0] + b[3]) / 2, wing = b[6] || 0, a0 = U.R0.value, a1 = U.R1.value, f = first ? 1e3 : 3.2 * k, W = S.win; T.flip = flip; T.port = port;
+    const to = [b[0] - (wl ? .11 : flip ? near : wide), b[3] + (wr ? .11 : flip || b[12] ? wide : near), Math.max(2.72, b[4] + .46), Math.max(port ? 5.6 : 5.2, wing + 3.6)], was = [a0.x, a1.x, a1.y, a1.z]; a0.x = damp(a0.x, to[0], f, dt); a1.x = damp(a1.x, to[1], f, dt); a1.y = damp(a1.y, to[2], f, dt); a1.z = damp(a1.z, to[3], f, dt); a0.z = ZW; box = b;
     if (Math.abs(was[0] - a0.x) + Math.abs(was[1] - a1.x) + Math.abs(was[2] - a1.y) + Math.abs(was[3] - a1.z) > .0015) stir(6);
     const x0 = a0.x, x1 = a1.x, H = a1.y, c = (x0 + x1) / 2, B = x1 - x0; const put = (o, x, y, z, a, h, d) => { o.position.set(x, y, z); o.scale.set(a, h, d); };
     const L = Math.max(16, B * 2), zl = ZW + L / 2, BX = B + 18; put(face[0], c, 0, zl, BX, 1, L); put(face[1], c, H / 2, ZW, BX, H, 1); put(face[2], x0, H / 2, zl, 1, H, L); put(face[3], x1, H / 2, zl, 1, H, L); put(face[4], c, H, zl, BX, 1, L);
@@ -305,7 +305,7 @@ export function createRooms(ctx) {
   }
   let where = null, still = false;
   /** Deko auf dem Möbel: an den Enden der Hauptreihe, nur auf breiten Fächern, nie dort, wo ein Punkt zum Anbauen sitzt */
-  function deckAt(b) { if (!deco.length || !cols) return; if (where !== cols) { where = cols; const main = cols.filter(c => c[2] < -.1 && c[3] > .1 && c[1] - c[0] > .6).sort((a, c) => a[0] - c[0]), l = main[0], r = main[main.length - 1], top = Math.max(...cols.map(c => c[4])); deco.forEach((o, i) => { const c = T.flip === !i ? r : l, ok = c && c[4] < 1.32 && (b[4] < top + .06); o.userData.on = !!ok; o.scale.setScalar(T.port ? .78 : 1); if (ok) o.position.set(c === l && (l !== r || (T.flip ? i : !i)) ? c[0] + .15 : c[1] - .17, c[4], -.01); }); } }
+  function deckAt(b) { if (!deco.length || !cols) return; if (where !== cols) { where = cols; const main = cols.filter(c => c[3] - c[2] < .4 && c[1] - c[0] > .6).sort((a, c) => a[0] - c[0]), l = main[0], r = main[main.length - 1], top = Math.max(...cols.map(c => c[4])); deco.forEach((o, i) => { const c = T.flip === !i ? r : l, ok = c && c[4] < 1.32 && (b[4] < top + .06); o.userData.on = !!ok; o.scale.setScalar(T.port ? .78 : 1); if (ok) o.position.set(c === l && (l !== r || (T.flip ? i : !i)) ? c[0] + .15 : c[1] - .17, c[4], (c[2] + c[3]) / 2 - .01); }); } }
   /** Möbel in Ruhe? Beim Anbauen und Zerlegen räumt die Deko das Feld. */
   const rest = v => { still = v; };
   /** Licht für das Möbel selbst: dieselbe Sonne, dieselben Leuchten */

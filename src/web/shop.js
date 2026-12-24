@@ -1,6 +1,6 @@
 // Shop: Jede Kachel ist ein echtes 3D-Bild. Eine Leinwand zeichnet alle nacheinander, jede Kachel behält ihre Kopie.
 // Beim Rollen sieht man von oben nach unten anders auf die Möbel, wie auf eine Wand voller Schaukästen.
-import { createEngine, palette, centre } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js';
+import { createEngine, palette, centre } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js'; import { runs, plots } from './chain.js';
 import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data.js'; import { $, euro, esc, icon, icons, dialog } from './ui.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -24,10 +24,10 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   /** Stellt auf, was ein Bild zeigen soll: ein Möbel { d, open } oder ein Einzelteil { part, o, c } */
   function pose(v) {
     if (v.part) return [props.kit, props.pose(v.part, v.o, v.c)]; const x = engine.x, io = engine.io; engine.setGrid(v.d, centre(v.d)); x.rebuild(3, 0, 0); x.clear_open();
-    if (v.open) v.d.cols.forEach((q, c) => q.cells.forEach((m, r) => { if (D.hasFront(m.t)) x.set_open(r, c, v.open); })); x.update(1, 99); kit.sync(); x.bounds(); const L = Math.max(io[6], io[7]), out = (v.open || 0) * ([7, 8].includes(v.d.cols[0].cells[0].t) ? .28 : .36);
-    return [kit, [...io.subarray(0, 5), io[5] + out, L, L ? (io[2] + io[5]) / 2 : out / 2, io[6], io[7]]];
+    if (v.open) v.d.cols.forEach((q, c) => q.cells.forEach((m, r) => { if (D.hasFront(m.t)) x.set_open(r, c, v.open); })); x.update(1, 99); kit.sync(); x.bounds(); const L = io[9], R = runs(v.d, centre(v.d)), out = (v.open || 0) * ([7, 8].includes(v.d.cols[0].cells[0].t) ? .28 : .36);
+    return [kit, [...io.subarray(0, 5), io[5] + out, L, L ? (io[2] + io[5]) / 2 : out / 2, io[6], io[7], R[R.base].z], plots(v.d, centre(v.d))];
   }
-  function draw(cv, v, o) { const [q, b] = pose(v), w = cv.width, h = cv.height; if (!stage.shoot(q, b, w, h, o)) return false; cv.getContext('2d', { alpha: false }).drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h); return true; }
+  function draw(cv, v, o) { const [q, b, plots] = pose(v), w = cv.width, h = cv.height; if (!stage.shoot(q, b, w, h, { ...o, plots })) return false; cv.getContext('2d', { alpha: false }).drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h); return true; }
   /** Was eine Kachel gerade zeigt */
   function look(it) {
     if (it.kind === 'part') { const c = it.paint || it.id === 'schloss' ? Q.color ?? HUES[it.id] ?? 0 : 0, l = variants(it, D.COLORS[it.paint ? c : 0].key).map(a => a.price), a = Math.min(...l), o = defaults(it); return { key: it.id + c, v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, c, price: (Math.max(...l) > a ? 'ab ' : '') + euro(a) }; }
@@ -134,8 +134,8 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
 
   /** Ein fertig aufgebautes Möbel als Bild für ein <img>, auch während es auf der Bühne noch zusammenfliegt. foot: Anteil unten, der frei bleibt */
   async function portrait(d, w, h, foot = 0) {
-    await load(); stage.fit(); const k = Math.min(1, gl.width / w, gl.height / h), c = document.createElement('canvas'), [l, r] = D.corners(d); c.width = w * k | 0; c.height = h * k | 0; const x = c.width, y = c.height;
-    const ok = draw(c, { d }, { yaw: l >= 0 && r < 0 ? .47 : -.47, pitch: l < 0 && r < 0 ? .20 : .36, rect: { x: x * .08, y: y * .10, w: x * .84, h: y * (.80 - foot) }, min: .9, day: hooks.day(), tint: tintOf(d) }); if (!Q.covers) hooks.later(); return ok ? c.toDataURL('image/jpeg', .86) : '';
+    await load(); stage.fit(); const k = Math.min(1, gl.width / w, gl.height / h), c = document.createElement('canvas'), T = runs(d).map(r => r.t); c.width = w * k | 0; c.height = h * k | 0; const x = c.width, y = c.height;
+    const ok = draw(c, { d }, { yaw: T.includes(3) && !T.includes(1) ? .47 : -.47, pitch: D.bent(d) ? .36 : .20, rect: { x: x * .08, y: y * .10, w: x * .84, h: y * (.80 - foot) }, min: .9, day: hooks.day(), tint: tintOf(d) }); if (!Q.covers) hooks.later(); return ok ? c.toDataURL('image/jpeg', .86) : '';
   }
 
   // ---------- Bedienung ----------

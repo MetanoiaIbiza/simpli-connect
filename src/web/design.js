@@ -1,5 +1,6 @@
 // Entwurf: Datenmodell, Regeln, Preis. Die Preisrechnung ist unverändert euer Original (src/domain).
 import { calculateReferenceBom, calculateCornerBom } from '../domain/reference-bom.mjs';
+import { CM, cuts, runs, box, hull, hanging } from './chain.js';
 
 /** Farbwerte aus den Original-Dateien des Herstellers (Materialfarben der Teile), dieselben wie im Logo-Film */
 export const COLORS = [
@@ -46,17 +47,15 @@ export const tall = c => own(c) * 40 + (lifted(c) ? 20 : 0);
 export const count = d => d.cols.reduce((n, c) => n + own(c), 0);
 /** Module übereinander in der höchsten Spalte */
 export const height = d => Math.max(0, ...d.cols.map(own));
-/** Eckfelder [links, rechts], -1 heißt keins. Die Spalten stehen von links nach rechts abgewickelt: linker Flügel (vorn beginnend), Eckfeld, Reihe, Eckfeld, rechter Flügel. */
-export const corners = d => [d.cols.findIndex(c => c.k === 'l'), d.cols.findIndex(c => c.k === true)];
-export const bent = d => d.cols.some(c => c.k);
-const sum = l => l.reduce((n, c) => n + c.w, 0);
-/** Außenmaße in cm: Breite, Höhe, längere Seite über Eck, beide Seiten [links, rechts] */
-export function size(d) { const [l, r] = corners(d), sides = [l < 0 ? 0 : sum(d.cols.slice(0, l + 1)), r < 0 ? 0 : sum(d.cols.slice(r))]; return { w: sum(d.cols.slice(Math.max(0, l), r < 0 ? undefined : r + 1)), side: Math.max(...sides), sides, h: Math.max(0, ...d.cols.map(tall)), d: 40 }; }
+/** Geht das Möbel um eine Ecke? Den Verlauf rechnet chain.js. */
+export const bent = d => d.cols.some(c => c.k || c.j !== undefined);
+/** Außenmaße in cm: Breite, Höhe, bei Eckmöbeln dazu die Tiefe des ganzen Möbels */
+export function size(d) { const [x0, x1, z0, z1] = hull(runs(d, 0, CM), CM); return { w: x1 - x0, side: bent(d) ? z1 - z0 : 0, h: Math.max(0, ...d.cols.map(tall)), d: 40 }; }
 /** Leitern gibt es ganz in 40, 80, 120, 160 und 200 cm, darüber geht es mit 40er-Aufbaumodulen weiter. Dazu kommen die Sonderleitern 60 und 100 cm.
  *  Ein 20er-Aufsatz passt deshalb nur auf eine Spalte mit 40 oder 80 cm, 140, 180 oder 220 cm gibt es nicht.
  *  Eine Sonderleiter verbindet sich nur mit gleich großen oder kleineren Nachbarn, nie mit einem größeren: Links und rechts daneben darf nichts höher sein,
- *  sonst stünde dort eine Leiter ohne Sprosse auf 60 oder 100 cm. Das Eckfeld selbst trägt keinen Aufsatz, ebenso die erste Spalte eines Flügels: Sie hängt ohne eigene Leiter am Eckfeld. */
-export const fitsLow = (d, c) => { const q = d.cols[c], n = own(q), [l, r] = corners(d); return !q.k && c !== l - 1 && (r < 0 || c !== r + 1) && (n === 1 || n === 2) && [-1, 1].every(k => !d.cols[c + k] || tall(d.cols[c + k]) <= n * 40 + 20); };
+ *  sonst stünde dort eine Leiter ohne Sprosse auf 60 oder 100 cm. Das Eckfeld selbst trägt keinen Aufsatz, ebenso eine Spalte, die ohne eigene Leiter an der Ecke hängt. */
+export const fitsLow = (d, c) => { const q = d.cols[c], n = own(q); return !q.k && (n === 1 || n === 2) && !cuts(d).some(k => hanging(k) === c) && [-1, 1].every(k => !d.cols[c + k] || tall(d.cols[c + k]) <= n * 40 + 20); };
 /** Spalten, auf die noch ein Aufsatz passt */
 export const lowSpots = d => d.cols.flatMap((c, i) => !lifted(c) && fitsLow(d, i) ? [i] : []);
 /** Setzt ein Modul oben auf eine Spalte. Ihr Aufsatz rückt mit nach oben. Rückgabe: die Ebene des Moduls */
@@ -69,17 +68,22 @@ export function tidy(d) {
 const KIN = { 40: { 3: 4, 5: 10, 6: 10, 7: 10, 8: 10, 9: 10, 12: 13 }, 80: { 10: 9, 11: 9, 13: 12 } };
 /** Schaltet eine Spalte auf die andere Breite um. Rückgabe: [vorher, nachher] für jedes Modul, das dabei ein anderes wurde */
 export function widen(d, c) {
-  const q = d.cols[c], r = corners(d)[1], to = q.w === 80 ? 40 : 80, made = []; if (q.k) throw new TypeError('Das Eckfeld bleibt 40 cm breit'); q.w = to;
-  q.cells.forEach(m => { let t = KIN[to][m.t]; if (!t) return; if (t === 10 && r >= 0 && c > r) t = flip(t); made.push([m.t, t]); m.t = t; }); return made; // im rechten Flügel sitzt der Anschlag vorn
+  const q = d.cols[c], k = cuts(d).findLast(k => !k.left && k.b <= c), to = q.w === 80 ? 40 : 80, made = []; if (q.k) throw new TypeError('Das Eckfeld bleibt 40 cm breit'); q.w = to;
+  q.cells.forEach(m => { let t = KIN[to][m.t]; if (!t) return; if (t === 10 && k && !k.out) t = flip(t); made.push([m.t, t]); m.t = t; }); return made; // im rechten Flügel sitzt der Anschlag vorn
 }
-/** Zwischen zwei Flügeln müssen die Fronten noch aufgehen */
-export const roomy = d => { const [l, r] = corners(d); return l < 0 || r < 0 || sum(d.cols.slice(l + 1, r)) >= 80; };
+/** Vor jeder Front bleiben 40 cm frei, damit sie noch aufgeht: Zwei Reihen, die nicht an derselben Ecke hängen, kommen sich davor nicht in die Quere. Zwischen zwei Flügeln sind es also 80 cm. */
+export function roomy(d) {
+  const zone = r => { const b = box(r, CM); b[[3, 0, 2, 1][r.t]] += [40, -40, -40, 40][r.t]; return b; }, Z = runs(d, 0, CM).map(zone);
+  return Z.every((a, i) => Z.every((b, j) => j < i + 2 || Math.min(a[1], b[1]) - Math.max(a[0], b[0]) <= 0 || Math.min(a[3], b[3]) - Math.max(a[2], b[2]) <= 0));
+}
 export const clone = d => JSON.parse(JSON.stringify(d));
 /** Leere Bühne: Das Hologramm zeigt den Platz für das erste Modul */
 export const EMPTY = () => ({ cols: [] });
 export const empty = d => !d.cols.length;
 export const START = () => ({ cols: [0, 1].map(() => ({ w: 80, cells: [0, 1].map(() => ({ t: 5, c: 3, m: 0 })) })) });
-export function kind(d) { const k = corners(d).filter(i => i >= 0).length; if (k) return (k > 1 ? 'U-' : 'Eck') + (height(d) > 2 ? k > 1 ? 'Regal' : 'regal' : k > 1 ? 'Sideboard' : '-Sideboard'); const { w, h } = size(d), n = count(d); return !n ? 'Noch leer' : n === 1 ? 'Würfel' : h <= 40 ? 'Lowboard' : h > w ? 'Regal' : h <= 100 ? 'Sideboard' : 'Highboard'; }
+/** Grundform eines Eckmöbels, kurz genug für die Zeile neben dem Preis */
+export function shape(d) { const k = cuts(d); return k.length > 2 ? `${k.length} Ecken` : k.length < 2 ? 'Ecke' : k[0].out === k[1].out ? 'U' : 'Z'; }
+export function kind(d) { const k = cuts(d), up = height(d) > 2; if (k.length > 2) return `${up ? 'Regal' : 'Sideboard'} mit ${shape(d)}`; if (k.length) return (k.length > 1 ? shape(d) + '-' : 'Eck') + (up ? k.length > 1 ? 'Regal' : 'regal' : k.length > 1 ? 'Sideboard' : '-Sideboard'); const { w, h } = size(d), n = count(d); return !n ? 'Noch leer' : n === 1 ? 'Würfel' : h <= 40 ? 'Lowboard' : h > w ? 'Regal' : h <= 100 ? 'Sideboard' : 'Highboard'; }
 export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.filter(m => m.t !== LOW).map(m => TYPES[m.t].many))); return s.size === 1 ? [...s][0] : 'Module'; }
 
 const look = m => ({ color: COLORS[m.c].key, material: MATERIALS[m.m].material, ...(m.m ? { glassFinish: MATERIALS[m.m].glassFinish } : {}) });
@@ -89,31 +93,31 @@ export function toConfig(d) {
     ...(d.cols.some(lifted) ? { top20: d.cols.map(c => lifted(c) ? look(c.cells.at(-1)) : null) } : {}),
     grid: Array.from({ length: rows }, (_, r) => d.cols.map((c, i) => cell(r, i, c.cells[r]))) };
 }
-/** Eckmöbel nach euren Originalregeln: Schenkel ab dem quadratischen Eckfeld. Das Eckfeld gehört immer zur geraden Reihe, die Flügel hängen mit Eckverbindern daran.
- *  Die linke Ecke ist das Spiegelbild der rechten, für die Stückliste reicht dafür die andere Richtung. */
-function toCorner(d) {
-  const [l, r] = corners(d), q = d.cols, joint = (k, direction) => ({ variant: 'corner40', direction, cornerHeight: q[k].cells.length, cornerColors: q[k].cells.map(m => COLORS[m.c].key) }), arm = l => l.map(c => ({ width: c.w === 80 ? 75 : 38, cells: c.cells.filter(m => m.t !== LOW).map(m => ({ type: TYPES[m.t].key, ...look(m) })), ...(lifted(c) ? { top20: look(c.cells.at(-1)) } : {}) }));
+/** Eckmöbel nach euren Originalregeln: Reihen von links nach rechts, dazwischen je ein Eckanschluss. Das Eckfeld gehört zu der Reihe, die näher an der Grundreihe liegt, die andere hängt mit Eckverbindern daran. */
+export function toCorner(d) {
+  const q = d.cols, C = cuts(d), at = [0, ...C.map(k => k.b), q.length], arm = l => l.filter(c => !c.k).map(c => ({ width: c.w === 80 ? 75 : 38, cells: c.cells.filter(m => m.t !== LOW).map(m => ({ type: TYPES[m.t].key, ...look(m) })), ...(lifted(c) ? { top20: look(c.cells.at(-1)) } : {}) }));
   return { layout: 'corner', version: 2, material: 'metal', footType: 'black-plastic',
-    runs: [...(l < 0 ? [] : [q.slice(0, l)]), q.slice(l + 1, r < 0 ? undefined : r), ...(r < 0 ? [] : [q.slice(r + 1)])].map(c => ({ columns: arm(c) })),
-    joints: [...(l < 0 ? [] : [joint(l, 'left')]), ...(r < 0 ? [] : [joint(r, 'right')])] };
+    runs: at.slice(1).map((b, i) => ({ columns: arm(q.slice(at[i], b)) })),
+    joints: C.map(k => ({ direction: k.out ? 'left' : 'right', ...(k.field < 0 ? { variant: 'through-hole', hostArm: k.far === k.left ? 'a' : 'b' } : { variant: 'corner40', fieldArm: k.left ? 'b' : 'a', cornerHeight: q[k.field].cells.length, cornerColors: q[k.field].cells.map(m => COLORS[m.c].key) }) })) };
 }
 export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (d.cols.some((c, i) => lifted(c) && !fitsLow(d, i))) throw new TypeError('Hier passt kein 20er-Aufsatz'); if (d.foot && bent(d)) throw new TypeError('An der Ecke gibt es nur schwarze Füße'); return bent(d) ? calculateCornerBom(toCorner(d)) : calculateReferenceBom(toConfig(d)); };
 /** Was die Füße an diesem Möbel kosten */
 export const footPrice = (d, foot) => Math.round((bom({ ...d, foot }).totalPrice - bom(d).totalPrice) * 100) / 100;
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
-/** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link */
-export const encode = d => d.cols.map(c => (c.k === 'l' ? 'D' : c.k ? 'C' : c.w === 80 ? 'A' : 'B') + c.cells.map(m => m.t.toString(16) + m.c + m.m).join('')).join('') + (d.foot && !empty(d) ? 'F' + d.foot : '');
+/** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link. A und B sind Spalten, C, D, G und H Eckfelder, K mit Ziffer steht vor einer Spalte mit direktem Eckanschluss. */
+const NOOK = { C: true, D: 'l', G: 'R', H: 'L' };
+export const encode = d => d.cols.map(c => (c.j === undefined ? '' : 'K' + c.j) + (c.k ? Object.keys(NOOK).find(n => NOOK[n] === c.k) : c.w === 80 ? 'A' : 'B') + c.cells.map(m => m.t.toString(16) + m.c + m.m).join('')).join('') + (d.foot && !empty(d) ? 'F' + d.foot : '');
 export function decode(s) {
   try {
     s = String(s).trim().replace(/^.*#/, '').replace(/^m-/, '');
     const cols = [];
-    if (!/^([ABCD]([1-9a-d][0-6][0-3])+(e[0-6][0-3])?)+X?(F[12])?$/.test(s)) return null; // e: 20er-Aufsatz, F: andere Füße
+    if (!/^((K[0-7])?[ABCDGH]([1-9a-d][0-6][0-3])+(e[0-6][0-3])?)+X?(F[12])?$/.test(s)) return null; // e: 20er-Aufsatz, F: andere Füße
     const foot = +(/F(.)$/.exec(s)?.[1] || 0); s = s.replace(/F.$/, '');
-    for (const [, w, body] of s.matchAll(/([ABCD])([0-9a-e]+)/g)) cols.push({ w: w === 'A' ? 80 : 40, ...(w === 'C' ? { k: true } : w === 'D' ? { k: 'l' } : {}), cells: body.match(/.{3}/g).map(q => ({ t: parseInt(q[0], 16), c: +q[1], m: +q[2] })) });
+    for (const [, j, w, body] of s.matchAll(/(?:K(.))?([ABCDGH])([0-9a-e]+)/g)) cols.push({ w: w === 'A' ? 80 : 40, ...(NOOK[w] ? { k: NOOK[w] } : {}), ...(j ? { j: +j } : {}), cells: body.match(/.{3}/g).map(q => ({ t: parseInt(q[0], 16), c: +q[1], m: +q[2] })) });
     const d = { cols }, n = height(d); if (s.endsWith('X')) cols.forEach(c => { if (own(c) === n && !lifted(c)) c.cells.push({ ...c.cells.at(-1), t: LOW }); }); tidy(d); // X stand früher für den Aufsatz über alle höchsten Spalten. Was nicht passt, öffnet ohne.
     if (cols.length > MAX_COLS || n > MAX_ROWS) return null;
-    const [l, r] = corners(d); if (cols.filter(c => c.k).length !== (l >= 0) + (r >= 0) || r >= 0 && l > r || cols.some(c => c.k && c.cells.some(m => m.t !== 4 || m.m))) return null;
+    if (cuts(d).some((k, i, l) => k.left && l[i - 1]?.left === false) || cols.some(c => c.k && (c.j !== undefined || c.cells.some(m => m.t !== 4 || m.m)))) return null; // erst alle linken Ecken, dann alle rechten
     if (foot && !bent(d)) d.foot = foot; bom(d); return d;
   } catch { return null; }
 }
