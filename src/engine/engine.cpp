@@ -67,7 +67,7 @@ enum Mesh { SHELF80, BACK80, SHELF40, BACK40, SIDE, FRONT, FHALF, DOOR, BODY, WA
             GSHELF80, GBACK80, GSHELF40, GBACK40, GSIDE,
             TUBE80, TUBE40, SEG40, SEG20, BASE, CAP, PLUG, CONN, CIN, COUT, HEAD, THREAD,
             CLIPS80, CLIPB80, CLIPS40, CLIPB40, CLIPG, HFRONT, HHALF, HDOOR, STRIP, LOCK,
-            PLATE, PLATER, BAR, JOINT, BRACKET, HINGE, SLIDEO, SLIDEC, SLIDEI, FOOT, MESHES };
+            PLATE, PLATER, BAR, JOINT, BRACKET, HINGE, SLIDEO, SLIDEC, SLIDEI, FOOT, ROLLC, ROLLB, BRAKEB, PLATEC, PLATEB, MESHES };
 enum PartType { P_BASE, P_SEG40, P_SEG20, P_CAP, P_TUBE80, P_TUBE40, P_SHELF80, P_SHELF40, P_BACK80, P_BACK40, P_SIDE,
                 P_WALL, P_FLAP, P_FLAPUP, P_DRAWH, P_DRAWF, P_DOOR, P_TYPES };
 //                         Leiter----------  Rohre  Flächen Rückw. Seite Wand Fronten
@@ -78,7 +78,10 @@ enum CellType { EMPTY, OPEN_BARE, OPEN_BACK, OPEN_SIDES, OPEN_FULL, FLAP, FLAPUP
 enum { SCREW_L = 1, SCREW_R = 2, STUD = 4, ROUND = 8, ROUND_R = 16 };
 enum { SLIDES1 = 1, SLIDES2, FLAPS_DOWN, FLAPS_UP, HINGES };
 
-static const float W80 = .75f, W40 = .38f, WC = W40, PZ = .19f, FZ = .19f, Y0 = .0473f, HIGH = .38f, LOW = .20f;
+static const float W80 = .75f, W40 = .38f, WC = W40, PZ = .19f, FZ = .19f, HIGH = .38f, LOW = .20f;
+// Füße: 0 schwarz, 1 verchromter Stellfuß, 2 Rolle. LIFT: so viel höher steht das Möbel darauf. Y0: Achse der untersten Rohre über dem Boden
+static const float LOWEST = .0473f, LIFT[] = {0, .0282f, .0427f};
+static int feet = 0; static float Y0 = LOWEST;
 static const float PULL = .285f, PULL_U = .27f, PULL_L = .15f;       // Auszug der Schubladen
 static const int MAXC = 16, MAXR = 10, MAXP = 3200, MAXI = 1000;
 
@@ -95,7 +98,7 @@ struct Part {
   V3 pp; bool seen;                                 // Lage im letzten Bild, für die Bewegungsunschärfe
   float ex, sep, fix, sl, sr;                       // zerlegt, Kleinteile abgehoben, Fortschritt des Verschraubens, Schraube links und rechts
   Q hq2; float flip;                                // Seitenwand dreht sich um, sobald ein Nachbar andockt
-  V3 arm, in, out; u8 kit, spare; bool lead, swap;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), meldet das Andocken, löst eine andere ab
+  V3 arm, in, out; u8 kit, spare, foot, was; float fw; bool lead, swap;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), Füße, die vorigen und Zeit bis zum fertigen Wechsel, meldet das Andocken, löst eine andere ab
 };
 struct Grid { int cols, rows; float w[MAXC]; Cell c[MAXR][MAXC]; float x0; int cl = -1, cr = -1; }; // cl, cr: linkes und rechtes Eckfeld
 
@@ -285,6 +288,21 @@ EXPORT(grid_col) void grid_col(int c, int wide) { G.w[c] = wide ? W80 : W40; }
 EXPORT(grid_corner) void grid_corner(int l, int r) { G.cl = l; G.cr = r; if (l >= 0) G.w[l] = WC; if (r >= 0) G.w[r] = WC; }
 EXPORT(grid_cell) void grid_cell(int r, int c, int type, int color, int mat, int low) { G.c[r][c] = {(u8)type, (u8)color, (u8)mat, (u8)low}; }
 
+static const float CHANGE = .62f, HOP = .085f;       // Dauer eines Fußwechsels, so hoch schwebt das Möbel dabei
+static float hopY, hopV;
+/** Andere Füße. Das Möbel hebt ab, von (x, z) aus läuft der Wechsel als Welle mit speed Metern je Sekunde durch, dann setzt es auf. speed 0: sofort. */
+EXPORT(set_feet) void set_feet(int kind, float x, float z, float speed) {
+  float dy = LIFT[kind] - LIFT[feet]; bool other = kind != feet; feet = kind; Y0 = LOWEST + LIFT[kind];
+  for (int i = 0; i < nparts; i++) {
+    Part &p = parts[i]; if (!p.alive || p.state == LEAVE) continue;
+    if (other) { p.home.y += dy; if (speed > 0) p.off.y -= dy; }
+    if (p.type != P_BASE || (!other && speed > 0)) continue;
+    if (speed > 0) { if (p.fw <= 0) p.was = p.foot; V3 d = p.home - V3{x, p.home.y, z}; p.fw = CHANGE + .20f + len(d) / speed; } else p.fw = 0;
+    p.foot = (u8)kind; if (p.fw <= 0) p.was = p.foot;
+  }
+  if (speed <= 0) hopY = hopV = 0;
+}
+
 /** Spalten rücken zusammen oder machen Platz: Teile rechts von x verschieben, sichtbar bleibt es stetig. */
 EXPORT(shift_right_of) void shift_right_of(float x, float dx) {
   for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].home.x > x) { parts[i].home.x += dx; parts[i].off.x -= dx; parts[i].p1.x += dx; }
@@ -369,7 +387,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
       for (int k = i; k < j; k++) rigOf[k] = nrigs; nrigs++;
     }
   }
-  int free = 0; auto fresh = [&]() { while (free < MAXP && parts[free].alive) free++; if (free >= MAXP) return false; if (free >= nparts) nparts = free + 1; parts[free] = Part(); parts[free].alive = true; return true; };
+  int free = 0; auto fresh = [&]() { while (free < MAXP && parts[free].alive) free++; if (free >= MAXP) return false; if (free >= nparts) nparts = free + 1; parts[free] = Part(); parts[free].alive = true; parts[free].foot = parts[free].was = (u8)feet; return true; };
   auto cap = [](Part &p, const Slot &s, const Part &q) { // Kappe auf dem Ende q einer Leiter: Sie gehört sofort dazu und macht jede Bewegung mit
     p.type = P_CAP; p.row = s.row; p.col = s.col; p.sub = s.sub; p.wing = s.wing; p.kit = q.kit; p.in = q.in; p.home = s.p; p.hq = s.q; p.cq = q.cq; p.cs = q.cs; p.cp = q.cp + rot(mul(q.cq, conj(q.hq)), s.p - q.home) * q.cs; p.rgb = paint(0);
     p.state = q.state; p.t = q.t; p.tc = q.tc; p.ts = q.ts; p.td = q.td; p.p0 = q.p0; p.p1 = q.p1; p.q0 = q.q0; p.q1 = q.q1; p.s0 = q.s0; p.off = q.off; p.vel = q.vel; p.seedv = q.seedv; p.arm = q.arm + (s.p - q.home); seat(p);
@@ -418,6 +436,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
     }
     if (lad && s.unit) { const Part &h = parts[at[g.first - 1]]; if (h.state == FLY) p.ts = maxf(p.ts, h.ts + h.td - h.t - p.td + (h.t > 0 ? .08f : .24f)); } // ein Aufsatz wartet, bis die Leiter darunter steht
   }
+  if (mode == 3) set_feet(feet, 0, 0, 0);
   if (mode == 0) for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].state == REST) { // Das Möbel macht Platz
     V3 d = parts[i].home - cc; float l = len(d) + .15f, f = .55f / (l * l + .35f); V3 o = outward(parts[i]);
     parts[i].vel = parts[i].vel + V3{d.x / l, d.y / l * .5f, d.z / l} * f + o * (f * .5f);
@@ -478,7 +497,14 @@ static void draw(const Part &p, float shade, float v, bool in) {
   auto one = [&](int k, V3 rgb, float a = 1) { put(k, p.cp, p.cq, s, rgb, up * shade, dn * shade, g, a); };
   auto kid = [&](int k, V3 off, Q r = QI, V3 z = WHITE) { put(k, p.cp + rot(p.cq, off) * p.cs, mul(p.cq, r), {z.x * p.cs, z.y * p.cs, z.z * p.cs}, WHITE, shade, shade, g, 1); };
   switch (p.type) {
-    case P_BASE: one(BASE, WHITE); for (int i = -1; i <= 1; i += 2) kid(FOOT, {0, 0, i * PZ}); break; // Füße und Kappen gehören zur fertigen Leiter
+    case P_BASE: {                                   // Füße und Kappen gehören zur fertigen Leiter. Rollen zeigen immer nach vorn, auch wenn die Leiter andersherum steht
+      one(BASE, WHITE); if (markMask >> 30 & 1) g = maxf(g, markV); /* in der Teileliste angetippt: nur die Füße leuchten */ bool back = absf(mul(conj(p.wing == 1 ? QW : p.wing == 2 ? QWI : QI), p.hq).y) > .7f; float u = p.fw > 0 ? maxf(0, 1 - p.fw / CHANGE) : 1;
+      for (int i = -1; i <= 1; i += 2) {
+        bool fore = (i > 0) != back; int k = u < .5f ? p.was : p.foot; float in = smooth(u < .5f ? 1 - u * 2 : u * 2 - 1), z = minf(1, in * 2.2f), y = (in - 1) * .055f; // erst schraubt sich der alte Fuß heraus, dann der neue hinein
+        Q r = axis({0, 1, 0}, (1 - in) * (u < .5f ? 9.f : -9.f)); if (back) r = mul(QY, r); V3 at{0, y - (k ? LOWEST + LIFT[k] : 0), i * PZ}, s{z, z, z}; if (z < .01f) continue;
+        if (!k) kid(FOOT, at, r, s); else if (k == 1) { kid(PLATEC, at, r, s); kid(PLATEB, at, r, s); } else { kid(ROLLC, at, r, s); kid(ROLLB, at, r, s); if (fore) kid(BRAKEB, at, r, s); } // die Bremsen sitzen vorn
+      }
+      break; }
     case P_SEG40: one(SEG40, WHITE); break;
     case P_SEG20: one(SEG20, WHITE); break;
     case P_CAP: one(CAP, WHITE); for (int i = -1; i <= 1; i += 2) kid(PLUG, {0, 0, i * PZ}); break;
@@ -547,6 +573,9 @@ EXPORT(update) int update(float dt, float colorRate) {
   explodeV += (explodeT - explodeV) * (1 - expneg(dt * 3.2f)); if (absf(explodeV - explodeT) < .0005f) explodeV = explodeT;
   float hs = dt / 1.25f; hoverV += maxf(-hs, minf(hs, hoverT - hoverV));
   for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) openV[r][c] += (openT[r][c] - openV[r][c]) * (1 - expneg(dt * 5.5f));
+  bool lifts = false; for (int i = 0; i < nparts; i++) lifts |= parts[i].alive && parts[i].state != LEAVE && parts[i].fw > 0; // Fußwechsel: abheben, danach fallen und einmal nachfedern
+  if (lifts) { hopV = 0; hopY += (HOP - hopY) * (1 - expneg(dt * 9)); flying++; }
+  else if (hopY > 0) { flying++; hopV -= 5.5f * dt; hopY += hopV * dt; if (hopY <= 0) { bool hard = hopV < -.3f; hopY = hard ? .0002f : 0; hopV = hard ? hopV * -.26f : 0; for (int i = 0; hard && i < nparts; i++) { const Part &p = parts[i]; if (p.alive && p.type == P_BASE && p.state == REST) ev(p.lead || p.col == 0 ? 1 : 8, {p.home.x, .004f, p.home.z}, 1); } } }
   V3 mid = center(G); stiffen(); static struct { V3 at, n; } hits[256]; int nhits = 0;
   // Innenleben nur zeichnen, wo man hineinsieht: Fach offen, Front unterwegs oder Möbel zerlegt
   static bool see[MAXR][MAXC]; float apart = maxf(explodeV, hoverV), rest = 1 - smooth(apart * 6); bool all = apart > 0 || explodeT > 0 || hoverT > 0;
@@ -578,7 +607,8 @@ EXPORT(update) int update(float dt, float colorRate) {
     auto W = [&](V3 v) { return turn(v, p.wing); };
     // Feder um die Ruhelage
     V3 a = p.off * -95.f - p.vel * 13.f; p.vel = p.vel + a * dt; p.off = p.off + p.vel * dt;
-    V3 pos = p.home + p.off; Q q = p.hq; float shade = 1; V3 o = outward(p); u8 ord = ORDER[p.type];
+    if (p.fw > 0) { float was = p.fw; p.fw = maxf(0, p.fw - dt); if (was > CHANGE * .5f && p.fw <= CHANGE * .5f) ev(7, {p.home.x, .03f, p.home.z}, .6f); if (p.fw <= 0) { p.was = p.foot; p.glow = 1; } }
+    V3 pos = p.home + p.off + V3{0, hopY, 0}; Q q = p.hq; float shade = 1; V3 o = outward(p); u8 ord = ORDER[p.type];
     if (p.flip > 0 && (p.flip -= dt) <= 0) q = p.hq = p.hq2;
     if (p.state == REST && isFront(p.type) && openV[p.row][p.col] > .0005f) openPose(p, openV[p.row][p.col], pos, q);
     bool rail = p.type == P_TUBE80 || p.type == P_TUBE40;

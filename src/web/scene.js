@@ -1,9 +1,11 @@
 // Bühne: Licht, Materialien, Spiegelboden, Kamera, Nachbearbeitung
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms } from './rooms.js';
+import { readParts, mirrored, SMALL, mat } from './parts.js'; import { CASTS, CAST, boxes } from './cast.js'; import { studio } from './studio.js'; import { planes } from './place.js'; import { createRooms } from './rooms.js'; import { LIFT, Y0 } from './engine.js';
 
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+/** So viel größer als echt zeigt das Karussell einen Fuß */
+export const FOOT = 4.4;
 const FSQ = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
 export async function createStage(canvas, engine, assets, tier) {
@@ -108,6 +110,15 @@ export async function createStage(canvas, engine, assets, tier) {
     } });
     const out = { n, tint: by.tint }; for (const k of Object.keys(M)) if (by[k]) out[k] = mergeGeometries(by[k]); return out; };
     const body = grab(1); body.fronts = Array.from({ length: body.n }, (_, i) => { const f = grab(2 + i), at = frontMatrix(type, wide, m, i, 0).clone().invert(); f.poses = Array.from({ length: 10 }, (_, k) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); frontMatrix(type, wide, m, i, k / 9).clone().multiply(at).decompose(p, q, new THREE.Vector3()); return { p, q }; }); return f; }); if (wide & 2) { const k = 'arm' + (wide & 1); if (!cache.has(k)) cache.set(k, grab(9)); body.arm = cache.get(k); } cache.set(id, body); return body;
+  }
+
+  /** Ein einzelner Fuß fürs Karussell, FOOT-fach vergrößert, mit dem Ende des Leiterrohrs darüber, damit man sieht, wo er sitzt */
+  function footGeometry(kind) {
+    const id = 'f' + kind; if (cache.has(id)) return cache.get(id); const end = Y0 - .0316 + LIFT[kind], high = end + .045, by = {}; // Unterkante des Rohrs, Höhe des Bilds
+    const add = (key, s, y = 0) => { const g = new THREE.BufferGeometry(), n = s.attributes.position.count, e = new Float32Array(n * 4); for (let i = 3; i < e.length; i += 4) e[i] = 1; for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, s.attributes[a].clone()); g.setIndex(s.index.clone()); g.setAttribute('aExt', new THREE.BufferAttribute(e, 4)); g.translate(0, y - high / 2, 0).scale(FOOT, FOOT, FOOT); (by[key] ??= []).push(g); };
+    if (kind) for (const n of kind === 1 ? ['teller_c', 'teller_b'] : ['rolle_c', 'rolle_b', 'bremse_b']) add(mat(n), geo[n]); else add('foot', geo.foot, Y0);
+    add('steel', new THREE.CylinderGeometry(.0095, .0095, .045, 40, 1, true), end + .0225); add('steel', new THREE.RingGeometry(.0080, .0095, 40).rotateX(-Math.PI / 2), high); add('foot', new THREE.CircleGeometry(.0081, 40).rotateX(-Math.PI / 2), high - .0004);
+    const out = { n: 0, fronts: [], mid: high / 2 }; for (const k of Object.keys(by)) out[k] = mergeGeometries(by[k]); cache.set(id, out); return out;
   }
 
   /** Dasselbe Modul für das Hologramm: alle Flächen in einem Stück, Drahtkanten der großen Teile, n Punkte auf der Oberfläche */
@@ -368,5 +379,5 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, rooms, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
+  return { geo, kit, shoot, rooms, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; } };
 }

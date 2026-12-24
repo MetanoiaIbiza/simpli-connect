@@ -20,6 +20,8 @@ export const TYPES = [null,
   { key: 'offenes-fach', name: 'Aufsatz 20 cm' }];
 /** Der 20er-Aufsatz sitzt als letztes Fach oben auf seiner Spalte, ist offen und nur 20 cm hoch */
 export const LOW = 14;
+/** Füße: Die schwarzen gehören zu jeder Leiter. Die beiden anderen ersetzen sie am ganzen Möbel und kommen in Vierersets (src/domain). */
+export const FEET = [{ name: 'Schwarze Füße', key: 'black-plastic' }, { name: 'Chromfüße', key: 'chrome-adjustable' }, { name: 'Rollen', key: 'casters' }];
 export const hasFront = t => t >= 5 && t !== LOW;
 const LIST = { metal: { 80: [4, 6, 5, 7, 9, 8, 12, 3, 2, 1], 40: [4, 10, 11, 13, 2, 1] }, glass: { 80: [4, 2, 3, 1], 40: [4, 2] } }; // ohne-rueckwand gibt es nur in 80
 const rings = new Map(), one = (t, m, w) => ({ w, cells: [{ t, c: 3, m }] });
@@ -74,7 +76,7 @@ export function names(d) { const s = new Set(d.cols.flatMap(c => c.cells.filter(
 const look = m => ({ color: COLORS[m.c].key, material: MATERIALS[m.m].material, ...(m.m ? { glassFinish: MATERIALS[m.m].glassFinish } : {}) });
 export function toConfig(d) {
   const rows = height(d), cell = (row, col, m) => m && m.t !== LOW ? { row, col, type: TYPES[m.t].key, ...look(m) } : { row, col, type: 'empty', color: 'weiss' };
-  return { columns: d.cols.length, rows, columnWidths: d.cols.map(c => c.w === 80 ? 75 : 38), rowHeights: Array(rows).fill(38), material: 'metal', footType: 'black-plastic',
+  return { columns: d.cols.length, rows, columnWidths: d.cols.map(c => c.w === 80 ? 75 : 38), rowHeights: Array(rows).fill(38), material: 'metal', footType: FEET[d.foot || 0].key,
     ...(d.cols.some(lifted) ? { top20: d.cols.map(c => lifted(c) ? look(c.cells.at(-1)) : null) } : {}),
     grid: Array.from({ length: rows }, (_, r) => d.cols.map((c, i) => cell(r, i, c.cells[r]))) };
 }
@@ -86,20 +88,23 @@ function toCorner(d) {
     runs: [...(l < 0 ? [] : [q.slice(0, l)]), q.slice(l + 1, r < 0 ? undefined : r), ...(r < 0 ? [] : [q.slice(r + 1)])].map(c => ({ columns: arm(c) })),
     joints: [...(l < 0 ? [] : [joint(l, 'left')]), ...(r < 0 ? [] : [joint(r, 'right')])] };
 }
-export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (d.cols.some((c, i) => lifted(c) && !fitsLow(d, i))) throw new TypeError('Hier passt kein 20er-Aufsatz'); return bent(d) ? calculateCornerBom(toCorner(d)) : calculateReferenceBom(toConfig(d)); };
+export const bom = d => { if (empty(d)) return { items: [], totalPrice: 0 }; if (d.cols.some((c, i) => lifted(c) && !fitsLow(d, i))) throw new TypeError('Hier passt kein 20er-Aufsatz'); if (d.foot && bent(d)) throw new TypeError('An der Ecke gibt es nur schwarze Füße'); return bent(d) ? calculateCornerBom(toCorner(d)) : calculateReferenceBom(toConfig(d)); };
+/** Was die Füße an diesem Möbel kosten */
+export const footPrice = (d, foot) => Math.round((bom({ ...d, foot }).totalPrice - bom(d).totalPrice) * 100) / 100;
 export const valid = d => { try { bom(d); return true; } catch { return false; } };
 
 /** Kurzcode aus Buchstaben und Ziffern, passt in jeden Link */
-export const encode = d => d.cols.map(c => (c.k === 'l' ? 'D' : c.k ? 'C' : c.w === 80 ? 'A' : 'B') + c.cells.map(m => m.t.toString(16) + m.c + m.m).join('')).join('');
+export const encode = d => d.cols.map(c => (c.k === 'l' ? 'D' : c.k ? 'C' : c.w === 80 ? 'A' : 'B') + c.cells.map(m => m.t.toString(16) + m.c + m.m).join('')).join('') + (d.foot && !empty(d) ? 'F' + d.foot : '');
 export function decode(s) {
   try {
     s = String(s).trim().replace(/^.*#/, '').replace(/^m-/, '');
     const cols = [];
-    if (!/^([ABCD]([1-9a-d][0-6][0-3])+(e[0-6][0-3])?)+X?$/.test(s)) return null; // e: 20er-Aufsatz
+    if (!/^([ABCD]([1-9a-d][0-6][0-3])+(e[0-6][0-3])?)+X?(F[12])?$/.test(s)) return null; // e: 20er-Aufsatz, F: andere Füße
+    const foot = +(/F(.)$/.exec(s)?.[1] || 0); s = s.replace(/F.$/, '');
     for (const [, w, body] of s.matchAll(/([ABCD])([0-9a-e]+)/g)) cols.push({ w: w === 'A' ? 80 : 40, ...(w === 'C' ? { k: true } : w === 'D' ? { k: 'l' } : {}), cells: body.match(/.{3}/g).map(q => ({ t: parseInt(q[0], 16), c: +q[1], m: +q[2] })) });
     const d = { cols }, n = height(d); if (s.endsWith('X')) cols.forEach(c => { if (own(c) === n && !lifted(c)) c.cells.push({ ...c.cells.at(-1), t: LOW }); }); tidy(d); // X stand früher für den Aufsatz über alle höchsten Spalten. Was nicht passt, öffnet ohne.
     if (cols.length > MAX_COLS || n > MAX_ROWS) return null;
     const [l, r] = corners(d); if (cols.filter(c => c.k).length !== (l >= 0) + (r >= 0) || r >= 0 && l > r || cols.some(c => c.k && c.cells.some(m => m.t !== 4 || m.m))) return null;
-    bom(d); return d;
+    if (foot && !bent(d)) d.foot = foot; bom(d); return d;
   } catch { return null; }
 }

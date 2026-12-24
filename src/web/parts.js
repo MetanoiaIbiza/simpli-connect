@@ -1,5 +1,5 @@
 // Liest parts.bin: die Bauteile aus den CAD-Dateien, kompakt gespeichert von src/blender/import_parts.py
-import { BufferGeometry, BufferAttribute } from 'three';
+import { BufferGeometry, BufferAttribute } from 'three'; import { feet } from './feet.js';
 
 const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
 const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
@@ -20,6 +20,7 @@ export function readParts(bytes) {
     }
     const g = out[name] = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(P, 3)); g.setAttribute('normal', new BufferAttribute(N, 3)); g.setAttribute('uv', new BufferAttribute(U, 2)); g.setIndex(new BufferAttribute(idx.slice(), 1));
   }
+  if (out.foot) Object.assign(out, feet()); // die beiden anderen Füße gibt es nicht als CAD-Datei
   return out;
 }
 /** Spiegelbild an der Ebene x = 0, etwa für den rechten Klappenbeschlag */

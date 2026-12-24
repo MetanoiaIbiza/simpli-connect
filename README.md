@@ -9,7 +9,8 @@ simpli connect konfigurator
 - Modul im Karussell wählen, leuchtenden Punkt antippen: Das Modul fliegt genau dorthin und verbindet sich Teil für Teil. Das günstigste Modul steht am Anfang in der Mitte, die nächsten abwechselnd rechts und links davon.
 - Leitern folgen der Stückliste. Kommt ein Fach dazu oder weg, geht die alte Leiter als Ganzes und die passende Größe kommt: 40, 80, 120, 160 oder 200 cm, darüber geht es mit 40er-Aufbaumodulen weiter. Der 20er-Aufsatz sitzt einzeln auf jeder Spalte mit 40 oder 80 cm, dort kommen links und rechts die Sonderleitern 60 oder 100 cm. Sie stehen nur neben gleich hohen oder kleineren Spalten, nie neben einer höheren. An Eckmöbeln trägt das Eckfeld keinen Aufsatz und die erste Spalte eines Flügels auch nicht. In „Zerlegen“ leuchtet beim Antippen einer Leiter genau diese Größe.
 - Tippen auf das mittlere Modul baut rechts an. Mit dem Finger ans Möbel ziehen: Es rastet magnetisch am nächsten Punkt ein.
-- „80“, „40“ und „Ecke“ stehen direkt unter dem Karussell. Eckstücke gehen links, rechts, beidseitig (U-Form) und gestapelt.
+- „80“, „40“, „Ecke“ und „Extras“ stehen direkt unter dem Karussell. Eckstücke gehen links, rechts, beidseitig (U-Form) und gestapelt.
+- „Extras“ hält den 20er-Aufsatz („+20 cm“) und die Füße bereit: schwarz (dabei), verchromte Stellfüße (SIM030) und Rollen (SIM029). Ein Punkt an einer Leiter genügt, dann hebt das Möbel ab und der Wechsel läuft als Welle durch alle Leitern. Gerechnet wird in Vierersets. Eckmöbel stehen nach der Originalregel immer auf schwarzen Füßen. Passt ein Extra gerade nicht, steht der Grund daneben.
 - Tippen auf das Möbel: Öffnen, Tauschen, Entfernen. Ziehen dreht, zwei Finger zoomen, Doppeltippen holt nah heran.
 - „Shop“ zeigt 41 fertige Möbel, 16 Module und 21 Einzelteile als 3D-Kacheln mit Preis. Eine Farbe färbt die ganze Wand. Ein Möbel fliegt aus seiner Kachel auf die Bühne und lässt sich dort umbauen, „Shop“ bringt es zurück. Plus legt es in den Warenkorb, zusammen mit dem eigenen Entwurf. Die Adresse `#shop` öffnet den Shop direkt.
 - „Im Raum“ stellt das Möbel in echter Größe in eines von sechs Zimmern: Nordic, Bauhaus, Soft Minimal, Mid-Century, Monolith und Noir, je bei Tag und bei Nacht. Böden, Wände, Teppiche, Sessel, Pflanzen und der Blick aus dem Fenster beruhen auf freien Fotoscans, das Licht darin wird live berechnet. Raum, Fenster und Einrichtung richten sich nach dem Möbel, auch bei Ecke, U-Form und hohen Regalen. Die Wahl bleibt gemerkt.
@@ -42,7 +43,7 @@ Bauteile neu aufbereiten (Paket `bpy`; die Originaldateien und die aufbereitete 
 ```sh
 python -I src/blender/import_parts.py <Ordner mit den GLB-Dateien> <Korpus.blend> <Zielordner>
 ```
-Für die Einzelteile im Shop (Rollen, Füße, Schloss, Kappe, Dämpfer und andere) schreibt ein zweites Skript `detail.bin`:
+Für die Einzelteile im Shop (Schloss, Kappe, Dämpfer und andere; Rollen und Stellfüße entstehen in `src/web/feet.js`) schreibt ein zweites Skript `detail.bin`:
 ```sh
 python -I src/blender/import_details.py <Ordner mit den GLB-Dateien> src/assets/detail.bin
 ```

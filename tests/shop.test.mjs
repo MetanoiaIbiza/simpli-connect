@@ -14,6 +14,7 @@ test('Jedes Möbel im Shop ist ein gültiger Entwurf und lässt sich wieder in s
 test('Kein Aufbau steht doppelt im Regal, und jeder wird in jeder Farbe wiedererkannt', () => {
   assert.equal(new Set(pieces.map(p => shape(p.code))).size, pieces.length);
   for (const p of pieces) for (let c = 0; c < 7; c++) assert.equal(lookup(D.decode(hue(p.code, c))), p, `${p.name} ${c}`);
+  for (const p of pieces) for (const f of ['F1', 'F2']) assert.equal(lookup(D.decode(p.code + f)), p, `${p.name} auf anderen Füßen`);
   assert.equal(lookup(D.decode('A110110110110110110')), null);
 });
 

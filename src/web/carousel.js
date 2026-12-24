@@ -1,6 +1,6 @@
-// 3D-Karussell: vier Reihen (80er, 40er, Eckstücke, 20er-Aufsatz), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
+// 3D-Karussell: vier Reihen (80er, 40er, Eckstücke, Extras: 20er-Aufsatz und Füße), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
 // Das mittlere Modul zeigt kurz, wie es aufgeht, und lässt sich mit dem Finger ans Möbel ziehen.
-import { damp } from './scene.js';
+import { damp, FOOT } from './scene.js';
 import { COLORS } from './design.js';
 const POSES = 10, ARM = .185; // so weit rechts der Mitte eines Eckstücks sitzt das angedeutete Nachbarfach am Eckfeld
 export function createCarousel(stage) {
@@ -13,9 +13,9 @@ export function createCarousel(stage) {
     vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k,fall; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(0.,0.,0.,k*exp(-max(d,0.)*fall)*smoothstep(.45,.15,d)); }' });
   const make = (q, m) => {
-    const { type, w, nook, low } = q, wide = w === 80, shapes = low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
+    const { type, w, nook, low, foot } = q, wide = w === 80, shapes = foot >= 0 ? [stage.footGeometry(foot)] : low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, (wide ? 1 : 0) | (nook ? 2 : 0), m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [];
     const fill = (src, into, a, low) => { for (const k of Object.keys(M)) if (src[k] && !(low && !SHINY.has(k))) {
-      const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : M[k].color.clone(), a, low, env: M[k].envMapIntensity });
+      const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, base: k === 'glass' ? new THREE.Color(...src.tint) : foot >= 0 && k === 'foot' ? new THREE.Color('#1d1e21') : M[k].color.clone(), a, low, env: M[k].envMapIntensity * (foot >= 0 && k === 'foot' ? 2.2 : 1) });
       const me = new THREE.Mesh(src[k], mt); me.frustumCulled = false; into.add(me);
     } };
     /** Den Aufsatz gibt es breit und schmal, je nach Spalte. Beide Formen liegen bereit. */
@@ -51,7 +51,7 @@ export function createCarousel(stage) {
       const a = Math.abs(d), ar = Math.abs(dr), mine = it === centre; it.d = a; it.dr = ar;
       const near = Math.exp(-a * a * 1.1) * (1 - Math.min(1, ar)), off = c.fade * (1 - (mine ? c.held : 0)), size = L.unit * (photoLike ? 1 - off : 1) * (a < 1 ? 1 - .36 * a : Math.max(0, .64 - .11 * (a - 1))) * (1 - .45 * Math.min(1, ar)) * it.size;
       const X = L.cx + Math.sign(d) * (a < 1 ? a * L.gap : L.gap + (a - 1) * L.step) * (1 - .25 * Math.min(1, ar)), Y = L.y + Math.min(a, 1.4) * L.unit * .11 + dr * L.rowGap;
-      const air = c.airy, side = .64 + .16 * air + (day ? .13 : .04) * c.inside; let dim = (a < 1 ? 1 - (1 - side) * a : a < 1.5 ? side : side - (.34 + (.13 + .8 * c.inside) * air) * Math.min(2, (a - 1.5) * 2)) * (ar > 0 ? 1 - Math.min(1, ar * 1.4) : 1); dim = Math.max(0, dim); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (ar > 1.4) dim = 0; if (dr < 0) dim *= Math.max(0, 1 + dr * 1.5); // nach oben verschwindet eine Reihe ganz
+      const air = c.airy, side = .64 + .16 * air + (day ? .13 : .04) * c.inside; let dim = (a < 1 ? 1 - (1 - side) * a : a < 1.5 ? side : side - (.34 + (.13 + .8 * c.inside) * air) * Math.min(2, (a - 1.5) * 2)) * (ar > 0 ? 1 - Math.min(1, ar * 1.4) : 1); dim = Math.max(0, dim); if (a > 2.4) dim *= Math.max(0, 1 - (a - 2.4) * 4); if (n === 4) dim *= Math.min(1, Math.max(0, (1.95 - a) * 2.2)); /* bei vier Stücken wechselt das hinterste die Seite, solange man es nicht sieht */ if (ar > 1.4) dim = 0; if (dr < 0) dim *= Math.max(0, 1 + dr * 1.5); // nach oben verschwindet eine Reihe ganz
       const taken = near > .6 ? c.take : 0, held = mine ? c.held : 0; dim *= 1 - Math.min(1, taken * 1.6); dim = dim * (photoLike ? 1 : 1 - off) + (1 - dim) * held; if (photoLike && off > .97) dim = 0; const en = c.enter >= 1 ? 1 : 1 - (1 - Math.min(1, Math.max(0, c.enter * 1.7 - Math.min(4, a) * .15 - Math.min(1, ar) * .10))) ** 3; dim *= Math.min(1, en * 2.2); it.holder.visible = dim > .02; // auf dem Foto schrumpft das Karussell weg statt dunkel zu werden
       it.dimmed = dim; it.held = held;
       // kurz öffnen, sobald ein Modul in der Mitte ankommt
@@ -59,7 +59,7 @@ export function createCarousel(stage) {
       if (it.wait < 0 && !it.was) it.was = 1; if (it.was) it.was += dt; const show = it.was && it.was < 2.1 ? it.type === 5 ? .50 : .72 : 0; it.open = damp(it.open, show, show ? 4.5 : 6, dt); if (it.fronts.length) swing(it, it.open < .002 ? 0 : it.open);
       if (!it.holder.visible) return;
       const nx = X / W * 2 - 1, ny = 1 - Y / H * 2, E = held > .001 ? fl : el, P1 = E[5], P0 = E[0], cx = -E[8], cy = -E[9], px = 2 * D / (P1 * H); it.at = [nx, ny, size]; it.holder.position.set((nx - cx) * D / P0, (ny - cy) * D / P1, -D - a * .8); const s = size * px / .75 * (1 - .5 * Math.min(1, taken)); it.s = s; it.holder.scale.setScalar(s * (1 + a * .8 / D)); if (en < 1) { const f = 1 - en, w = (d + .4) * 1.1 + f * 2.6, o = f * f; it.holder.position.x += Math.sin(w) * o * 5; it.holder.position.y -= o * 1.6; it.holder.position.z -= f * 9 + Math.cos(w) * o * 2; } // Einstieg: die Module kommen in einer Spirale aus der Tiefe
-      const sway = near * Math.sin(time * .5) * .10 + d * .05 + (1 - en) * 4.2;
+      const sway = near * (it.foot >= 0 ? .26 + Math.sin(time * .8) * .42 : Math.sin(time * .5) * .10) + d * .05 + (1 - en) * 4.2; // ein Fuß dreht sich weiter, die verchromte Haube bleibt vorn
       if (it.nook) { // Eckstück von der offenen Seite, für die linke Ecke gespiegelt; am Finger zieht sich das angedeutete Nachbarfach ein
         it.mir = damp(it.mir, c.mirror ? -1 : 1, 15, dt); const g = it.mir < 0 ? Math.min(-.04, it.mir) : Math.max(.04, it.mir), k = Math.max(0, 1 - held * 1.5); e.set(.46, g * .62 + sway, 0, 'XYZ'); it.node.scale.x = g; it.side.visible = k > .02; it.side.scale.x = Math.max(.02, k); it.side.position.x = ARM * (1 - k);
       } else e.set(.32, -.56 + sway, 0, 'XYZ');
@@ -69,7 +69,7 @@ export function createCarousel(stage) {
       }
       it.node.quaternion.setFromEuler(e);
       if (held > .001) { // am Finger: echte Größe in der Entfernung des Möbels, neigt sich mit der Bewegung
-        const T = c.drag || c.last || { x: X, y: Y }, z = stage.view.dist; c.last = T; F.set((T.x / W * 2 - 1 - cx) * z / P0, (1 - T.y / H * 2 - cy) * z / P1, -z); let k = 1; q2.copy(camQ);
+        const T = c.drag || c.last || { x: X, y: Y }, z = stage.view.dist; c.last = T; F.set((T.x / W * 2 - 1 - cx) * z / P0, (1 - T.y / H * 2 - cy) * z / P1, -z); const k = it.foot >= 0 ? .5 + (1 / FOOT - .5) * c.snap : 1; q2.copy(camQ); // ein Fuß bleibt am Finger groß und wird erst unter der Leiter echt
         const tilt = 1 - c.snap; e.set(Math.max(-.5, Math.min(.5, vy * .00045)) * tilt, Math.max(-.6, Math.min(.6, vx * .00040)) * tilt, Math.max(-.45, Math.min(.45, -vx * .00032)) * tilt, 'XYZ'); q.setFromEuler(e); q2.premultiply(q);
         if (c.dock && c.snap > .001) { P.set(c.dock.x, c.dock.y, c.dock.z).applyMatrix4(stage.cam.matrixWorldInverse); F.lerp(P, c.snap); q.copy(camQ); if (c.dock.turn) q.multiply(YT[c.dock.turn]); q2.slerp(q, c.snap); }
         const h = held * held * (3 - 2 * held); it.holder.position.lerp(F, h); it.holder.scale.setScalar(it.holder.scale.x + (k - it.holder.scale.x) * h); it.node.quaternion.slerp(q2, h);

@@ -1,7 +1,7 @@
 // Zählt der C++-Kern dieselben Teile wie die Original-Stückliste? 400 zufällige Möbel.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { createEngine, PARTS } from '../src/web/engine.js';
-import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size } from '../src/web/design.js';
+import { createEngine, PARTS, base } from '../src/web/engine.js';
+import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice } from '../src/web/design.js';
 let s = 11; const rnd = n => (s = (s * 48271) % 2147483647) % n;
 export function random() {
   const low = !rnd(3), cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
@@ -67,11 +67,11 @@ test('Code hin und zurück', () => { for (let i = 0; i < 100; i++) { const d = r
 const LAD = ['base', 'seg40', 'seg20', 'cap', 'foot', 'plug'].map(n => engine.meshes.find(m => m.name === n));
 const pt = (m, i, x, y, z) => [0, 1, 2].map(k => m[i * 16 + k] * x + m[i * 16 + 4 + k] * y + m[i * 16 + 8 + k] * z + m[i * 16 + 12 + k]), gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Hängt jedes gezeichnete Leiterstück starr an seinem Nachbarn? Gibt den Fehler zurück oder null. */
-function loose() {
+function loose(feet = true) {
   const [base, seg40, seg20, cap, foot, plug] = LAD.map(m => Array.from({ length: engine.count[m.k] }, (_, i) => ({ at: (x, y, z) => pt(m.matrix, i, x, y, z), n: m.name })));
   const segs = [...seg40.map(s => ({ ...s, h: .38 })), ...seg20.map(s => ({ ...s, h: .20 }))], O = q => q.at(0, 0, 0), ON = [...segs, ...cap], fits = (a, b, dy) => gap(a.at(0, dy, 0), O(b)) < 1e-3 && gap(a.at(0, dy, .19), b.at(0, 0, .19)) < 1e-3; // gleiche Lage und gleiche Drehung
-  if (foot.length !== 2 * base.length || plug.length !== 2 * cap.length) return 'Füße oder Kappen fehlen';
-  for (const [host, small] of [[base, foot], [cap, plug]]) for (const h of host) for (const s of [-1, 1]) if (!small.some(q => gap(O(q), h.at(0, 0, s * .19)) < 1e-3)) return `${small[0].n} sitzt nicht an der Leiter`;
+  if (feet && foot.length !== 2 * base.length || plug.length !== 2 * cap.length) return 'Füße oder Kappen fehlen';
+  for (const [host, small] of feet ? [[base, foot], [cap, plug]] : [[cap, plug]]) for (const h of host) for (const s of [-1, 1]) if (!small.some(q => gap(O(q), h.at(0, 0, s * .19)) < 1e-3)) return `${small[0].n} sitzt nicht an der Leiter`;
   for (const b of base) if (!segs.some(s => fits(b, s, 0))) return 'Fußstück ohne Leiter';
   for (const c of cap) if (!segs.some(s => fits(s, c, s.h))) return 'Kappe ohne Leiter';
   for (const s of segs) if (!ON.some(q => fits(s, q, s.h)) && !segs.some(q => q !== s && gap(s.at(0, s.h, 0), O(q)) < .03)) return `${s.n} ist oben offen`; // außer der Aufsatz sitzt gleich
@@ -93,6 +93,31 @@ test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
     run(rnd(3) ? rnd(100) / 100 : 3.2, what); // mal mitten im Flug weiter, mal ausschwingen lassen
   }
   assert.ok(seen > 5000); X.set_targets(0, 0); for (let i = 0; i < 400; i++) X.update(1 / 60, 8); assert.deepEqual(drawn(), pieces(d));
+});
+
+// ---------- Füße: schwarz (dabei), verchromt oder Rollen (im Viererset) ----------
+const SETS = [null, 'SIM030', 'SIM029'], SHAPES = [['foot'], ['teller_c', 'teller_b'], ['rolle_c', 'rolle_b']], num = k => engine.count[MESH[k]], spot = (k, i, j) => engine.meshes[MESH[k]].matrix[i * 16 + j];
+const straight = () => { let d; do d = random(); while (bent(d)); return d; }, lowest = () => Math.min(...['tube80', 'tube40'].flatMap(k => Array.from({ length: num(k) }, (_, i) => spot(k, i, 13))));
+test('Füße: zwei an jeder Leiter, passende Vierersets in der Stückliste, richtige Höhe', () => {
+  for (let i = 0; i < 150; i++) {
+    const d = straight(), foot = rnd(3), feet = 2 * (d.cols.length + 1); if (foot) d.foot = foot; settle(d); const items = bom(d).items, code = encode(d);
+    SHAPES.forEach((l, k) => l.forEach(q => assert.equal(num(q), k === foot ? feet : 0, `${code} ${q}`))); assert.equal(num('bremse_b'), foot === 2 ? feet / 2 : 0, code + ' Bremsen');
+    SETS.forEach((id, k) => { if (id) assert.equal(items.filter(q => q.id === id).reduce((n, q) => n + q.quantity, 0), k === foot ? Math.ceil(feet / 4) : 0, code + ' ' + id); });
+    assert.ok(Math.abs(lowest() - base(d)) < 1e-4, `${code}: unterste Stange auf ${lowest().toFixed(4)} statt ${base(d).toFixed(4)}`); SHAPES[foot].forEach(q => { for (let j = 0; j < feet; j++) if (foot) assert.ok(Math.abs(spot(q, j, 13)) < 1e-4, code + ' Fuß steht nicht auf dem Boden'); });
+    assert.deepEqual(decode(code), d); assert.equal(/F[12]$/.test(code), foot > 0);
+  }
+});
+test('Fußwechsel: Leitern bleiben ganz, nichts taucht in den Boden, danach sitzt alles wie neu aufgebaut', () => {
+  const X = engine.x, list = () => engine.meshes.flatMap(q => Array.from({ length: engine.count[q.k] }, (_, i) => [q.name, ...[12, 13, 14].map(j => Math.round(q.matrix[i * 16 + j] * 500) + 0)].join(' '))).sort();
+  for (let i = 0; i < 24; i++) {
+    const d = straight(), from = rnd(3), to = (from + 1 + rnd(2)) % 3; d.foot = from; settle(d); const now = { ...clone(d), foot: to }; engine.setGrid(now, 0, [rnd(300) / 100, .19, 4.5]); X.rebuild(2, 0, 0); let left = 1, t = 0;
+    while (left && t < 6) { left = X.update(1 / 60, 8); t += 1 / 60; assert.equal(loose(false), null, encode(now)); assert.ok(lowest() > Math.min(base(d), base(now)) - .002, 'Möbel sackt ab'); if (i % 6 === 5 && t > .4 && t < .42) { now.foot = from; engine.setGrid(now, 0, [0, .19, 4.5]); X.rebuild(2, 0, 0); } } // jedes sechste Mal mitten im Wechsel zurück
+    assert.equal(left, 0, 'kommt nicht an'); assert.ok(t < 3.6, `dauert ${t.toFixed(1)} s`); for (let k = 0; k < 60; k++) X.update(1 / 60, 8); const after = list(); settle(now); assert.deepEqual(after, list(), encode(now));
+  }
+});
+test('Füße: Aufpreis zum jetzigen Stand, an der Ecke nur schwarze', () => {
+  const d = START(); assert.equal(footPrice(d, 1), 28.56); assert.equal(footPrice(d, 2), 83.3); assert.equal(footPrice({ ...d, foot: 1 }, 2), 54.74); assert.equal(footPrice({ ...d, foot: 2 }, 0), -83.3); assert.equal(footPrice(d, 0), 0);
+  const k = decode('A430C430A530'); for (const foot of [1, 2]) assert.throws(() => bom({ ...k, foot }), /schwarze Füße/); assert.deepEqual(decode('A430C430A530F2'), k); assert.equal(encode({ cols: [], foot: 2 }), ''); assert.equal(decode('A530F3'), null); assert.equal(decode('A530F'), null);
 });
 
 // ---------- Welche Leiter steht wo: ganze in 40, 80, 120, 160 und 200 cm, die Sonderleitern 60 und 100, darüber 40er-Aufbaumodule ----------
