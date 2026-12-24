@@ -95,7 +95,7 @@ def kit():
         k = w/(.75 if tag == '80' else .38); h = w/2
         combo('rail'+tag, [('tube'+tag, Sc(k, 1, 1)), ('conn', T(-h) @ LCONN), ('conn', T(h) @ RCONN)])
         combo('shelf'+tag, [('shelf'+tag, Sc(k, 1, 1))]); combo('back'+tag, [('back'+tag, Sc(k, 1, 1))])
-    combo('screw', [('head', I4)])
+    combo('screw', [('head', I4)]); combo('tube40x', [('tube40', I4)])
     combo('screwlong', [('head', I4), ('thread', I4)])
     combo('leiter20', [('seg20', T(0, 0, -LOW/2)), ('cap', T(0, 0, LOW/2))]+[('plug', T(0, s*D, LOW/2)) for s in (-1, 1)])      # Aufsatz SIM001B, ein Teil
     combo('base', [('base', I4)]+[('foot', T(0, s*D)) for s in (-1, 1)])
@@ -103,6 +103,7 @@ def kit():
     combo('flap', [('front', Sc(1.012, 1, 1)), ('hfront', I4), ('strip', T(-.342)), ('strip', T(.342) @ QZ), ('bracket', T(-(.375-.0235), .025, -.135)), ('bracket', T(.375-.0235, .025, -.135) @ QZ)])
     combo('door', [('door', I4), ('hdoor', I4), ('strip', T(-.1575))])
     combo('lever', [('plate', I4)])
+    turm_kit()
 FLAP_A, FLAP_FWD, FLAP_UP, FLAP_P = 1.536, .058, .0135, .181
 def flap_pose(v):
     a = v*FLAP_A; c, s = math.cos(a), math.sin(a); dy, dz = FLAP_P, .004
@@ -110,6 +111,58 @@ def flap_pose(v):
     return T(0, -(z-D), y) @ Rx(a)
 def door_pose(v, right=False):
     s = 1. if right else -1.; piv = Vector((s*.1822, -.009, 0)); return Matrix.Translation(piv) @ Rz(s*v*1.52) @ Matrix.Translation(-piv)
+
+# ---------- Fronten, Auszüge und Hebel für den Funktionsturm, Maße wie im Baukern der Website ----------
+def turm_kit():
+    w = 1.012; st = [('strip', T(-.342)), ('strip', T(.342) @ QZ)]; sl = lambda z: [('slideI', T(-.379, D, z)), ('slideI', T(.379, D, z) @ QZ)]
+    combo('lade', [('front', Sc(w, 1, 1)), ('hfront', I4), ('body', T(0, .1887, -.0991) @ Sc(w, 1, 1))]+st+sl(-.1474))
+    combo('ladeh', [('fhalf', Sc(w, 1, 1)), ('hhalf', I4), ('body', T(0, .1887, -.0078) @ Sc(w, 1, 1))]+[(n, m @ Sc(1, 1, .485)) for n, m in st]+sl(-.05715))
+    combo('tuer', [('door', I4), ('hdoor', I4), ('strip', T(-.1575))]); combo('tuers', [('door', I4), ('hdoor', I4), ('strip', T(-.1575)), ('lock', I4)])
+    for n in ('slideO', 'slideC', 'hinge', 'plate', 'bar', 'joint'): combo('t_'+n, [(n, I4)])
+W3 = lambda x, y, z: Vector((x, -z, y))               # Achsen des Baukerns (y nach oben, z nach vorn) in Blender-Achsen
+def flap_point(v, y, z):
+    a = v*FLAP_A; c, s = math.cos(a), math.sin(a); dy, dz = y+FLAP_P, z+.004; return FLAP_UP*(1-c)-FLAP_P+c*dy-s*dz, D+FLAP_FWD*s-.004+s*dy+c*dz
+def elbow(a, c, l1, l2):
+    """Gelenk zweier Stäbe, wie im Baukern: knickt nach unten"""
+    dy, dz = c[0]-a[0], c[1]-a[1]; d = max(1e-6, math.hypot(dy, dz)); k = clamp((l1*l1-l2*l2+d*d)/(2*d), -l1, l1); h = math.sqrt(max(0, l1*l1-k*k)); return a[0]+dy/d*k+ELB*(-dz/d)*h, a[1]+dz/d*k+ELB*(dy/d)*h
+ELB = -1
+def hebel(over, right):
+    """[(Netz, Lage(v))] der Klappenbeschläge an einer Wand, ab Fachmitte an der Naht"""
+    m, sx, out = (-1. if over else 1.), (-1. if right else 1.), [('t_plate', lambda v: Sc(-1. if right else 1., 1, -1. if over else 1.))]
+    def stab(x, a, b):
+        L = math.hypot(b[0]-a[0], b[1]-a[1]); return Matrix.Translation(W3(sx*x, a[0]*m, a[1])) @ Rx(math.atan2(b[1]-a[1], (b[0]-a[0])*m)) @ Sc(1, 1, L)
+    for x, ay, az, cy, l in ((.0190, -.150, .128, -.147, .080), (.0218, -.128, .150, -.123, .080)):
+        A = (ay, az); Cc = lambda v, cy=cy: flap_point(v, cy, -.030); J = lambda v, A=A, Cc=Cc, l=l: elbow(A, Cc(v), l, .073)
+        out += [('t_bar', lambda v, x=x, A=A, J=J: stab(x, A, J(v))), ('t_bar', lambda v, x=x, J=J, Cc=Cc: stab(x+.0027, J(v), Cc(v)))]
+        out += [('t_joint', lambda v, x=x+k*.001, q=q: Matrix.Translation(W3(sx*x, q(v)[0]*m, q(v)[1]))) for k, q in enumerate((lambda v, A=A: A, J, Cc))]
+    if over:                                              # Gasfeder drückt die Klappe nach oben
+        A = (.165, .160); B = lambda v: flap_point(v, -.090, -.012)
+        def rohr(v, lo):
+            b = B(v); L = math.hypot(b[0]-A[0], b[1]-A[1]); u = ((b[0]-A[0])/L, (b[1]-A[1])/L); q = .10 if lo else L-(L-.19)/2; r = .65 if lo else .32
+            return Matrix.Translation(W3(sx*.030, (A[0]+u[0]*q)*m, A[1]+u[1]*q)) @ Rx(math.atan2(u[1], u[0]*m)) @ Ry(PI/2) @ Sc(.564 if lo else max(.02, L-.19)/.3544, r, r)
+        out += [('tube40x', lambda v: rohr(v, True)), ('tube40x', lambda v: rohr(v, False))]
+    return out
+AUSZUG, AUSZUG_O, AUSZUG_U = .285, .27, .15
+def turm_fach(art, w):
+    """Front und Beschläge eines Fachs ab Fachmitte: [(Netz, Lage(v), Art, Nummer der Front)]. art: klappe, klappeoben, doppel, schublade, tueren, tuerl, tuerr, schloss, offen"""
+    h = X(w)/2; out = []; add = lambda n, f, kd='innen', k=0: out.append((n, f, kd, k)); zug = lambda y: T(0, -y, 0)
+    def wand(kids):
+        for s in (-1, 1):
+            for n, f, k in kids(s): add(n, lambda v, f=f, s=s: T(s*h) @ f(v), 'innen', k)
+    if art in ('klappe', 'klappeoben'):
+        o = art == 'klappeoben'; add('flap', lambda v: T(0, -D, 0) @ (QZ if o else I4) @ (flap_pose(v) if v > 1e-4 else I4), 'front'); wand(lambda s: [(n, f, 0) for n, f in hebel(o, s > 0)])
+    if art in ('schublade', 'doppel'):
+        rows = [(-.1474, AUSZUG, 0)] if art == 'schublade' else [(-.1474, AUSZUG_U, 0), (.0361, AUSZUG_O, 1)]
+        if art == 'schublade': add('lade', lambda v: T(0, -D-v*AUSZUG, 0), 'front')
+        else:
+            for k, (y, zz) in enumerate(((-.09025, AUSZUG_U), (.09325, AUSZUG_O))): add('ladeh', lambda v, y=y, zz=zz: T(0, -D-v*zz, y), 'front', k)
+        wand(lambda s: [q for y, zz, k in rows for q in (('t_slideO', lambda v, y=y: T(0, 0, y) @ (QZ if s > 0 else I4), k), ('t_slideC', lambda v, y=y, zz=zz: T(0, -v*zz/2, y) @ (QZ if s > 0 else I4), k))])
+    if art in ('tueren', 'tuerl', 'tuerr', 'schloss'):
+        q = h-.1825 if w == 2 else 0
+        for s in ((-1, 1) if art == 'tueren' else (1,) if art == 'tuerr' else (-1,)):
+            add('tuers' if (art == 'schloss' or art == 'tueren' and s < 0) else 'tuer', lambda v, s=s: T(s*q, -D, 0) @ door_pose(v, s > 0) @ (QZ if s > 0 else I4), 'front', int(s > 0))
+            for y in (-1, 1): add('t_hinge', lambda v, s=s, y=y: T(s*h, -.166, y*.155) @ (QZ if s > 0 else I4))
+    return out
 
 def leiter(n, unten, kappe):
     """Eine Leiter ist ein fertiges Teil: n Fächer hoch (40 bis 200 cm), Ursprung in der Mitte. unten = 'fuss', 'stopfen' oder None"""
@@ -120,7 +173,7 @@ def leiter(n, unten, kappe):
 class Part:
     __slots__ = ('mesh', 'm', 'kind', 'cell', 'front', 'letter', 'ob', 'seed', 'pivot')
     def __init__(s, mesh, m, kind, cell=None, front=None): s.mesh, s.m, s.kind, s.cell, s.front, s.ob, s.pivot = mesh, m, kind, cell, front, None, None; s.seed = rnd.random()
-def layout(cells, feet=True, open_top=None, stack=None, split=False):
+def layout(cells, feet=True, open_top=None, stack=None, split=False, turm=None):
     """Fächer nach Bauteilen, Regeln wie im Baukern der Website. cells = [(Reihe, a, b)], Einheiten"""
     out = []; S = set(cells); byrow = {}
     for r, a, b in cells: byrow.setdefault(r, []).append((a, b))
@@ -148,7 +201,9 @@ def layout(cells, feet=True, open_top=None, stack=None, split=False):
             out.append(Part('shelf'+tag, T(x, 0, Y0+lv*P), 'shelf', (r, a, b)))
         out.append(Part('back'+tag, T(x, D, zm), 'back', (r, a, b)))
         lf, rt = at(r, b=a), at(r, a=b)
-        if w == 2:                                                                             # 80er: Klappe, beidseitig Funktionswand
+        if turm:                                                                               # Funktionsturm: Fronten und Beschläge kommen aus turm_fach
+            for s in (a, b): out.append(Part('wall', T(X(s), 0, zm) @ (QZ if s == b else I4), 'wall', (r, a, b)))
+        elif w == 2:                                                                           # 80er: Klappe, beidseitig Funktionswand
             out.append(Part('wall', T(X(a), 0, zm), 'wall', (r, a, b))); out.append(Part('wall', T(X(b), 0, zm) @ QZ, 'wall', (r, a, b)))
             out.append(Part('flap', T(x, -D, zm), 'front', (r, a, b), 'flap'))
         else:

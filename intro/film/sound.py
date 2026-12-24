@@ -71,6 +71,15 @@ padput(pad((38, 50, 57, 62, 66, 69), first-dock+.2, .03, .45, 2400, 7), dock, .5
 for j, n in enumerate((62, 66, 69, 74, 78, 81, 86, 90)): put(bell(n, .7), dock+.055*j, .17, .5-.14*j, .7)
 for k in range(26): q = k/25; put(click(1.6-.5*R.random(), .5, 220+k), dock+.05+.62*q**.85, .12*(1-.45*q), .5-1.2*q, .4)
 put(whoosh(.85, 4200, 900, .2, 1.4, 36), dock, .16, -.1, .5)
+# 6b der Funktionsturm: jede Front hat ihr Geräusch und einen Ton, die Melodie steigt mit der Kamera nach oben
+auf = sorted((e['t'], e['art'], e['k']) for e in EV if e['kind'] == 'auf'); zu = sorted((e['t'], e['art'], e['k']) for e in EV if e['kind'] == 'zu')
+for j, (t, art, k) in enumerate(auf):
+    if art in ('schublade', 'doppel'): put(whoosh(.40, 380, 1100, .45, 1.0, 600+j), t, .20, .15, .3); put(click(1.5, .5, 620+j), t+.36, .22, .15, .3); put(thud(125, .05, .7), t+.37, .30, .15, .2)      # Schub rollt aus und schlägt weich an
+    elif art in ('tueren', 'tuerl', 'tuerr', 'schloss'): put(click(1.0, .8, 620+j), t, .20, -.15+.3*k, .3); put(whoosh(.34, 600, 1500, .4, 1.2, 600+j), t, .10, -.3+.6*k, .4)
+    else: put(click(1.2, .7, 620+j), t, .22, .1, .3); put(whoosh(.42, 500, 1700, .5, 1.3, 600+j), t, .15, .1, .4); put(click(1.8, .4, 640+j), t+.38, .16, .1, .4)
+    if k == 0 or art == 'doppel': n = (62, 66, 69, 74, 74, 78, 86)[min(j, 6)]; put(wood(n, 1, .34), t+.10, .30, .1, .5); put(bell(n+12, .7), t+.12, .05, .2, .7)
+for j, (t, art, k) in enumerate(zu): put(thud(150, .045, .8), t-.03, .26, .1, .2); put(click(1.4, .6, 660+j), t-.02, .20, .1, .3)
+if auf: put(chirp(620, 1240, .15, 1, .02), auf[-1][0]+.20, .08, .2, .5)                                      # der Held macht seine Klappe selbst auf
 # 7 alles springt hoch, CONNECT fliegt zusammen
 put(whoosh(.36, 220, 380, .85, .9, 41), jump-.34, .16, 0, .3); put(thud(60, .16), jump, .6, 0, .3); put(thud(180, .06, 1, .8), jump, .55, 0, .3); put(whoosh(first-jump-.02, 600, 3000, .28, 1.7, 42), jump-.06, .55, 0, .4)
 for k in range(90): q = R.random()**.8; put(click(.8+.8*R.random(), .8, 300+k), jump+.04+.60*q, .09+.09*q, R.uniform(-.9, .9), .4)

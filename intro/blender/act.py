@@ -1,5 +1,6 @@
 """Ablauf: alle Bewegungen als Funktionen der Zeit (Sekunden), dazu die Ereignisse für den Ton."""
 from scene import *
+TURM = os.environ.get('TURM', '80'); TURM = '' if TURM == '0' else TURM; TURM_ZEIT = 3.54
 G = 30.; TOP = lambda r: Y0+r*P+CAP
 PADS = [(3, 5, 0), (6, 5, 1), (9, 5, 2), (12, 4, 2), (15, 5, 2), (18, 5, 3), (21, 5, 3), (24, 5, 4), (26.16, 1, 4)]     # (Einheit, Reihen darunter, Buchstabe)
 BASE = Y0+5*P+LOW+CAP                               # SIMPLI steht am Ende auf CONNECT
@@ -16,12 +17,26 @@ for k in range(len(PADS)-1):
 LEAP = LAND+1.16; AIR = 1.02; T0 = LEAP+AIR         # Sprung in die Lücke, Einrasten
 DOT = LAND+.12; ev(DOT, 'dot'); ev(LEAP, 'leap'); ev(T0, 'dock')
 WAVE_T = .72; WAVE_R = 12.4
-JUMP = T0+.98; GW = 17.; WUP = BASE+.50; WTU = math.sqrt(2*WUP/GW); WTD = math.sqrt(2*.50/GW); WAIR = WTU+WTD; LAG = .042
+SHOW = TURM_ZEIT if TURM else 0.                    # Funktionsturm: so viel länger bleibt SIMPLI nach dem Einrasten stehen
+JUMP = T0+.98+SHOW; GW = 17.; WUP = BASE+.50; WTU = math.sqrt(2*WUP/GW); WTD = math.sqrt(2*.50/GW); WAIR = WTU+WTD; LAG = .042
 LANDED = JUMP+WAIR; END_LAND = LANDED+5*LAG
 WINK = END_LAND+.78; END = WINK+1.05
 ev(JUMP, 'jump'); 
 for i in range(6): ev(LANDED+(5-i)*LAG, 'land', i=i)
 ev(WINK, 'wink'); ev(END, 'end')
+
+# --- der Funktionsturm: letztes I, von unten nach oben, oben sitzt der Held mit seiner Klappe ---
+# Vorlage: grüner Tower in farbwechsel-studio.mp4 (80 x 200 cm): von unten nach oben geht jede Funktion einmal auf und wieder zu, während die nächste schon beginnt
+TURM_ART = {'80': ['schublade', 'doppel', 'tueren', 'klappeoben'], '40': ['schloss', 'offen', 'tuerr', 'tuerl']}.get(TURM, []); S0 = T0+.42; AUF, ZU = .42, .34
+# (Reihe, Front): (auf, zu) in Sekunden ab S0. Reihe 4 ist der Held; seine Klappe geht erst auf, wenn die Klappe darunter wieder zu ist, offen stießen beide zusammen
+TURM_PLAN = {'80': {(0, 0): (0, .80), (1, 0): (.52, 1.22), (1, 1): (.98, 1.66), (2, 0): (1.50, 2.30), (2, 1): (1.56, 2.34), (3, 0): (2.14, 2.86), (4, 0): (3.02, 3.76)}, '40': {(0, 0): (0, .95), (2, 1): (.85, 1.80), (3, 0): (1.75, 2.70), (4, 0): (2.75, 3.76)}}.get(TURM, {})
+TURM_AUF = {q: S0+a for q, (a, z) in TURM_PLAN.items()}; TURM_ZU = {q: S0+z for q, (a, z) in TURM_PLAN.items()}
+def turm_v(r, k, t):
+    """Öffnung 0..1 der Front k in Reihe r"""
+    if (r, k) not in TURM_AUF or not TURM: return 0.
+    a, z = TURM_AUF[r, k], TURM_ZU[r, k]; x = t-a-AUF*.72; return s5(t, a, a+AUF)*(1-s5(t, z, z+ZU))+(0 if x <= 0 else .030*math.exp(-9*x)*math.sin(x*26))*(1-ss(t, z-.1, z))
+if TURM:
+    for q, t in TURM_AUF.items(): ev(t, 'auf', r=q[0], k=q[1], art='klappe' if q[0] == 4 else TURM_ART[q[0]]); ev(TURM_ZU[q]+ZU, 'zu', r=q[0], k=q[1], art='klappe' if q[0] == 4 else TURM_ART[q[0]])
 
 def burst(x, a, d=.30):
     if x <= 0 or x > d*1.5: return 0.
@@ -97,7 +112,7 @@ def hero(t):
         z = za2-(za2-za)*((ta-q)/ta)**2 if q < ta else za2-(za2-zd)*((q-ta)/(1-ta))**2; x = mix(X(PADS[-1][0]), X(29), ss(q, 0, .80)); yaw = 2*PI*s5(q, .04, .66)
         th = math.radians(12)*math.sin(2*PI*q)*(1-q); sz = 1+.07*(1-ss(q, .05, .4))+.05*ss(q, .8, 1.); v = .70*ss(q, .18, .5)*(1-ss(q, .80, .985))
         return T(x, 0, z) @ T(0, 0, .2) @ Ry(-th) @ T(0, 0, -.2) @ Rz(yaw) @ squash(sz), v
-    v = max(burst(t-T0-.10, .34, .30), burst(t-(JUMP+WAIR)-.02, .30, .28)); x = t-WINK; v = max(v, .60*(ss(x, 0, .13)-ss(x, .30, .38)), burst(x-.44, .10, .12)); b = -.07*(ss(x, -.12, 0)-ss(x, 0, .10))+.09*(ss(x, 0, .12)-ss(x, .30, .42))
+    v = max(turm_v(4, 0, t) if TURM else burst(t-T0-.10, .34, .30), burst(t-(JUMP+WAIR)-.02, .30, .28)); x = t-WINK; v = max(v, .60*(ss(x, 0, .13)-ss(x, .30, .38)), burst(x-.44, .10, .12)); b = -.07*(ss(x, -.12, 0)-ss(x, 0, .10))+.09*(ss(x, 0, .12)-ss(x, .30, .42))
     return letter(5, t) @ T(X(29), 0, 4*P) @ squash(1+b), v
 
 # --- Geburt des Helden: letzte Schraube zuerst in Nahaufnahme, dann alles auf einmal ---

@@ -13,12 +13,20 @@ def sparks(n, t0, origin, speed, spread, frames, size=.006, life=.55, seed=3):
             if x <= 0 or x > L: ms.append(T(*p) @ Sc(1e-5, 1e-5, 1e-5)); continue
             d = (1-math.exp(-3.2*x))/3.2; k2 = q*(1-(x/L)**2); ms.append(Matrix.Translation(p+v*d+Vector((0, 0, -2.4*x*x))) @ Sc(k2, k2, k2))
         bake(o, ms, frames); o.visible_shadow = False
+HEBEL_AB = 190
 def main(out):
     t_ = time.time(); s = setup(HERE+'/parts-hi.blend'); stage(); NF = int(END*FPS)+1; frames = list(range(0, NF+1)); s.frame_start, s.frame_end = 0, NF; tt = [f/FPS for f in frames]; count = 0
     # SIMPLI
     WEISE = os.environ.get('FARBWEISE', 'modul'); FS = simpli_farben(LET, WEISE)                 # modul, buchstabe oder alles (auch CONNECT bunt)
     for i, (ch, x0, cells) in enumerate(LET):
         e = empty('S%d' % i); bake(e, [letter(i, t) for t in tt], frames)
+        if i == 5 and TURM:                                                                      # letztes I = Funktionsturm in Grün
+            cells = [(r, 28, 30) if TURM == '80' else (r, 28.5, 29.5) for r in range(4)]
+            for p in layout(cells, open_top=4, turm=True): make(p, e, 0, 'gruen'); count += 1
+            for r, a, b in cells:
+                O = T(X((a+b)/2), 0, Y0+r*P+P/2)
+                for n, f, kd, k in turm_fach(TURM_ART[r], b-a): o = make(Part(n, O, 'turm', (r, a, b)), e, 0, 'gruen'); bake(o, [O @ f(turm_v(r, k, t)) for t in tt], frames); count += 1
+            continue
         for p in layout(cells, open_top=4 if i == 5 else None):
             o = make(p, e, 0, FS.get((i, p.cell), 'weiss')); count += 1
             if p.front:
@@ -35,6 +43,18 @@ def main(out):
             if base and t >= T0-1e-6: m = p.m @ Sc(1e-5, 1e-5, 1e-5)
             ms.append(m)
         bake(o, ms, frames)
+    if TURM:                                                                                     # Funktionswände und Schubkästen im Turm hellgrau wie in der Vorlage; eigenes Material, damit die Bilder davor gleich bleiben
+        MAT['blech'] = mat('blech', (.60, .59, .57, 1), .15, .42)[0]
+        for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.parent and o.parent.name == 'S5']:
+            for sl in o.material_slots:
+                if sl.material == MAT['steel']: sl.link = 'OBJECT'; sl.material = MAT['blech']
+    if TURM:                                                                                     # weiches Licht von vorn, nur solange der Turm sich zeigt
+        o = area('Turmlicht', (X(29)+.5, -4.6, 2.7), (X(29), 0, 1.0), 1.5, 1.5, 0, (1, .97, .93), 95); o.light_linking.receiver_collection = bpy.data.collections['ohneBoden']
+        for t, e_ in ((T0+.10, 0), (S0+.15, 1), (S0+3.50, 1), (JUMP, 0)): o.data.energy = 48*e_; o.data.keyframe_insert('energy', frame=t*FPS)
+    if TURM:                                                                                     # Hebel im Helden, erst da, wenn die Klappe wieder zu ist (vorher bleibt jedes Bild gleich)
+        for s_ in (-1, 1):
+            O = T(s_*.38, 0, Y0+P/2)
+            for n, f in hebel(False, s_ > 0): o = make(Part(n, O, 'turm'), e, 2, 'gelb'); bake(o, [O @ f(h[1]) @ (I4 if fr >= HEBEL_AB else Sc(1e-5, 1e-5, 1e-5)) for h, fr in zip(H, frames)], frames)
     # leuchtender Punkt in der Lücke
     import bmesh
     for name, r0, r1 in (('dot', 0, .042), ('ring', .078, .086)):
