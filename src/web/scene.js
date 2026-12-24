@@ -365,7 +365,7 @@ export async function createStage(canvas, engine, assets, tier) {
   function setPhoto(p) {
     if (!p) { leave = true; return; } leave = false; shotTex?.dispose(); shotTex = new THREE.CanvasTexture(p.canvas); shotTex.generateMipmaps = true; shotTex.minFilter = THREE.LinearMipmapLinearFilter; shotTex.anisotropy = 4; outP.u.tP.value = shotTex; shot = p; lightPhoto();
   }
-  function lightPhoto() { if (!shot) return; expectPhoto(); const l = shot.light, t = new THREE.DataTexture(l.env, l.EW, l.EH, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; shotSky.material.uniforms.t.value = t; shotEnv?.dispose(); shotEnv = pm.fromScene(shotRoom, 0, .1, 10); t.dispose(); }
+  function lightPhoto() { if (!shot) return; expectPhoto(); const l = shot.light, t = new THREE.DataTexture(Uint16Array.from(l.env, v => THREE.DataUtils.toHalfFloat(v)), l.EW, l.EH, THREE.RGBAFormat, THREE.HalfFloatType) /* halbe Zahlen: Ganze kann nicht jedes Handy glätten, dort blieb das Licht aus dem Foto schwarz */; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; shotSky.material.uniforms.t.value = t; shotEnv?.dispose(); shotEnv = pm.fromScene(shotRoom, 0, .1, 10); t.dispose(); }
   const VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3(), VF = new THREE.Vector3(), VR = new THREE.Vector3(), Vm = new THREE.Matrix4();
   /** Kamera genau dorthin, wo das Handy beim Foto war.
    *  q: Standort des Möbels in Kamerahöhen { u: seitlich, d: Abstand, turn: Drehung, px, pz: Drehpunkt im Möbel, h: Kamerahöhe in m }, r: Lage des Fotos in px */
