@@ -1,13 +1,13 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
 import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
 import { createEngine, palette, centre, solids, outer, high as tall, base, PARTS, W80, W40, H, H20, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { read, toFile, csv, LIMIT } from './files.js'; import '../../intro/player/intro.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T } from './i18n.js'; import { lookup, shape, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, icon, icons, toast, hush, dialog, closeDialog, copy, store } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { read, toFile, csv, LIMIT } from './files.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
 const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, direct: false, mode: 'color', sel: null, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
   photo: null, place: { u: 0, d: 2, turn: 0, px: 0, pz: 0, h: 1.45 }, scan: null, hide: false, tune: false, clean: false, grip: 0, guide: { grid: 0, ring: 0, r: 1, wave: -9, foot: 0, hit: 0 }, dock: {}, slip: [0, 0], swing: null, glide: null };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
-let engine, stage, car, holo, shop, finder, camera, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, back = 0, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
+let engine, stage, car, holo, shop, finder, tour, camera, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, back = 0, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
 
 // ---------- Start ----------
 /** Ein Link auf #shop öffnet direkt den Shop */
@@ -21,7 +21,8 @@ async function boot() {
   stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage); holo = createHolo(stage, small);
   shop = createShop({ stage, wasm, tilt, calm, hooks: { day: () => S.day, turn: () => refresh(), tick: () => { audio.unlock(); audio.tick(); }, pick: showPiece, module: pickModule, add: toCart, later: () => { cam(1e-4); draw(1e-4); } } });
   finder = createFinder({ shop, host: { now: () => ({ row: S.row, direct: S.direct, color: S.color, mat: S.mat, type: type(), w: mod().w, shop: shop.on }), extra: e => extra(e.foot >= 0 ? e : { low: true }), take: lay, piece: (it, code, box) => { closeDialog(); showPiece({ it }, code, box); }, part: (it, o, c) => { if (!shop.on) openShop(); shop.find(it); shop.sheet(it, o, c); } } });
-  camera = createCamera({ here: web, home: web ? location.origin + location.pathname : LIVE, calm, kit: () => ({ wasm, geo: stage.geo, ao }), design: () => S.d, code: () => D.encode(S.d), name: () => title(S.d, true), size: outside, portrait: (w, h, foot) => shop.portrait(S.d, w, h, foot), open: () => [...S.open].map(k => k.split(' ').map(Number)), photo: () => $('#file').click(), pause: on => { S.live = on; if (!on) { measure(); refresh(); } },
+  tour = createTour({ calm, safe: () => { const q = getComputedStyle($('#safe')); return [parseFloat(q.paddingTop) || 0, parseFloat(q.paddingBottom) || 0]; }, end: () => $('#help').focus({ preventScroll: true }) });
+  camera = createCamera({ here: web, home: web ? location.origin + location.pathname : LIVE, calm, kit: () => ({ wasm, geo: stage.geo, ao }), design: () => S.d, code: () => D.encode(S.d), name: () => title(S.d, true), size: outside, portrait: (w, h, foot) => shop.portrait(S.d, w, h, foot), open: () => [...S.open].map(k => k.split(' ').map(Number)), photo: () => $('#file').click(), pause: on => { S.live = on; if (on) tour.stop(); if (!on) { measure(); refresh(); } },
     paint: i => { if (S.d.cols.every(q => q.cells.every(m => m.m || m.c === i))) return S.d; remember(); S.d.cols.forEach(q => q.cells.forEach(m => { m.c = i; })); S.color = i; car.color(i); apply(2); return S.d; } });
   S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && origin(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = given; // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
@@ -311,7 +312,7 @@ const total = () => D.cost(S.d).sum + S.parked.reduce((n, c) => n + priceOf(c), 
 /** Der Inhalt der Kopfzeile wechselt weich */
 const swapTop = () => { if (!calm) $$('#top > :not(#logo)').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], 320)); };
 function openShop(b) {
-  if (shop.on || S.scan || S.lift) return; audio.unlock(); audio.whoosh(true, .10); opener = b || null; release(); skip = true; select(null); setHot(null); S.turning = false; vyaw = 0; S.hero = null;
+  if (shop.on || S.scan || S.lift) return; tour.stop(); audio.unlock(); audio.whoosh(true, .10); opener = b || null; release(); skip = true; select(null); setHot(null); S.turning = false; vyaw = 0; S.hero = null;
   $('#tip').getAnimations().forEach(a => a.cancel()); hush(); shop.open(b); kinoClass(); swapTop(); refresh(); $('#tabs [aria-pressed=true]').focus({ preventScroll: true });
 }
 /** Bühne wieder übernehmen: Sie zeichnet einmal fertig, dann erst blendet der Shop darüber aus */
@@ -352,6 +353,35 @@ function hop(cv, r) {
 }
 /** Alle Module mit Bild und Preis, dazu die Suche */
 function openFinder(text) { if (S.scan || S.lift || S.hero || S.live || !landed) return; audio.unlock(); audio.tick(); release(); setHot(null); finder.open(text); }
+// ---------- Hilfe ----------
+const coarse = () => matchMedia('(pointer:coarse)').matches;
+function helpDialog() {
+  if (S.scan || S.lift || S.hero || S.live || !landed) return; audio.unlock(); audio.tick(); release(); setHot(null); tour.stop(); const touch = coarse();
+  dialog(`<h2>${T('Hilfe')}</h2><button class="cta w" data-a="tour" data-i="play">${T('Anleitung starten')}</button><ul class="moves">${moves(touch).map(([i, a, b]) => `<li>${icon(i)}<span><b>${a}</b><small>${b}</small></span></li>`).join('')}</ul>
+    ${FAQ.map(([name, l]) => `<h3>${name}</h3>${l.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}`).join('')}${touch ? '' : `<h3>${T('Tasten')}</h3><dl class="keys">${KEYS.map(([k, t]) => `<div><dt><kbd>${k}</kbd></dt><dd>${t}</dd></div>`).join('')}</dl>`}`, { tour: startTour }, 'help');
+}
+/** Rahmen um Bedienelemente und um Punkte im Raum, als Stelle auf dem Bildschirm */
+const enclose = l => l.length ? [0, 1, 2, 3].map(i => Math[i < 2 ? 'min' : 'max'](...l.map(q => q[i]))) : null;
+const around = (...l) => enclose(l.map(s => $(s)).filter(e => e?.offsetWidth).map(e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; }));
+const onScreen = l => enclose(l.map(p => { const q = stage.project(...p); return [q.x, q.y, q.x, q.y]; }));
+/** Sechs Schritte auf der Bühne, vom Karussell bis zum Warenkorb */
+function startTour() {
+  closeDialog(); closeShop(); if (S.lift || S.scan) return; if (S.room) toggleView('room'); if (S.explode) toggleView('explode'); S.dims = false; if (S.look) level(null); whole(false); select(null); if (!sockets().length) { S.row = 0; car.row = lane(); car.go(0); } refresh();
+  const t = STEPS(coarse()), piece = () => { const [x0, y0, z0, x1, y1, z1] = S.b; return onScreen([0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0])); }; let n, foot, p = null;
+  const seen = q => { const i = S.pts.indexOf(q); return i >= 0 && q.x !== undefined && !S.els[i].classList.contains('thin'); }, docked = () => D.count(S.d) !== n || (S.d.foot || 0) !== foot;
+  const cell = ({ r, c }) => onScreen([0, 1, 2, 3].map(i => at(c, colX(c) + (i & 1 ? wOf(c) : 0), levelY(r) + (i & 2 ? tall(cellAt({ r, c })) : 0), Z)));
+  // Quer am Handy liegen Reihe und Knöpfe auseinander, dann gilt der Fleck den Knöpfen
+  const reel = () => { const a = around('#car'), b = around('#nav'); return a && b && Math.min(a[2], b[2]) - Math.max(a[0], b[0]) < 40 ? b : enclose([a, b].filter(Boolean)); };
+  tour.start([
+    { ...t.pick, at: reel },
+    { ...t.dock, rest: 1, enter() { n = D.count(S.d); foot = S.d.foot || 0; }, done: () => docked() && !S.adding, next() { if (hollow()) connect(best()); },
+      at() { if (docked()) return piece(); if (!p || !seen(p)) p = S.pts.find(q => q.kind === 'right' && seen(q)) || S.pts.find(seen); return p ? [p.x - 21, p.y - 21, p.x + 21, p.y + 21, true] : reel(); } },
+    { ...t.edit, enter: () => select(null), leave: () => select(null), text: () => S.sel ? t.edit.more : t.edit.text, at: () => S.sel ? enclose([around('#pop'), cell(S.sel)].filter(Boolean)) : piece() },
+    { ...t.color, at: () => around('#colors') || around('#mats') },
+    { ...t.view, at: () => around('#rail [data-view=dims]', '#rail [data-view=room]') },
+    { ...t.cart, at: () => around('#price') },
+  ]);
+}
 /** what: { code } für Möbel und Module, { sku, n } für Einzelteile */
 function toCart(what, t) {
   audio.unlock(); audio.snap(); navigator.vibrate?.(12); if (what.code) S.parked.push(what.code); else S.extra[what.sku] = Math.min(99, (S.extra[what.sku] || 0) + what.n); keep(); if (t) { shop.toss(t, desk.matches ? $('#cartTop') : $('#bag')); setTimeout(refresh, calm ? 0 : 640); } else { closeDialog(); refresh(); } toast(`Im Warenkorb: ${what.name}`);
@@ -439,7 +469,7 @@ function build() {
     if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.look) show(q.look); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
     else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
     else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => swap(r, c), wide: () => widen(r, c), del: () => remove(r, c) })[q.p](); }
-    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), all: () => openFinder(), seek: () => openFinder(), joint: rejoin, fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
+    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), all: () => openFinder(), seek: () => openFinder(), help: helpDialog, joint: rejoin, fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
       tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast('Der Browser gibt die Bewegung nicht frei'); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast('Neige dein Handy, das Möbel dreht sich mit'); },
       camera: () => { if (!blocked()) camera.open(); }, photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune: () => { S.tune = !S.tune; audio.tick(); refresh(); }, keep: pictureDialog, walls: () => cling(S.photo.free),
       fit: () => { audio.unlock(); audio.whoosh(false, .07); whole(); },
@@ -449,7 +479,7 @@ function build() {
   const sb = $('#sockets'); const of = e => { const b = e.target.closest?.('button'); return b && S.pts[+b.dataset.k]; };
   sb.addEventListener('click', e => { const p = of(e); if (p) { e.stopPropagation(); if (!swiped) connect(p); swiped = false; } }); sb.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') setHot(of(e) || null); }); sb.addEventListener('pointerout', () => setHot(null)); sb.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setHot(of(e)); }); sb.addEventListener('focusout', () => setHot(null));
   addEventListener('keydown', e => {
-    if ($('#dlg').open || e.target.matches('input')) return; const k = e.key.toLowerCase(), z = e.ctrlKey || e.metaKey; if (z ? k === 'k' : k === '/') { e.preventDefault(); return openFinder(); } if (shop.on) { if (k === 'escape') closeShop(); return; }
+    if ($('#dlg').open || e.target.matches('input')) return; const k = e.key.toLowerCase(), z = e.ctrlKey || e.metaKey; if (z ? k === 'k' : k === '/') { e.preventDefault(); return openFinder(); } if (k === '?') return helpDialog(); if (tour.on && k === 'escape') return tour.stop(); if (shop.on) { if (k === 'escape') closeShop(); return; }
     if (z && k === 'z') { e.preventDefault(); e.shiftKey ? history(S.next, S.past) : history(S.past, S.next); } else if (z && k === 'y') { e.preventDefault(); history(S.next, S.past); } else if (z || e.altKey) return;
     else if (k === 'arrowleft') go(-1); else if (k === 'arrowright') go(1); else if (k === 'escape') select(null); else if ((k === 'delete' || k === 'backspace') && S.sel) remove(S.sel.r, S.sel.c); else if (k === 'enter' && e.target === $('#gl')) connect(best()); else if ('+-=0'.includes(k) && !inPhoto()) k === '0' ? whole() : zoomAt(k === '-' ? .8 : 1.25); else if ((k === 'v' || k === 'o') && !S.room) show(k === 'v' ? 'front' : 'top'); else if (k === 'm') { audio.sound.on = !audio.sound.on; toast(audio.sound.on ? 'Ton an' : 'Ton aus'); }
   });
@@ -700,7 +730,7 @@ function step(real) {
   engine.x.set_targets(S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
   for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); if (k < 8) audio.click(k, f); if (!calm && !S.room) stage.spark(x + (k === 7 ? 0 : (Math.random() - .5) * .3), y, z + (k === 6 ? .02 : 0), k === 6 ? 16 : k === 7 ? 2 : 3, k === 6 ? .8 : .45); if (k === 6) punch = Math.max(punch, .5); }
   if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; if (S.bullet) kinoUntil = clock + .45; refresh(); status('Verbunden'); setTimeout(refresh, 1300); } }
-  if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || shop?.on || kinoNow() || S.lift || $('#dlg').open) hintAt = clock + 1.4; else if (clock > hintAt) hint(); }
+  if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || shop?.on || kinoNow() || S.lift || tour.on || $('#dlg').open) hintAt = clock + 1.4; else if (clock > hintAt) hint(); }
   if (S.scan) { const a = S.scan.t; S.scan.t += real; if (a < 0 && S.scan.t >= 0) trace(true); if (S.scan.t > 1.35) { trace(false); arrive(); } }
   { const g = S.guide, on = inPhoto(), move = on && (S.turning || S.spin), b = S.b; g.grid = damp(g.grid, on && (move || S.tune) ? 1 : 0, move ? 9 : 4, real); g.ring = damp(g.ring, on && !S.clean && !S.scan ? (move ? 1 : .5) : 0, 7, real); g.r = damp(g.r, Math.hypot(b[3] - b[0], b[5] - b[2]) / 2 + .09, 6, real); g.wave = g.wave < 4.5 && g.wave >= 0 ? g.wave + real * 2.6 : -9; g.hit = damp(g.hit, 0, 2.4, real); g.foot = damp(g.foot, on && !S.scan ? Math.max(g.hit * 1.4, move ? Object.keys(S.dock).length ? .95 : .4 : 0) : 0, 12, real); if (on) moveIn(real); S.solid = S.hide ? 0 : damp(S.solid ?? 1, 1, 3, real);
     if (S.prectT && S.prect) for (const k of ['x', 'y', 'w', 'h', 'soft']) S.prect[k] = calm ? S.prectT[k] : damp(S.prect[k], S.prectT[k], 7, real); }
@@ -799,7 +829,7 @@ function loop(t) {
   requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden || S.live) { prev = t; return; }
   if (shop?.covers) { prev = t; shop.frame(t, raw); return; }
   if ($('#dlg').open && raw < 45) return; prev = t; const real = Math.min(.05, raw / 1000);
-  step(real); cam(real); draw(real); overlay();
+  step(real); cam(real); draw(real); overlay(); if (tour.on) tour.frame(real);
   if (Math.abs(shown - price) > .004) { shown = Math.abs(price - shown) < .6 ? price : damp(shown || price * .6, price, 9, real); $('#priceV').textContent = euro(shown); }
   // Schärfe an das Gerät anpassen, aber nicht, während Teile fliegen: Unter Last kann der Wechsel stocken
   if (finer) { if (!S.adding || t - finerAt > 3000) { ratio = finer; finer = 0; measure(); } }
