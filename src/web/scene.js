@@ -418,10 +418,13 @@ export async function createStage(canvas, engine, assets, tier) {
     outP.u.time.value = outP.u.zoom.value = 0; outP.u.dip.value = 1; outP.u.amt.value = day ? .18 : .55; R.setRenderTarget(null); R.setViewport(0, 0, w, h); R.render(outP, quadCam);
     R.setViewport(0, 0, canvas.width, canvas.height); uk.value.set(1, 1); [main, mirror, bloom].forEach(whole); u.asp.value = W / H; sheen.value.z = glint; area.value = feet; areas.value = rows; scene.children.forEach((c, i) => { c.visible = was[i]; }); q.g.visible = false; return true;
   }
+  /** Die Schattenkarte zeichnet mit eigenen Programmen. Welches sie braucht, hängt davon ab, welche Teile gerade aufeinander folgen: viele auf einmal mit oder ohne eigene Farbe, einzelne mit oder ohne Bild, eine Seite oder beide.
+   *  Fehlt eins, übersetzt es die Karte mitten im Bild, und solange sie noch am Zimmer arbeitet, steht alles bis zu einer Drittelsekunde. Deshalb gleich alle. */
+  const casters = () => { const all = new THREE.Group(), q = inst[0].geometry, map = new THREE.Texture(); for (const side of [THREE.BackSide, THREE.DoubleSide]) for (const [many, own, pic] of [[1, 1], [1], [], [0, 0, 1]]) { const m = new THREE.MeshDepthMaterial({ side, map: pic ? map : null }), o = many ? new THREE.InstancedMesh(q, m, 1) : new THREE.Mesh(q, m); if (own) o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); all.add(o); } return all; };
   /** Vor dem ersten Bild: alle Programme der Bühne auf einmal bestellen. Wartet, bis das erste Bild ohne Stocken kommt, höchstens 8 Sekunden, und mit light auf das verfolgte Licht noch kurz dazu. Dauert das länger, blendet es später ein. */
   async function prepare(day, light = true) {
     if (R.getContext().isContextLost()) return; fit(); scene.environment = carScene.environment = day ? env.day : env.night; const t = performance.now(), until = (f, ms) => new Promise(ok => { const go = () => R.getContext().isContextLost() || f() || performance.now() - t > ms ? ok() : setTimeout(go, 16); go(); });
-    const l = [make(scene.children.filter(o => !o.isLight && o !== rooms.g && o !== shade && o !== wallG), cam, main, scene), make(carScene, carCam), make([skyScene, softP, brightP, sharpP, dofP, aaP, unP], quadCam), make(outP, quadCam, null)], lit = rays.ask(false, cam);
+    const l = [make(scene.children.filter(o => !o.isLight && o !== rooms.g && o !== shade && o !== wallG), cam, main, scene), make(casters(), cam, main, scene), make(carScene, carCam), make([skyScene, softP, brightP, sharpP, dofP, aaP, unP], quadCam), make(outP, quadCam, null)], lit = rays.ask(false, cam);
     if (!rays.off) warmKlein(); await until(() => l.every(f => f()), 8000); if (light) await until(lit, performance.now() - t + 1500);
   }
   /** Kein neues Bild, das letzte bleibt stehen. Haben Vorschaubilder darüber gezeichnet, wird es schwarz */
