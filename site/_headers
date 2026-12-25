@@ -1,0 +1,9 @@
+# Testadresse: Suchmaschinen sollen die Seite noch nicht aufnehmen. Vor dem Umzug auf die eigene Domain X-Robots-Tag hier und in worker.js entfernen.
+/*
+  X-Robots-Tag: noindex, nofollow
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+/intro/*
+  Cache-Control: public, max-age=86400
+/zimmer/*
+  Cache-Control: public, max-age=3600
