@@ -82,7 +82,7 @@ let ratio = 0;
 function measure() {
   const w = innerWidth, h = innerHeight, ph = !desk.matches, side = getComputedStyle($('#safe')), top = parseFloat(side.paddingTop) || 0, free = h - top - (parseFloat(side.paddingBottom) || 0), land = ph && w > h && h < 620;
   // Handy hoch: so hoch wie im Entwurf, mit Browserleisten, sehr niedrig
-  const tier = !ph || land ? 0 : free >= 780 ? 1 : free >= 600 ? 2 : 3, inPhoto = S.room && !!S.photo; [1, 2, 3].forEach(k => document.body.classList.toggle('p' + k, k === tier)); document.body.classList.toggle('photo', inPhoto); document.body.classList.toggle('one', tier === 3 || tier > 0 && inPhoto);
+  const tier = !ph || land ? 0 : free >= 780 ? 1 : free >= 600 ? 2 : 3, inPhoto = S.room && !!S.photo; [1, 2, 3].forEach(k => document.body.classList.toggle('p' + k, k === tier)); document.body.classList.toggle('photo', inPhoto); document.body.classList.toggle('one', tier === 3 || tier > 0 && inPhoto || land && h < 325);
   const inn = S.room && !inPhoto, bar = $(inn ? '#rooms' : '#chip'); const r = $('#stage').getBoundingClientRect(), q = $('#car').getBoundingClientRect(), short = q.height < 130;
   wide = ph && !land ? { x: 6, y: top + free * .13, w: w - 12, h: free * .72 } : ph ? { x: 24, y: 24, w: w - 48, h: h - 52 } : { x: w * .17, y: h * .16, w: w * .66, h: h * .60 };
   high = ph && !land ? { x: 16, y: top + free * .07, w: w - 32, h: free * .52 } : null;
@@ -542,12 +542,12 @@ function caption(q, nr) {
 /** Kopfzeile: der längste Name, der neben die Knöpfe passt */
 function headline(names, size) { const el = $('#infoText'), room = $('#acts').offsetLeft - 22; for (const n of names) { el.textContent = n + size; if (desk.matches ? el.scrollWidth <= el.clientWidth : el.offsetWidth <= room) break; } }
 const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)));
-/** Anzeige oben. Wird sie auf schmalen Handys zu lang, bleibt nur der Name ohne „Connect“ davor. */
+/** Anzeige oben. Wird sie auf schmalen Handys zu lang, geht zuerst „Connect“ davor, dann gehen die Schieber neben Bullet Time und Neigen. */
 function status(text, lead) {
   const b = $('#status'); if (b.textContent !== (lead ? 'Connect · ' : '') + text) { const i = document.createElement('i'); i.textContent = 'Connect · '; b.replaceChildren(...lead ? [i] : [], text); }
   snug();
 }
-const snug = () => { const b = $('#status'), i = b.firstElementChild; if (i) { i.hidden = false; i.hidden = b.scrollWidth > b.clientWidth + 1; } };
+const snug = () => { const b = $('#status'), i = b.firstElementChild, c = $('#chip').classList, cut = () => b.scrollWidth > b.clientWidth + 1; c.remove('slim'); if (i) { i.hidden = false; i.hidden = cut(); } if (cut()) c.add('slim'); };
 function refresh() {
   const none = hollow(); if (none) vacant(); document.body.classList.toggle('none', none);
   const { w, h, side } = D.size(S.d), n = D.count(S.d), t = nameOf(mod()), i = car.index(), len = car.list().length, deal = D.cost(S.d); price = deal.sum;
@@ -560,7 +560,7 @@ function refresh() {
   const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', !selling && (desk.matches ? e.dataset.mode === S.mode : !anyView)));
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
   $$('.cartN').forEach(e => { e.textContent = T`Warenkorb · ${selling || S.parked.length || loose ? sum : all - (S.row === 3 ? 0 : add)}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : T('Noch leer') : add ? T`+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? T`${S.parked.length + !none} Möbel` : '', loose ? loose > 1 ? T`${loose} Teile` : T('1 Teil') : ''].filter(Boolean).join(', ') : none ? T('Noch leer') : T('Alles verbunden');
-  $('#price .lab').textContent = deal.open ? T('Teilpreis') : T('Dein Möbel'); $('.pv small').innerHTML = none ? T('inkl. 19 % MwSt.') : (deal.open ? [T('inkl. MwSt.,'), T('Rest auf Anfrage')] : beside(total())).map(q => `<span>${q}</span>`).join(' '); $('#elems').textContent = tally(n); none ? status(T('Setz dein erstes Modul')) : status(add ? t : `${n} ${low(n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d))}`, true);
+  $('#price').classList.toggle('long', price >= 1e4); $('#price .lab').textContent = deal.open ? T('Teilpreis') : T('Dein Möbel'); $('.pv small').innerHTML = none ? T('inkl. 19 % MwSt.') : (deal.open ? [T('inkl. MwSt.,'), T('Rest auf Anfrage')] : beside(total())).map(q => `<span>${q}</span>`).join(' '); $('#elems').textContent = tally(n); none ? status(T('Setz dein erstes Modul')) : status(add ? t : `${n} ${low(n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d))}`, true);
   caption(mod(), S.row < 2 ? `${i + 1}/${len}` : '');
   $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? T('Material') : T('Farbe');
   { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); if (none) [.05, .42, .34].forEach((v, i) => { tintT[i] = v; }); else tintT.forEach((v, i) => { tintT[i] = v / k; }); }
