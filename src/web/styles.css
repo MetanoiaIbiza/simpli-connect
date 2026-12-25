@@ -6,6 +6,8 @@ body.day{--fg:#191a1d;--mu:#5d606a;--card:rgba(255,255,255,.88);--line:rgba(0,0,
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:500 13px/1.25 Inter,system-ui,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 button,input{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--y);outline-offset:3px}#gl:focus-visible{outline-offset:-4px}
+/* Beim Bauen vergrößern zwei Finger das Möbel, nie die Seite. Im Shop und in Fenstern darf man heranzoomen, danach steht die Seite wieder ganz da. Klappt das einmal nicht, gehört der Griff mit zwei Fingern überall dem Browser, bis sie wieder passt. */
+html{touch-action:pan-x pan-y}html:has(body.shop),html:has(dialog[open]){touch-action:auto}html.zoomed,html.zoomed :is(#gl,#sockets button){touch-action:auto}
 [hidden]{display:none!important}#flip,.grab{display:none}
 #safe{position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}

@@ -30,7 +30,9 @@ $('#regalbau').innerHTML = Array.from({ length: 12 }, (_, i) => `<i style="--c:$
 const fortschritt = a => [...$('#regalbau').children].forEach((e, i) => e.classList.toggle('da', i < a * 12));
 
 const front = (id, titel, text, { farbe = '', zeichen = '', knapp = false } = {}) => `<button class="front ${farbe} ${knapp ? 'knapp' : ''}" id="${id}"><b>${zeichen ? ZEICHEN[zeichen] : ''}${titel}</b>${text ? `<span>${text}</span>` : ''}</button>`;
-const spielt = an => { document.body.classList.toggle('spielt', an); $('#kopf').hidden = an; if (an) window.scrollTo?.(0, 0); };
+/** Die Seite darf man mit zwei Fingern vergrößern, ein Spiel zeigt sie wieder ganz: Solange es läuft, gilt die Grenze maximum-scale. */
+const sicht = $('meta[name=viewport]'), weit = sicht?.content;
+const spielt = an => { if (sicht) sicht.content = weit + (an ? ',maximum-scale=1' : ''); document.body.classList.toggle('spielt', an); $('#kopf').hidden = an; if (an) window.scrollTo?.(0, 0); };
 const versatz = (x = 0, y = 0) => { for (const s of [lauf, stapel]) if (s) s.versatz = { x, y }; };
 const schmal = () => innerWidth <= 820 || innerWidth < innerHeight;
 const seitlich = () => schmal() ? versatz(0, 0.23) : versatz(0.17, 0);

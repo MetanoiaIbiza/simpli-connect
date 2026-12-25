@@ -33,7 +33,7 @@ export const hush = () => { clearTimeout(tt); $('#toast').classList.remove('on')
 export function dialog(html, on = {}, cls = '', label = '') {
   const d = $('#dlg'), i = $('#dlgIn'); i.className = cls; i.innerHTML = `<span class="grab"></span><button class="rd x" data-a="close" aria-label="${T('Schließen')}">${icon('x')}</button>${html}`; icons(i); d.ariaLabel = label || i.querySelector('h2')?.textContent || T('Fenster');
   i.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'close') d.close(); else on[b.dataset.a]?.(b.dataset.v, b); };
-  d.onclick = e => { if (e.target === d) d.close(); }; if (!d.open) d.showModal();
+  d.onclick = e => { if (e.target === d) d.close(); }; if (!d.open) { fitPage(); d.showModal(); }
   // Handy: Blatt nach unten ziehen schließt
   const g = i.querySelector('.grab'); let y0 = 0, dy = 0; i.style.transform = '';
   g.onpointerdown = e => { g.setPointerCapture(e.pointerId); y0 = e.clientY; dy = 0; i.style.transition = 'none'; };
@@ -41,5 +41,9 @@ export function dialog(html, on = {}, cls = '', label = '') {
   g.onpointerup = g.onpointercancel = () => { i.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)'; if (dy > 90) { i.style.transform = 'translateY(105%)'; setTimeout(() => { d.close(); i.style.transform = ''; }, 200); } else i.style.transform = ''; };
 }
 export const closeDialog = () => $('#dlg').close();
+/** Hat jemand die ganze Seite herangezoomt? */
+export const zoomed = () => (window.visualViewport?.scale || 1) > 1.01;
+/** Im Shop und in Fenstern dürfen zwei Finger die Seite vergrößern. Wer dort fertig ist, sieht sie wieder ganz: Die Grenze maximum-scale holt sie zurück und gilt, bis das zu sehen ist, höchstens zwei Sekunden. Chrome wendet sie erst an, wenn es die Seite neu aufteilt, deshalb der Rand von einem Bildpunkt. */
+export function fitPage() { const m = $('meta[name=viewport]'), was = m.content; if (!zoomed() || was.includes('maximum')) return; const t = performance.now(), s = document.documentElement.style, wait = () => { const on = zoomed() && performance.now() - t < 2000; s.marginBottom = on && !s.marginBottom ? '1px' : ''; void document.documentElement.offsetHeight; if (on) requestAnimationFrame(wait); else m.content = was; }; m.content = was + ',maximum-scale=1'; wait(); }
 export async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch { const f = $('#dlgIn input[readonly]'); if (f) { f.focus(); f.select(); } toast(T('Bitte markieren und kopieren')); } }
 const mem = {}; export const store = { get(k) { try { return JSON.parse(localStorage.getItem('simpli.' + k)); } catch { return mem[k] ?? null; } }, set(k, v) { mem[k] = v; try { localStorage.setItem('simpli.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
