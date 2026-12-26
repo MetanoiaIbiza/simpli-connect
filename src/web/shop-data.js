@@ -1,6 +1,6 @@
 // Sortiment aus der vorigen Website: 16 Möbel der Kollektion, 25 weitere Aufbauten, 15 Module und die Einzelteile.
 // Ein Möbel ist ein Kurzcode wie beim Teilen. Der Preis kommt aus derselben Stückliste wie im Konfigurator (design.js).
-import * as D from './design.js'; import { T } from './i18n.js';
+import * as D from './design.js'; import { T } from './i18n.js'; import { CINE_ON, tiles, SHOT } from './film-data.js';
 import { allProducts, getFlaechensetArtNr, getFlaechensetGlasArtNr, getTuerArtNr, getKlapptuerArtNr, getSchubladenFrontArtNr, getEinzelschubladeArtNr } from '../domain/catalog.mjs';
 
 /** Alle Fächer in Farbe c. Glas behält seine Farbziffer, sie ist dort nicht zu sehen. */
@@ -103,15 +103,26 @@ export const variants = (p, c) => p.opts.reduce((l, [k, , v]) => l.flatMap(o => 
 const where = new Map(); for (const p of parts) for (const [i, { key }] of (p.paint ? D.COLORS : [{ key: 'weiss' }]).entries()) for (const o of p.opts.reduce((l, [k, , v]) => l.flatMap(q => v.map(([w]) => ({ ...q, [k]: w }))), [{}])) where.set(p.sku(o, key), { part: p, o, c: i });
 export const origin = sku => where.get(sku) || null, origins = where;
 
-export const TABS = [['piece', T('Möbel'), [['', T('Alle')], ['low', T('Lowboards')], ['side', T('Sideboards')], ['high', T('Highboards')], ['wall', T('Regale')]]], ['module', T('Module'), [['', T('Alle')], ['w80', T('80 breit')], ['w40', T('40 breit')]]], ['part', T('Einzelteile'), [['', T('Alle')], ['frame', T('Rahmen')], ['panel', T('Flächen')], ['front', T('Fronten')], ['extra', T('Zubehör')]]]];
-export const goods = { piece: pieces, module: modules, part: parts };
+export const TABS = [['piece', T('Möbel'), [['', T('Alle')], ['low', T('Lowboards')], ['side', T('Sideboards')], ['high', T('Highboards')], ['wall', T('Regale')]]], ['module', T('Module'), [['', T('Alle')], ['w80', T('80 breit')], ['w40', T('40 breit')]]], ['part', T('Einzelteile'), [['', T('Alle')], ['frame', T('Rahmen')], ['panel', T('Flächen')], ['front', T('Fronten')], ['extra', T('Zubehör')]]], ...(CINE_ON ? [['film', T('Filme'), [['', T('Alle')], ['see', T('Ansehen')], ['build', T('Aufbauen')]]]] : [])];
+export const goods = { piece: pieces, module: modules, part: parts, ...(CINE_ON && { film: tiles }) };
+/** So liegt es im Regal. Zwischen den Möbeln stehen der Werbefilm und eines von ihnen als Bild in allen Farben. Beide gehören zu keiner Gruppe, beim Eingrenzen bleiben nur Möbel. */
+const shot = pieces.find(p => p.code === SHOT.code), between = l => [l[0], { ...tiles[0], cat: '' }, ...l.slice(1, 9), { kind: 'shot', of: shot, name: shot.name, size: shot.size, cat: '', span: SPAN.W }, ...l.slice(9)];
+export const shelf = { ...goods, piece: CINE_ON ? between(pieces) : pieces };
 
-/** Kacheln auf ein Raster mit n Spalten legen, dicht an dicht. Bleibt ein Loch, wächst eine Nachbarkachel hinein.
+/** Kacheln auf ein Raster mit n Spalten legen, dicht an dicht. Bleibt eine Zeile offen, teilen sich ihre Kacheln den Platz, die schmalsten zuerst. Am Ende verteilen sich die letzten zwei Zeilen neu, damit keine Kachel allein über die ganze Breite geht.
  *  @returns {{ at: [x, y, w, h][], rows: number }} */
 export function pack(spans, n) {
   const g = [], free = (X, Y, w, h) => { for (let y = Y; y < Y + h; y++) for (let i = X; i < X + w; i++) if (i >= n || g[y]?.[i] !== undefined) return false; return true; }, fill = (k, X, Y, w, h) => { for (let y = Y; y < Y + h; y++) for (let i = X; i < X + w; i++) (g[y] ??= [])[i] = k; };
   const at = spans.map(([w, h], k) => { w = Math.min(w, n); for (let y = 0; ; y++) for (let i = 0; i + w <= n; i++) if (free(i, y, w, h)) { fill(k, i, y, w, h); return [i, y, w, h]; } });
-  const rows = g.length; for (let y = 0; y < rows; y++) for (let i = 0; i < n; i++) if (g[y][i] === undefined) { // Loch: erst nach links, dann nach rechts, dann nach oben
+  const rows = g.length, E = rows - 1, only = l => [...new Set(l)].filter(k => k !== undefined), low = k => k === undefined || at[k][3] === 1, sum = l => l.reduce((a, k) => a + at[k][2], 0);
+  /** Die flachen Kacheln l füllen in Zeile y die w Felder ab X */
+  const spread = (y, X, w, l) => { const W = l.map(k => at[k][2]); for (let f = w - sum(l); f > 0; f--) W[W.reduce((m, v, i) => v < W[m] || !(y % 2) && v === W[m] ? i : m, 0)]++; g[y].fill(undefined, X, X + w); l.forEach((k, i) => { at[k] = [X, y, W[i], 1]; fill(k, X, y, W[i], 1); X += W[i]; }); };
+  if (E > 0 && only(g[E]).length && sum(only(g[E])) < n && [...g[E], ...g[E - 1]].every(low)) {
+    const all = [...only(g[E - 1]), ...only(g[E])]; let best; for (let i = 1; i < all.length; i++) { const l = [all.slice(0, i), all.slice(i)], rest = l.map(q => (n - sum(q)) / q.length); if (Math.min(...rest) >= 0 && !(best?.c < Math.abs(rest[0] - rest[1]))) best = { l, c: Math.abs(rest[0] - rest[1]) }; }
+    best.l.forEach((l, i) => spread(E - 1 + i, 0, n, l));
+  }
+  for (let y = 0; y < rows; y++) for (let i = 0, e; i < n; i = e + 1) { for (e = i; e < n && low(g[y][e]); ) e++; const l = only(g[y].slice(i, e)); if (l.length) spread(y, i, e - i, l); }
+  for (let y = 0; y < rows; y++) for (let i = 0; i < n; i++) if (g[y][i] === undefined) { // Loch ohne flache Kachel daneben: erst nach links, dann nach rechts, dann nach oben
     const side = [i > 0 && g[y][i - 1], i < n - 1 && g[y][i + 1]].filter(k => k !== false && k !== undefined).map(k => at[k]).find(a => { const X = a[0] < i ? i : i; return a[1] <= y && (() => { for (let q = a[1]; q < a[1] + a[3]; q++) if (g[q]?.[X] !== undefined) return false; return true; })(); });
     if (side) { const k = at.indexOf(side), left = side[0] < i; fill(k, i, side[1], 1, side[3]); if (!left) side[0] = i; side[2]++; continue; }
     const k = y > 0 ? g[y - 1][i] : undefined, a = at[k]; if (a && free(a[0], y, a[2], 1)) { fill(k, a[0], y, a[2], 1); a[3]++; }

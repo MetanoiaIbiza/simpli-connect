@@ -4,7 +4,7 @@ export const $ = s => document.querySelector(s), $$ = s => [...document.querySel
 export const num = (v, digits) => v.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }), euro = v => LANG === 'de' ? num(v, 2) + ' €' : '€' + num(v, 2);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /** Lange Wörter trennen nur an ihrer Fuge, „Lift-up“ bleibt zusammen */
-export const fold = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau)(?=[a-zäöüß]{4})/g, '$1\u00ad').replace(/lift-(?=up)/gi, '$&\u2060');
+export const fold = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau|Weiterbau)(?=[a-zäöüß]{4})/g, '$1\u00ad').replace(/lift-(?=up)/gi, '$&\u2060');
 const I = {
   undo: '<path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 11h-2"/>', redo: '<path d="m16 5 4 4-4 4M20 9h-9a6 6 0 0 0 0 11h2"/>',
   fresh: '<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400"/><path d="M19.800 3.200v4h-4"/>',
@@ -21,12 +21,14 @@ const I = {
   games: '<path d="M8 7h8a5 5 0 0 1 4.900 4l.9 4.400a2.200 2.200 0 0 1-3.800 1.900L15.800 15H8.200L6 17.300a2.200 2.200 0 0 1-3.800-1.900L3.100 11A5 5 0 0 1 8 7zM8.500 9.500v3M7 11h3M14.800 12.200v.01M16.800 10v.01"/>',
   search: '<circle cx="10.800" cy="10.800" r="6.300"/><path d="m15.500 15.500 4.700 4.700"/>', help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.600 9.700a2.450 2.450 0 1 1 3.400 2.250c-.7.300-1 .850-1 1.650M12 16.600v.1"/>',
   play: '<path d="M8.500 5.800v12.400l9.800-6.200z" fill="currentColor"/>',
+  pause: '<path d="M7.500 6h3v12h-3zM13.500 6h3v12h-3z" fill="currentColor"/>', sound: '<path d="M4.500 9.500v5h3.300l4.200 3.700V5.800L7.800 9.500zM15 9.300a3.800 3.800 0 0 1 0 5.400M17.300 6.800a7.300 7.300 0 0 1 0 10.400"/>', mute: '<path d="M4.500 9.500v5h3.300l4.200 3.700V5.800L7.800 9.500zM15.500 9.800l4.400 4.400M19.900 9.800l-4.400 4.400"/>', less: '<path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>',
+  book: '<path d="M12 6.300C10 4.900 7 4.300 3.500 4.300v13.400c3.500 0 6.500.600 8.500 2 2-1.400 5-2 8.500-2V4.300C17 4.300 14 4.900 12 6.300zM12 6.300v13.400"/>', film: '<path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9.700h4M4 14.300h4M16 9.700h4M16 14.300h4"/>',
   shop: '<path d="M5.500 4.500h13L20.500 9.500h-17zM3.500 9.500a2.830 2.830 0 0 0 5.660 0 2.830 2.830 0 0 0 5.680 0 2.830 2.830 0 0 0 5.660 0M5.500 13v6.500h13V13M10 19.500V15.500h4v4"/>',
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 export function icons(root = document) { root.querySelectorAll('[data-i]').forEach(e => { if (!e.querySelector('svg')) { if (!e.textContent.trim() || e.classList.contains('tb')) e.ariaLabel ||= e.textContent.trim(); e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); } }); }
 /** Über einem offenen Fenster braucht die Meldung die oberste Ebene */
-let tt; export function toast(t) { const e = $('#toast'), top = $('#dlg').open && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(hush, Math.max(2600, t.length * 62)); } // längere Sätze bleiben länger stehen
+let tt; export function toast(t) { const e = $('#toast'), top = $('dialog[open]') && e.showPopover; e.popover = null; if (top) { e.popover = 'manual'; e.showPopover(); } e.textContent = t; void e.offsetWidth; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(hush, Math.max(2600, t.length * 62)); } // längere Sätze bleiben länger stehen
 /** Hinweis sofort ausblenden */
 export const hush = () => { clearTimeout(tt); $('#toast').classList.remove('on'); };
 /** cls: Klasse für ein Fenster mit eigener Aufteilung. label: sein Name für Vorleseprogramme, sonst zählt die Überschrift. */
@@ -40,6 +42,8 @@ export function dialog(html, on = {}, cls = '', label = '') {
   g.onpointermove = e => { if (!g.hasPointerCapture(e.pointerId)) return; dy = Math.max(0, e.clientY - y0); i.style.transform = `translateY(${dy}px)`; };
   g.onpointerup = g.onpointercancel = () => { i.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)'; if (dy > 90) { i.style.transform = 'translateY(105%)'; setTimeout(() => { d.close(); i.style.transform = ''; }, 200); } else i.style.transform = ''; };
 }
+/** Zeile, die zu einem Film oder ins Heft führt: kleines Bild, Name, Zusatz, Länge. a, v: Name und Wert für den Knopf im Fenster */
+export const clip = (a, v, pic, name, sub, long = '', sign = 'play') => `<button class="clip" data-a="${a}" data-v="${v}"><span class="pic"><img src="${pic}" alt="" decoding="async">${icon(sign)}</span><span class="tx"><b>${name}</b><small>${sub}</small></span>${long ? `<small class="t">${long}</small>` : ''}</button>`;
 export const closeDialog = () => $('#dlg').close();
 /** Hat jemand die ganze Seite herangezoomt? */
 export const zoomed = () => (window.visualViewport?.scale || 1) > 1.01;

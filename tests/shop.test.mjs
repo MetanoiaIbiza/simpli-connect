@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as D from '../src/web/design.js';
-import { hue, shape, pieces, lookup, modules, article, parts, defaults, variants, origin, TABS, goods, pack } from '../src/web/shop-data.js';
+import { hue, shape, pieces, lookup, modules, article, parts, defaults, variants, origin, TABS, goods, shelf, pack } from '../src/web/shop-data.js';
 import { delivery, beside, FREE, SHIP } from '../src/web/delivery.js';
 
 const cents = n => Math.round(n * 100) / 100, price = code => cents(D.bom(D.decode(code)).totalPrice);
@@ -42,7 +42,8 @@ test('Reiter und Filter: Jede Ware ist über einen Filter zu finden', () => {
 
 test('Kacheln liegen ohne Lücke und ohne Überlappung, bei jeder Spaltenzahl und jedem Filter', () => {
   for (let n = 2; n <= 8; n++) for (const [k, , cats] of TABS) for (const [c] of cats) {
-    const l = goods[k].filter(g => !c || g.cat === c), { at, rows } = pack(l.map(g => g.span), n), g = new Map(); assert.equal(at.length, l.length);
+    const l = shelf[k].filter(g => !c || g.cat === c), // shelf: wie es im Shop steht, mit Film und Farbbild zwischen den Möbeln
+      { at, rows } = pack(l.map(g => g.span), n), g = new Map(); assert.equal(at.length, l.length);
     at.forEach(([x, y, w, h], i) => { assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= n && y + h <= rows, `${k} ${c} ${n}`); for (let a = x; a < x + w; a++) for (let b = y; b < y + h; b++) { const q = `${a} ${b}`; assert.ok(!g.has(q), `${k} ${c} ${n}: doppelt belegt`); g.set(q, i); } });
     assert.equal(g.size, n * rows, `${k} ${c || 'alle'} ${n} Spalten: Lücke`);
   }

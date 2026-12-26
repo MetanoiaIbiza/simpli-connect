@@ -1,5 +1,5 @@
 // Texte der Hilfe: Handgriffe, Fragen und die Schritte der Anleitung. Die Fragen findet auch die Suche.
-import { T } from './i18n.js'; import { TIMES, SHIP, FREE } from './delivery.js';
+import { T } from './i18n.js'; import { TIMES, SHIP, FREE } from './delivery.js'; import { CINE_ON } from './film-data.js';
 
 /** [Überschrift, [[Frage, Antwort, andere Wörter]]] */
 export const FAQ = [
@@ -23,7 +23,7 @@ export const FAQ = [
     [T('Ist mein Entwurf schon eine Bestellung?'), T('Nein. Planen, speichern und teilen bestellt nichts und kostet nichts.'), 'kaufen bezahlen Angebot buy pay quote'],
   ]],
   [T('Aufbau'), [
-    [T('Wie wird das Möbel aufgebaut?'), T('Du verschraubst Leitern und Stangen und setzt dann Böden und Wände ein. Türen, Klappen und Schubladen kommen zum Schluss. „Zerlegen“ zeigt dir alle Teile.'), 'Montage Anleitung zusammenbauen Schrauben assembly instructions build screws'],
+    [T('Wie wird das Möbel aufgebaut?'), CINE_ON ? T('Du verschraubst Leitern und Stangen und setzt dann Böden und Wände ein. Türen, Klappen und Schubladen kommen zum Schluss. „Zerlegen“ zeigt dir alle Teile, „Aufbau“ daneben die Filme dazu.') : T('Du verschraubst Leitern und Stangen und setzt dann Böden und Wände ein. Türen, Klappen und Schubladen kommen zum Schluss. „Zerlegen“ zeigt dir alle Teile.'), 'Montage Anleitung zusammenbauen Schrauben assembly instructions build screws'],
     [T('Welches Werkzeug brauche ich?'), T('Unter anderem einen Inbusschlüssel und einen Kreuzschlitz-Schraubendreher.'), 'Montage Schraubenzieher Akkuschrauber assembly drill'],
   ]],
 ];

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>SIMPLI Connect</title>
-<meta name="claude:search" content="3D-Konfigurator für modulare Metallmöbel, auf Deutsch und Englisch. Modul im Karussell wählen, leuchtenden Punkt antippen, und es fliegt ein und verbindet sich Teil für Teil. Mit Ecken in jeder Form, Farben, Glas, Maßen, Front- und Draufsicht, Zerlegen, Suche, Anleitung, Stückliste, Preis, Lieferzeit und Versand, für Desktop und Smartphone. Shop mit 41 Möbeln, 16 Modulen und 21 Einzelteilen in 3D. Sechs Räume bei Tag und Nacht, dazu das eigene Zimmer als Foto oder live mit der Handykamera in echter Größe.">
+<meta name="claude:search" content="3D-Konfigurator für modulare Metallmöbel, auf Deutsch und Englisch: Modul wählen, leuchtenden Punkt antippen, und es fliegt ein und verbindet sich Teil für Teil. Mit Ecken, Farben, Glas, Maßen, Suche, Stückliste, Preis und Lieferzeit, für Desktop und Smartphone. Shop mit 41 Möbeln, 16 Modulen und 21 Einzelteilen in 3D, dazu Aufbaufilme, Werbefilm und eine Aufbauanleitung zum Blättern. Sechs Räume bei Tag und Nacht, das eigene Zimmer als Foto oder live mit der Handykamera in echter Größe.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0b0f">
 <style>/*CSS*/</style>
@@ -56,7 +56,7 @@
   <button id="next" class="rd" aria-label="Nächstes Modul" data-i="right"></button></div>
 
 <section id="swaps" class="card" aria-label="Tauschen gegen" inert><p><b>Tauschen gegen</b><span role="status"></span><button id="swapEnd" class="pill">Fertig</button></p><div class="row"></div></section>
-<section id="parts" class="card" aria-label="Einzelteile" inert><p><b>Einzelteile</b><span id="partSay" role="status"></span></p><div class="row"></div></section>
+<section id="parts" class="card" aria-label="Einzelteile" inert><p><b>Einzelteile</b><span id="partSay" role="status"></span><button id="mount" class="pill" data-i="play" aria-label="Aufbau ansehen">Aufbau</button></p><div class="row"></div></section>
 
 <section id="price" class="card"><div class="ph"><span class="lab">Dein Möbel</span><span id="elems"></span></div>
   <div class="pv"><b id="priceV"></b><small>inkl. 19 % MwSt.</small></div>
@@ -64,6 +64,7 @@
 
 <div id="pop" class="card" hidden></div>
 <dialog id="dlg"><div id="dlgIn"></div></dialog>
+<dialog id="cine"></dialog>
 <div id="live" hidden data-phase="seek">
   <div class="top"><div class="card who"><b></b><small></small></div><button class="rd" data-l="end" data-i="x" aria-label="Kamera schließen"></button></div>
   <div class="scan" aria-hidden="true"><svg viewBox="0 0 160 110"><path class="g" d="M10 98 46 62h68l36 36zM28 80h104M58 98l12-36M102 98 90 62"/><g class="p"><rect x="64" y="8" width="32" height="58" rx="6"/><path d="M76 59h8"/></g></svg></div>

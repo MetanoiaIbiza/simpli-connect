@@ -1,6 +1,6 @@
-// Suche über alles, was es gibt: Module, Ecken, Extras, Möbel, Einzelteile und die Hilfe.
+// Suche über alles, was es gibt: Module, Ecken, Extras, Möbel, Einzelteile, Filme und die Hilfe.
 // Versteht Umlaute, Tippfehler und andere Wörter für dasselbe, dazu Farbe, Glas, Maße und Artikelnummern. Zeigt nichts an, das macht finder.js.
-import * as D from './design.js'; import { pieces, modules, parts, variants, defaults, origins } from './shop-data.js'; import { FAQ } from './help.js'; import { T } from './i18n.js';
+import * as D from './design.js'; import { pieces, modules, parts, variants, defaults, origins } from './shop-data.js'; import { FAQ } from './help.js'; import { CINE_ON, tiles, chapters } from './film-data.js'; import { T } from './i18n.js';
 
 /** Klein geschrieben, ohne Punkte und Striche über den Buchstaben, Maße wie 160x80 in einem Stück */
 export const plain = s => String(s).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d)\s*[×x*]\s*(?=\d)/g, '$1x');
@@ -36,6 +36,7 @@ function build() {
   return [...plainMods, ...nooks, top, ...feet,
     ...pieces.map(it => ({ kind: 'piece', it, name: it.name, fields: [field(10, it.name), field(6, it.size, it.sku, D.kind(it.d), USE[it.cat]), field(4, ...inside(it.d)), field(2, it.text)] })),
     ...parts.map(it => ({ kind: 'part', it, name: it.name, paint: it.paint, fields: [field(10, it.name), field(6, SPARE[it.id], ...it.opts.flatMap(([, n, l]) => [n, ...l.map(q => q[1])]), ...variants(it, 'weiss').map(a => a.artNr)), field(2, typeof it.text === 'function' ? it.text(Object.fromEntries(it.opts.map(([k, , , v]) => [k, v]))) : it.text)] })),
+    ...(CINE_ON ? [...tiles, ...chapters] : []).map(q => ({ ...q, fields: [field(9, q.top || ''), field(6, q.name), field(5, q.words), field(4, q.sub)] })),
     ...FAQ.flatMap(([group, l]) => l.map(([q, a, also]) => ({ kind: 'help', name: q, text: a, fields: [field(6, q), field(5, also, group), field(2, a)] }))),
   ].map((e, i) => ({ ...e, i, fields: e.fields.map(([k, l]) => [k, l.map(w => [w, stem(w)])]) }));
 }

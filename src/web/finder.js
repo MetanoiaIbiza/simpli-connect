@@ -1,14 +1,14 @@
 // Übersicht und Suche in einem Fenster: alle Module, Ecken und Extras mit kleinen 3D-Bildern, dazu Möbel, Einzelteile und Fragen.
 // Was zu einer Eingabe passt, entscheidet find.js. Was mit der Auswahl geschieht, entscheidet main.js.
-import * as D from './design.js'; import { find, index, plain } from './find.js'; import { hue, article } from './shop-data.js'; import { HUES, priceOf } from './shop.js'; import { $, $$, esc, euro, fold, icon, dialog } from './ui.js'; import { T } from './i18n.js';
+import * as D from './design.js'; import { find, index, plain } from './find.js'; import { hue, article } from './shop-data.js'; import { HUES, priceOf } from './shop.js'; import { CINE_ON } from './film-data.js'; import { $, $$, esc, euro, fold, icon, dialog } from './ui.js'; import { T } from './i18n.js';
 
 const W = 264, H = 184, FEET = ['schwarz', 'fuss', 'rollen'];
-const ROWS = [T('80 cm breit'), T('40 cm breit'), T('Ecken'), T('Extras')], KINDS = { module: T('Module'), piece: T('Möbel im Shop'), part: T('Einzelteile'), help: T('Fragen und Antworten') };
+const ROWS = [T('80 cm breit'), T('40 cm breit'), T('Ecken'), T('Extras')], KINDS = { module: T('Module'), piece: T('Möbel im Shop'), part: T('Einzelteile'), film: T('Filme und Anleitung'), help: T('Fragen und Antworten') };
 /** Vorschläge unter dem Suchfeld: beim Bauen und im Shop */
-const TAGS = [T('Türen'), T('Schubladen'), T('Klappen'), T('Ecke'), T('Glas'), T('Rollen'), T('Abschließbar')], WARES = [T('Lowboard'), T('Sideboard'), T('Regal'), T('Türen'), T('Schubladen'), T('Klappen'), T('Glas')];
+const TAGS = [T('Türen'), T('Schubladen'), T('Klappen'), T('Ecke'), T('Glas'), T('Rollen'), T('Abschließbar'), ...(CINE_ON ? [T('Aufbau')] : [])], WARES = [T('Lowboard'), T('Sideboard'), T('Regal'), T('Türen'), T('Schubladen'), T('Klappen'), T('Glas'), ...(CINE_ON ? [T('Aufbau')] : [])];
 
 /** host: now() was gerade eingestellt ist { row, direct, color, mat, type, w, shop }, extra(e) zweite Zeile eines Extras,
- *  take(e, { color, mat, direct }, bild) Modul gewählt, piece(it, code, kasten) Möbel gewählt, part(it, o, c) Einzelteil gewählt */
+ *  take(e, { color, mat, direct }, bild) Modul gewählt, piece(it, code, kasten) Möbel gewählt, part(it, o, c) Einzelteil gewählt, film(ziel, knopf) Film oder Heft öffnen */
 export function createFinder({ shop, host }) {
   let now, ask, bare, more, hits;
   /** Material, in dem es den Eintrag gibt: am liebsten das getippte, sonst das gewählte */
@@ -26,6 +26,7 @@ export function createFinder({ shop, host }) {
   }
   const views = new Map(), here = e => !ask && !now.shop && e.row === now.row && e.t === now.type && e.w === now.w && (e.row !== 2 || bare === now.direct);
   function tile(e) {
+    if (e.kind === 'film') return `<button class="hit" data-a="take" data-v="${e.i}"><span class="pic"><img src="${e.pic}" alt="" loading="lazy" decoding="async">${icon(e.secs ? 'play' : 'book')}</span><b>${fold(e.name)}</b><small><span>${esc(e.sub)}</span><span>${e.long}</span></small></button>`;
     const [v, sub] = card(e); views.set(e.i, v);
     return `<button class="hit" data-a="take" data-v="${e.i}"${here(e) ? ' aria-current="true"' : ''}><canvas width="0" height="0" aria-hidden="true"></canvas><b>${fold(e.name)}</b><small>${sub.map(s => `<span>${esc(s)}</span>`).join('')}</small></button>`;
   }
@@ -42,21 +43,21 @@ export function createFinder({ shop, host }) {
   /** Ohne Eingabe steht beim Bauen jede Reihe des Karussells da, im Shop das ganze Sortiment */
   function paint() {
     const box = $('.hits'), text = $('#q').value; ask = find(text); if (ask && ask.direct !== null) bare = ask.direct; views.clear();
-    hits = ask ? ask.list : index().filter(e => now.shop ? e.kind !== 'help' && !(e.row > 1) : e.kind === 'module').map(e => e.kind === 'part' ? { ...e, o: Object.fromEntries(e.it.opts.map(([k, , , v]) => [k, v])), c: null } : e);
+    hits = ask ? ask.list : index().filter(e => now.shop ? e.kind !== 'help' && e.kind !== 'film' && !(e.row > 1) : e.kind === 'module').map(e => e.kind === 'part' ? { ...e, o: Object.fromEntries(e.it.opts.map(([k, , , v]) => [k, v])), c: null } : e);
     if (!ask && !now.shop) box.innerHTML = ROWS.map((name, r) => `<section data-row="${r}"><h3>${name}${r === 2 ? field() : ''}</h3>${grid(cheap(hits.filter(e => e.row === r)))}</section>`).join('') + `<p>${T('Die Preise gelten für ein Modul allein. Angebaut kostet es weniger, weil es sich eine Leiter mit seinem Nachbarn teilt.')}</p>`;
     else {
-      const best = k => hits.findIndex(e => e.kind === k), kinds = (now.shop ? ['piece', 'part', 'module', 'help'] : ['module', 'piece', 'part', 'help']).filter(k => best(k) >= 0);
-      if (ask && (!now.shop || hits[0]?.kind === 'help')) kinds.sort((a, b) => best(a) - best(b));
+      const best = k => hits.findIndex(e => e.kind === k), kinds = (now.shop ? ['piece', 'part', 'module', 'film', 'help'] : ['module', 'piece', 'part', 'film', 'help']).filter(k => best(k) >= 0);
+      if (ask && (!now.shop || ['film', 'help'].includes(hits[0]?.kind))) kinds.sort((a, b) => best(a) - best(b));
       box.innerHTML = kinds.map(k => group(k, hits.filter(e => e.kind === k))).join('') || `<p class="none">${T('Dazu gibt es nichts. Probier es mit einem Wort von oben.')}</p>`;
     }
     $('.seek .clear').hidden = !text; $$('.tags button').forEach(b => b.setAttribute('aria-pressed', plain(b.dataset.v) === plain(text.trim())));
     $('.find .sr').textContent = !ask ? '' : hits.length === 1 ? T('1 Treffer') : T`${hits.length} Treffer`;
     // Zuerst entstehen die Bilder in der Mitte des Fensters
-    const r = box.getBoundingClientRect(), y = r.y + r.height * .42; shop.fill($$('.hits .hit').map(b => [b.firstChild, views.get(+b.dataset.v)]), W, H, cv => { const q = cv.getBoundingClientRect(); return Math.abs(q.y + q.height / 2 - y) + q.x * .01; });
+    const r = box.getBoundingClientRect(), y = r.y + r.height * .42; shop.fill($$('.hits .hit canvas').map(cv => [cv, views.get(+cv.parentNode.dataset.v)]), W, H, cv => { const q = cv.getBoundingClientRect(); return Math.abs(q.y + q.height / 2 - y) + q.x * .01; });
   }
   const type = v => { $('#q').value = v; more.clear(); paint(); $('.hits').scrollTop = 0; };
   function take(v, b) {
-    const e = hits.find(e => e.i === +v), cv = b.firstChild, view = views.get(e.i); if (e.kind === 'part') return host.part(e.it, e.o, view.c);
+    const e = hits.find(e => e.i === +v), cv = b.firstChild, view = views.get(e.i); if (e.kind === 'film') return host.film(e.open, b); if (e.kind === 'part') return host.part(e.it, e.o, view.c);
     if (e.kind === 'module') return host.take(e, { color: ask?.color ?? null, mat: e.mats && e.row < 3 ? matOf(e) : null, direct: e.nook ? bare : null }, cv);
     host.piece(e.it, view.code, shop.spot(cv));
   }

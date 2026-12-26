@@ -5,5 +5,11 @@
   Referrer-Policy: strict-origin-when-cross-origin
 /intro/*
   Cache-Control: public, max-age=86400
+/filme/*
+  Cache-Control: public, max-age=86400
+/heft/*
+  Cache-Control: public, max-age=86400
+/farben/*
+  Cache-Control: public, max-age=86400
 /zimmer/*
   Cache-Control: public, max-age=3600

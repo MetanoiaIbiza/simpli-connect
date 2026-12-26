@@ -1,18 +1,18 @@
 // Shop: Jede Kachel ist ein echtes 3D-Bild. Eine Leinwand zeichnet alle nacheinander, jede Kachel behält ihre Kopie.
 // Beim Rollen sieht man von oben nach unten anders auf die Möbel, wie auf eine Wand voller Schaukästen.
 import { createEngine, palette, centre } from './engine.js'; import { createProps } from './shop-parts.js'; import * as D from './design.js'; import { runs, plots } from './chain.js';
-import { TABS, goods, pack, hue, defaults, variants, article } from './shop-data.js'; import { $, euro, esc, icon, icons, dialog } from './ui.js'; import { T } from './i18n.js';
+import { TABS, shelf, pack, hue, defaults, variants, article } from './shop-data.js'; import { CINE_ON, SHOT, howTo, clock } from './film-data.js'; import { $, euro, esc, icon, icons, clip, dialog } from './ui.js'; import { T } from './i18n.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const TINT = D.COLORS.map(c => { const n = parseInt(c.hex.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); }), STEEL = [.30, .34, .40];
 /** Farbe eines Einzelteils, solange keine gewählt ist */
-export const HUES = { flaeche: 3, klapp: 5, tuer: 4, sfront: 6, front: 2, schloss: 1 }; const MIN = { piece: 1, module: .8, part: 0 }, PAD = { x: 16, top: 26, bottom: 64 };
+export const HUES = { flaeche: 3, klapp: 5, tuer: 4, sfront: 6, front: 2, schloss: 1 }; const MIN = { piece: 1, shot: 1, module: .8, part: 0 }, PAD = { x: 16, top: 26, bottom: 64 };
 /** Stimmung eines Bildes: die mittlere Farbe der Module, wie auf der Bühne */
 const tintOf = d => { const o = [0, 0, 0]; let k = 0; d.cols.forEach(q => q.cells.forEach(m => { const g = m.m ? .4 : 1; TINT[m.c].forEach((v, i) => { o[i] += v * g; }); k += g; })); return o.map(v => v / k); };
 const prices = new Map(); /** Preis zu einem Kurzcode, gemerkt */
 export const priceOf = code => { if (!prices.has(code)) prices.set(code, D.cost(D.decode(code)).sum); return prices.get(code); };
 
-/** hooks: day() ist es Tag, turn() anderes Regal, tick() Klick, pick(kachel, code) Möbel gewählt, module(it, farbe) Modul gewählt, add(was, kachel) in den Warenkorb, later() Bühne neu zeichnen */
+/** hooks: day() ist es Tag, turn() anderes Regal, tick() Klick, pick(kachel, code) Möbel gewählt, module(it, farbe) Modul gewählt, add(was, kachel) in den Warenkorb, film(ziel, kachel) Film oder Heft öffnen, later() Bühne neu zeichnen */
 export function createShop({ stage, wasm, tilt, calm, hooks }) {
   const root = $('#shop'), scroll = $('#shopScroll'), grid = $('#grid'), cats = $('#cats'), tabs = $('#tabs'), gl = stage.R.domElement, wideQ = matchMedia('(min-width:1000px) and (min-height:620px)');
   const Q = { on: false, covers: false, tab: 'piece', cat: '', color: null, tiles: {}, tops: {}, list: [], dpr: 2, gw: 1, vh: 1, y0: 0, quota: 2, hover: null, sheet: null };
@@ -31,35 +31,40 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   /** Was eine Kachel gerade zeigt */
   function look(it) {
     if (it.kind === 'part') { const c = it.paint || it.id === 'schloss' ? Q.color ?? HUES[it.id] ?? 0 : 0, l = variants(it, D.COLORS[it.paint ? c : 0].key).map(a => a.price), a = Math.min(...l), o = defaults(it); return { key: it.id + c, v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, c, price: Math.max(...l) > a ? T`ab ${euro(a)}` : euro(a) }; }
+    if (it.kind === 'film') return { key: it.id, price: it.long };
+    if (it.kind === 'shot') { const c = Q.color ?? (it.at ||= 0), l = D.COLORS.map((_, i) => priceOf(hue(it.of.code, i))); return { key: `shot${c}`, c, code: hue(it.of.code, c), price: Q.color === null ? T`ab ${euro(Math.min(...l))}` : euro(l[c]) }; }
     const code = Q.color === null ? it.code : hue(it.code, Q.color); if (it.shown?.code !== code) { const d = D.decode(code); it.shown = { code, key: code, v: { d }, tint: tintOf(d), c: d.cols[0].cells[0].c, price: euro(priceOf(code)) }; } return it.shown;
   }
-  /** Zweite Zeile: Maße oder Packung */
-  const meta = it => { if (it.kind !== 'part') return `${it.size} cm`; const o = it.opts.find(([k]) => k === 'h' || k === 'w'); if (o) { const l = o[2].map(q => q[0]).sort((a, b) => a - b); return l.length > 2 ? `${l[0]}–${l.at(-1)} cm` : T`${l[0]} oder ${l[1]} cm`; } const n = article(it.sku(defaults(it), 'weiss')).packSize; return n > 1 ? T`${n} Stück` : T('Einzeln'); };
+  /** Zweite Zeile: Maße, Packung oder worum es im Film geht */
+  const meta = it => { if (it.kind === 'film') return it.sub; if (it.kind === 'shot') return T`${it.size} cm, in sieben Farben`; if (it.kind !== 'part') return `${it.size} cm`; const o = it.opts.find(([k]) => k === 'h' || k === 'w'); if (o) { const l = o[2].map(q => q[0]).sort((a, b) => a - b); return l.length > 2 ? `${l[0]}–${l.at(-1)} cm` : T`${l[0]} oder ${l[1]} cm`; } const n = article(it.sku(defaults(it), 'weiss')).packSize; return n > 1 ? T`${n} Stück` : T('Einzeln'); };
   function make(it) {
     // lange Wörter dürfen in schmalen Kacheln an der Fuge umbrechen
     const fuge = s => s.replace(/(Schubladen|Doppel|Gasdruck|Funktions|Hänge)(?=[a-zäöü]{4})/g, '$1\u00ad');
-    const el = document.createElement('article'); el.className = `tile${it.plain ? ' plain' : ''}${it.id === 'schloss' || it.id === 'kappe' ? ' crop' : ''}`; el.innerHTML = `${it.plain ? `<p>${fuge(esc(it.text))}</p>` : '<canvas aria-hidden="true" width="0" height="0"></canvas>'}<button class="go"></button><div class="txt"><b>${fuge(esc(it.name))}</b><small><span>${meta(it)}</span><span class="pr"></span></small></div><button class="add rd" data-i="plus"></button>`; icons(el); grid.append(el);
-    const t = { it, el, cv: el.querySelector('canvas'), x: 0, y: 0, w: 1, h: 1, key: '', at: 0, yaw: 0, pitch: 0, open: 0 }; el.tile = t; return t;
+    const el = document.createElement('article'), pics = it.kind === 'film' ? [it.pic] : it.kind === 'shot' ? SHOT.pics : null; el.className = `tile${it.plain ? ' plain' : ''}${pics ? ' movie' : ''}${it.kind === 'shot' ? ' hues' : ''}${it.id === 'schloss' || it.id === 'kappe' ? ' crop' : ''}`;
+    el.innerHTML = `${pics ? pics.map(p => `<img src="${p}" alt="" loading="lazy" decoding="async" draggable="false">`).join('') : it.plain ? `<p>${fuge(esc(it.text))}</p>` : '<canvas aria-hidden="true" width="0" height="0"></canvas>'}${it.kind === 'film' ? `<i class="sign">${icon(it.secs ? 'play' : 'book')}</i>` : ''}<button class="go"></button><div class="txt"><b>${fuge(esc(it.name))}</b><small><span>${meta(it)}</span><span class="pr"></span></small></div>${pics ? '' : '<button class="add rd" data-i="plus"></button>'}`; icons(el); grid.append(el);
+    const t = { it, el, cv: el.querySelector('canvas'), pics: pics && [...el.querySelectorAll('img')], x: 0, y: 0, w: 1, h: 1, key: '', at: 0, yaw: 0, pitch: 0, open: 0 }; el.tile = t; return t;
   }
-  function label(t) { const { price } = look(t.it), n = t.it.name; t.el.querySelector('.pr').textContent = price; t.el.querySelector('.go').ariaLabel = T`${n}, ${meta(t.it)}, ${price}, ansehen`; t.el.querySelector('.add').ariaLabel = T`${n} in den Warenkorb`; }
+  function label(t) { const { price } = look(t.it), n = t.it.name.replace(/\.$/, ''), add = t.el.querySelector('.add'); t.el.querySelector('.pr').textContent = price; t.el.querySelector('.go').ariaLabel = T`${n}, ${meta(t.it)}, ${price}, ansehen`; if (add) add.ariaLabel = T`${n} in den Warenkorb`; if (t.it.kind === 'shot') blend(t); }
+  /** Dasselbe Möbel in der nächsten Farbe: Das neue Bild blendet über das alte */
+  function blend(t) { const on = t.pics[look(t.it).c]; if (on.classList.contains('on')) return; for (const p of t.pics) { p.classList.toggle('was', p.classList.contains('on')); p.classList.toggle('on', p === on); } }
 
   // ---------- Aufteilung ----------
   /** Kacheln dicht an dicht, Spalten nach Platz. Beim Filtern gleiten sie an ihren neuen Ort. */
   function layout() {
-    if (!Q.on) return; const all = Q.tiles[Q.tab] ||= goods[Q.tab].map(make), list = all.filter(t => !Q.cat || t.it.cat === Q.cat), wide = wideQ.matches, gw = grid.clientWidth, gap = wide ? 14 : 8;
+    if (!Q.on) return; const all = Q.tiles[Q.tab] ||= shelf[Q.tab].map(make), list = all.filter(t => !Q.cat || t.it.cat === Q.cat), wide = wideQ.matches, gw = grid.clientWidth, gap = wide ? 14 : 8;
     const n = wide ? clamp(Math.floor((gw + gap) / (225 + gap)), 3, 6) : Math.max(2, Math.floor((gw + gap) / ((innerHeight < 620 ? 138 : 165) + gap))), cw = (gw - gap * (n - 1)) / n, rh = Math.round(cw * (wide ? .98 : 1.08)), flat = !wide && innerWidth > innerHeight && 2 * rh + gap > scroll.clientHeight - grid.offsetTop, { at, rows } = pack(list.map(({ it: { span: [w, h] } }) => [w, flat ? 1 : h]), n); // quer am Handy soll eine Kachel ganz ins Bild passen
     for (const k in Q.tiles) for (const t of Q.tiles[k]) { const off = k !== Q.tab || !list.includes(t); if (off !== t.el.hidden) { t.el.hidden = off; t.el.classList.add('put'); } }
     list.forEach((t, i) => { const [x, y, w, h] = at[i]; Object.assign(t, { x: x * (cw + gap), y: y * (rh + gap), w: w * cw + (w - 1) * gap, h: h * rh + (h - 1) * gap }); t.el.style.cssText = `width:${t.w.toFixed(1)}px;height:${t.h}px;transform:translate(${t.x.toFixed(1)}px,${t.y}px)`; label(t); });
     void grid.offsetWidth; list.forEach(t => t.el.classList.remove('put')); grid.style.height = `${rows * (rh + gap) - gap}px`; Object.assign(Q, { list, gw, vh: scroll.clientHeight, y0: grid.offsetTop, dpr: Math.min(devicePixelRatio || 1, wide ? 1.75 : 2) }); size();
   }
   /** Die Leinwand ist so groß wie das größte Bild, das gerade gebraucht wird */
-  function size() { if (!Q.covers) return; const s = Q.sheet, w = Math.ceil(Math.max(...Q.list.map(t => t.w), s?.w || 0)) + 1, h = Math.ceil(Math.max(...Q.list.map(t => t.h), s?.h || 0)) + 1, o = stage.size; if (o.W !== w || o.H !== h || o.dpr !== Q.dpr) stage.resize(w, h, Q.dpr); }
+  function size() { if (!Q.covers) return; const s = Q.sheet, l = Q.list.filter(t => t.cv); if (!s && !l.length) return; const w = Math.ceil(Math.max(...l.map(t => t.w), s?.w || 0)) + 1, h = Math.ceil(Math.max(...l.map(t => t.h), s?.h || 0)) + 1, o = stage.size; if (o.W !== w || o.H !== h || o.dpr !== Q.dpr) stage.resize(w, h, Q.dpr); }
   /** Von einem Punkt aus wandert die Änderung über die Wand: Kacheln dürfen erst neu zeichnen, wenn die Welle da ist */
   function wave(p) { const now = performance.now(), top = Q.y0 - scroll.scrollTop, r = p || { x: innerWidth / 2, y: innerHeight }; Q.list.forEach(t => { t.at = calm ? 0 : now + Math.hypot(t.x + t.w / 2 + grid.offsetLeft - r.x, t.y + t.h / 2 + top - r.y) / 2.2; }); }
   const middle = e => { const r = e?.getBoundingClientRect?.(); return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; };
   function chips() { const l = TABS.find(t => t[0] === Q.tab)[2]; cats.innerHTML = l.map(([k, n]) => `<button data-cat="${k}" aria-pressed="${k === Q.cat}">${n}</button>`).join(''); }
   function show(tab, from) { if (tab === Q.tab && Q.tiles[tab]) return; Q.tops[Q.tab] = scroll.scrollTop; Q.tab = tab; Q.cat = ''; marks(); chips(); layout(); scroll.scrollTop = Q.tops[tab] || 0; Q.list.forEach(fade); wave(middle(from)); hooks.turn(); }
-  function marks() { const i = TABS.findIndex(t => t[0] === Q.tab); tabs.style.setProperty('--at', i); [...tabs.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); }
+  function marks() { const i = TABS.findIndex(t => t[0] === Q.tab); tabs.style.setProperty('--n', TABS.length); tabs.style.setProperty('--at', i); [...tabs.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); }
   /** Bild wieder ausblenden, damit die Welle es einschalten kann */
   const fade = t => { if (calm) return; t.el.classList.remove('lit'); t.lit = false; };
 
@@ -80,13 +85,16 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
     if (!engine) return; if (Q.sheet) return turn(now, raw); Q.quota = clamp(raw > 24 ? Q.quota * .8 : Q.quota + .15, 1, 8); tilt.step(Math.min(.05, raw / 1000));
     if (Q.hover) { const h = Q.hover, k = 1 - Math.exp(-raw / 90); h.x += (h.tx - h.x) * k; h.y += (h.ty - h.y) * k; if (h.end && Math.abs(h.x) + Math.abs(h.y) < .01) Q.hover = null; }
     const top = scroll.scrollTop, jobs = []; for (const t of Q.list) {
-      const y = Q.y0 + t.y - top, off = Math.max(-y - t.h, y - Q.vh); if (t.it.plain) { if (!t.lit && now >= t.at) { t.lit = true; t.el.classList.add('lit'); } continue; }
+      const y = Q.y0 + t.y - top, off = Math.max(-y - t.h, y - Q.vh); if (!t.cv) { if (!t.lit && now >= t.at) { t.lit = true; t.el.classList.add('lit'); } if (t.it.kind === 'shot' && off < 0) recolor(t, now); continue; }
       if (off > Q.vh * 1.6) { if (t.key) { t.cv.width = t.cv.height = 0; t.key = ''; fade(t); } continue; } if (off > 320) continue;
       const a = aim(t, y); let p = 0; if (!t.key || !t.lit) p = 4e4 - Math.abs(y + t.h / 2 - Q.vh / 2); else if (t.key !== keyOf(t)) p = now >= t.at ? 2e4 - off : 0; else if (off < 0) { const d = Math.abs(a[0] - t.yaw) + Math.abs(a[1] - t.pitch) + Math.abs(a[2] - t.open) * .6; if (d > .005) p = d * 1e3; }
       if (p) jobs.push([p, t, a]);
     }
     jobs.sort((a, b) => b[0] - a[0]); for (const [, t, a] of jobs.slice(0, Math.floor(Q.quota))) paint(t, a, now);
   }
+
+  /** Das Möbel im Bild zeigt sich nach und nach in allen Farben. Es wartet, solange die Maus darauf steht, eine Farbe gewählt ist oder jemand keine Bewegung will. */
+  function recolor(t, now) { if (calm || Q.color !== null || Q.hover?.t === t) return void (t.next = now + 1400); if (now < (t.next ??= now + 2800)) return; t.next = now + 2800; const i = (t.it.at + 1) % t.pics.length; if (t.pics[i].naturalWidth) { t.it.at = i; blend(t); } }
 
   // ---------- Öffnen und schließen ----------
   let turnId = 0;
@@ -107,24 +115,25 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   /** o, c: Auswahl und Farbe, mit denen das Fenster aufgeht */
   function sheet(it, o = defaults(it), c = Q.color ?? HUES[it.id] ?? 0) {
     let n = 1; const key = () => D.COLORS[it.paint ? c : 0].key, art = () => article(it.sku(o, key()));
-    dialog(`${it.plain ? '' : '<canvas id="part" aria-hidden="true"></canvas>'}<h2>${esc(it.name)}</h2><p id="pText"></p>
+    dialog(`<div${it.plain ? '' : ' class="ware"><canvas id="part" aria-hidden="true"></canvas'}><h2>${esc(it.name)}</h2><p id="pText"></p>
       ${it.opts.map(([k, name, l]) => `<div class="opt" role="group" aria-label="${name}"><span class="lab">${name}</span><div>${l.map(([v, s]) => `<button data-a="opt" data-v="${k} ${v}">${s}</button>`).join('')}</div></div>`).join('')}
       ${it.paint ? `<div class="opt" role="group" aria-label="${T('Farbe')}"><span class="lab">${T('Farbe')}</span><div class="sws">${D.COLORS.map((q, i) => `<button class="sw" data-c="${i}" data-a="hue" data-v="${i}" style="background:${q.hex};--c:${q.hex}" aria-label="${q.name}" title="${q.name}"></button>`).join('')}</div></div>` : ''}
-      <div class="buy">${stepper(0)}<div><b id="pPrice"></b><small id="pSku"></small></div></div><button class="cta w" data-a="add" data-i="cart">${T('In den Warenkorb')}</button>`,
-    { opt: v => { const [k, w] = v.split(' '); o = { ...o, [k]: isNaN(w) ? w : +w }; upd(); }, hue: v => { c = +v; upd(); }, qty: v => { n = clamp(n + +v, 1, 99); upd(); }, add: () => hooks.add({ sku: art().artNr, n, name: it.name }, null) });
-    const cv = $('#part'), upd = () => {
-      const a = art(), box = $('#dlgIn'); $('#pText').textContent = typeof it.text === 'function' ? it.text(o) : it.text; box.querySelectorAll('[data-a=opt]').forEach(b => { const [k, v] = b.dataset.v.split(' '); b.setAttribute('aria-pressed', String(o[k]) === v); }); box.querySelectorAll('[data-a=hue]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === c));
+      </div><div id="pHow"></div><div class="due"><div class="buy">${stepper(0)}<div><b id="pPrice"></b><small id="pSku"></small></div></div><button class="cta w" data-a="add" data-i="cart">${T('In den Warenkorb')}</button></div>`,
+    { opt: v => { const [k, w] = v.split(' '); o = { ...o, [k]: isNaN(w) ? w : +w }; upd(); }, hue: v => { c = +v; upd(); }, qty: v => { n = clamp(n + +v, 1, 99); upd(); }, add: () => hooks.add({ sku: art().artNr, n, name: it.name }, null), film: (v, b) => hooks.film(howTo(it.id, o), b) });
+    let how = ''; const cv = $('#part'), upd = () => {
+      const a = art(), box = $('#dlgIn'), g = CINE_ON && howTo(it.id, o), way = g ? clip('film', '', g.row.pic, T('So wird es montiert'), g.row.name, clock(g.row.b - g.row.a)) : ''; if (way !== how) $('#pHow').innerHTML = how = way; $('#pText').textContent = typeof it.text === 'function' ? it.text(o) : it.text; box.querySelectorAll('[data-a=opt]').forEach(b => { const [k, v] = b.dataset.v.split(' '); b.setAttribute('aria-pressed', String(o[k]) === v); }); box.querySelectorAll('[data-a=hue]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === c));
       box.querySelector('.qty b').textContent = n; $('#pPrice').textContent = euro(a.price * n); $('#pSku').innerHTML = `${esc(a.artNr)}${a.packSize > 1 ? T` · ${a.packSize} Stück` : ''}<br>${T('inkl. MwSt., zzgl. Versand')}`; if (Q.sheet) Object.assign(Q.sheet, { v: { part: it.id, o, c }, tint: it.paint ? TINT[c] : STEEL, dirty: true });
     };
     if (cv) { const w = cv.clientWidth, h = cv.clientHeight, s = Q.sheet = { cv, w, h, yaw: -.47, pitch: .24, vy: 0, t0: performance.now(), drag: null, dirty: true }; cv.width = Math.round(w * Q.dpr); cv.height = Math.round(h * Q.dpr); size();
       cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); s.drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }; s.vy = 0; }; cv.onpointermove = e => { const g = s.drag; if (!g) return; const d = -(e.clientX - g.x) * .009; s.yaw += d; s.vy = d / Math.max(.004, (e.timeStamp - g.t) / 1000); s.pitch = clamp(s.pitch + (e.clientY - g.y) * .005, .03, 1.1); s.drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }; s.dirty = s.held = true; }; cv.onpointerup = cv.onpointercancel = () => { s.drag = null; };
-      $('#dlg').addEventListener('close', () => { Q.sheet = null; }, { once: true }); }
+      const eye = new ResizeObserver(() => { const [w, h] = [cv.clientWidth, cv.clientHeight]; if (!w || !h || w === s.w && h === s.h) return; Object.assign(s, { w, h, dirty: true }); cv.width = Math.round(w * Q.dpr); cv.height = Math.round(h * Q.dpr); size(); }); eye.observe(cv); // jemand dreht das Handy
+      $('#dlg').addEventListener('close', () => { Q.sheet = null; eye.disconnect(); }, { once: true }); }
     upd();
   }
   /** Das Teil im Fenster dreht sich langsam hin und her, bis es jemand anfasst */
   function turn(now, raw) {
-    const s = Q.sheet, dt = Math.min(.05, raw / 1000); if (!s.held && !calm) { s.yaw = -.47 + Math.sin((now - s.t0) / 1900) * .5; s.dirty = true; } else if (!s.drag && Math.abs(s.vy) > .02) { s.yaw += clamp(s.vy, -8, 8) * dt; s.vy *= Math.exp(-2.8 * dt); s.dirty = true; } if (!s.dirty) return; s.dirty = false; const k = Q.dpr, w = s.cv.width, h = s.cv.height;
-    draw(s.cv, s.v, { yaw: s.yaw, pitch: s.pitch, rect: { x: 26 * k, y: 26 * k, w: w - 52 * k, h: h - 58 * k }, min: 0, day: hooks.day(), tint: s.tint });
+    const s = Q.sheet, dt = Math.min(.05, raw / 1000); if (!s.held && !calm) { s.yaw = -.47 + Math.sin((now - s.t0) / 1900) * .5; s.dirty = true; } else if (!s.drag && Math.abs(s.vy) > .02) { s.yaw += clamp(s.vy, -8, 8) * dt; s.vy *= Math.exp(-2.8 * dt); s.dirty = true; } if (!s.dirty) return; s.dirty = false; const w = s.cv.width, h = s.cv.height, m = Math.min(26 * Q.dpr, h * .1); // im Querformat ist das Bild klein, dann auch der Rand
+    draw(s.cv, s.v, { yaw: s.yaw, pitch: s.pitch, rect: { x: m, y: m, w: w - 2 * m, h: h - 2.23 * m }, min: 0, day: hooks.day(), tint: s.tint });
   }
 
   // ---------- Kleine Bilder für Warenkorb, Entwürfe und Suche ----------
@@ -161,7 +170,7 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   cats.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b || b.dataset.cat === Q.cat) return; hooks.tick(); Q.cat = b.dataset.cat; [...cats.children].forEach(q => q.setAttribute('aria-pressed', q === b)); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' }); layout(); scroll.scrollTo({ top: 0, behavior: 'auto' }); });
   grid.addEventListener('click', e => {
     const b = e.target.closest('button'), t = b?.closest('.tile')?.tile; if (!t) return; const { it } = t, s = look(it);
-    if (b.className === 'go') { if (it.kind === 'part') sheet(it); else if (it.kind === 'module') hooks.module(it, s.c); else hooks.pick(t, s.code); return; }
+    if (b.className === 'go') { if (it.kind === 'film') hooks.film(it.open, t.el); else if (it.kind === 'shot') hooks.pick({ it: it.of }, s.code, box(t)); else if (it.kind === 'part') sheet(it); else if (it.kind === 'module') hooks.module(it, s.c); else hooks.pick(t, s.code); return; }
     if (it.kind === 'part' && (it.opts.length || it.paint && Q.color === null)) return sheet(it); hooks.add(it.kind === 'part' ? { sku: it.sku(defaults(it), D.COLORS[it.paint ? s.c : 0].key), n: 1, name: it.name } : { code: s.code, name: it.name }, t); done(b);
   });
   /** Plus wird kurz zum Haken */

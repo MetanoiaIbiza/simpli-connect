@@ -6,7 +6,7 @@ import { T } from './i18n.js';
  *  at(): Stelle auf dem Bildschirm [x0, y0, x1, y1, rund] oder null. done(): der Handgriff ist getan, nach rest Sekunden geht es weiter.
  *  next(): was „Weiter“ vorher noch erledigt. safe(): Abstand zu den Rändern oben und unten. end(): die Anleitung ist zu */
 export function createTour({ calm, safe, end }) {
-  const box = document.createElement('section'); box.id = 'tour'; box.hidden = true; box.setAttribute('role', 'dialog'); box.ariaLabel = T('Anleitung');
+  const box = document.createElement('section'); box.id = 'tour'; box.hidden = true; box.setAttribute('role', 'dialog'); box.ariaLabel = T('Rundgang');
   box.innerHTML = `<i></i><div class="card"><div role="status"><b></b><p></p></div><div class="row"><span></span><button class="btn" data-t="end">${T('Beenden')}</button><button class="cta" data-t="next"></button></div></div>`; document.body.append(box);
   const [hole, card] = box.children, $ = s => box.querySelector(s), name = $('b'), text = $('p'), count = $('.row span'), go = $('.cta');
   let steps = [], i = -1, now = null, pos = null, side = '', held = 0;
