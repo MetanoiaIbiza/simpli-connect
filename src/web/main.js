@@ -21,7 +21,7 @@ async function boot() {
   if (film) await new Promise(ok => { film.video.addEventListener('playing', ok, { once: true }); setTimeout(ok, 1200); }); // erst soll der Film flüssig laufen
   engine = await createEngine(wasm); const c = document.createElement('canvas'), small = !desk.matches;
   palette(engine);
-  stage = await createStage($('#gl'), engine, { parts, ao }, !small); car = createCarousel(stage); holo = createHolo(stage, small);
+  stage = await createStage($('#gl'), engine, { parts, ao, wasm }, !small); car = createCarousel(stage); holo = createHolo(stage, small);
   shop = createShop({ stage, wasm, tilt, calm, hooks: { day: () => S.day, turn: () => refresh(), tick: () => { audio.unlock(); audio.tick(); }, pick: showPiece, module: pickModule, add: toCart, later: () => { cam(1e-4); draw(1e-4); } } });
   finder = createFinder({ shop, host: { now: () => ({ row: S.row, direct: S.direct, color: S.color, mat: S.mat, type: type(), w: mod().w, shop: shop.on }), extra: e => extra(e.foot >= 0 ? e : { low: true }), take: lay, piece: (it, code, box) => { closeDialog(); showPiece({ it }, code, box); }, part: (it, o, c) => { if (!shop.on) openShop(); shop.find(it); shop.sheet(it, o, c); } } });
   tour = createTour({ calm, safe: () => { const q = getComputedStyle($('#safe')); return [parseFloat(q.paddingTop) || 0, parseFloat(q.paddingBottom) || 0]; }, end: () => $('#help').focus({ preventScroll: true }) });
