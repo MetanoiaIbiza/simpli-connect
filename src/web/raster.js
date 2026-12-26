@@ -154,19 +154,22 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
   const spots = e => { const s = new Set(); names.forEach((_, j) => { if (firm[j]) { const { k, matrix: x } = e.meshes[j]; for (let i = 0; i < e.count[k]; i++) s.add(spot(j, x, i * 16)); } }); return s; };
   /** Wie viele der Teile, die noch unterwegs waren, sind angekommen? */
   const landed = a => { let n = 0; names.forEach((_, j) => { if (firm[j]) { const { k, matrix: x } = engine.meshes[j]; for (let i = 0; i < engine.count[k]; i++) if (a.need.has(spot(j, x, i * 16))) n++; } }); return a.need.size ? Math.min(1, n / a.need.size) : 1; };
-  let plan = null, last = 0, still = 0, shown = 0; const setGrid = engine.setGrid; if (spare) engine.setGrid = (d, x0, from) => { setGrid(d, x0, from); plan = { d, x0 }; };
+  let plan = null, last = 0, still = 0, shown = 0; const setGrid = engine.setGrid; let grid = null; if (spare) {
+    engine.setGrid = (d, x0, from) => { setGrid(d, x0, from); spare.setGrid(d, x0); plan = grid = 2; };
+    const x = engine.x; engine.x = { ...x }; for (const k of ['set_open', 'clear_open', 'shift_open']) engine.x[k] = (...a) => { x[k](...a); spare.x[k](...a); plan ||= grid && 1; }; // Türen und Schubladen: Der zweite Kern weiß sofort, wie sie am Ende stehen
+  }
   /** Ein Bild. s: { hull, day, dayV, yaw, pitch, dt, traced: die Strahlen haben die Leuchten schon gestellt }. Gibt zurück, ob das Licht bereitsteht */
   function step(s) {
     const day = s.day ? 1 : 0, h = mix(print(engine), day); if (h === last) still++; else { still = 0; last = h; }
-    if (plan) { spare.setGrid(plan.d, plan.x0); spare.x.rebuild(3, 0, 0); spare.x.update(1, 99); spare.x.bounds(); plan = null; const io = spare.io, key = mix(print(spare), day); if (key !== shown) { const have = spots(engine), need = new Set([...spots(spare)].filter(q => !have.has(q))); send(spare, [io[0], io[1], io[2], io[3], io[4], io[5], io[9], 0], day, { need }, key); } }
+    if (plan) { spare.x.rebuild(3, 0, 0); spare.x.update(9, 9); spare.x.bounds(); const built = plan > 1; plan = null; const io = spare.io, key = mix(print(spare), day); if (key !== shown) { const have = spots(engine), need = new Set([...spots(spare)].filter(q => !have.has(q))); send(spare, [io[0], io[1], io[2], io[3], io[4], io[5], io[9], 0], day, built ? { need } : null, key); } } /* geht nur eine Tür auf, kommt das neue Licht sofort */
     else if (!s.idle && !busy && !next && still > 3 && h !== shown) send(engine, s.hull, day, null, h);
     if (slow) { const t = performance.now(); let r; do r = slow.next(); while (!r.done && performance.now() - t < 5); if (r.done) done(r.value); }
     const n = F.rN; if (next && (!loaded || n.value > .98)) { if (old !== neu) drop(old); old = neu; neu = next; next = null; n.value = loaded ? 0 : 1; loaded = true; shown = neu.key; share = neu.aim; show(); }
-    goal = share && !next && h !== shown && still < 4 ? landed(share) : 1; n.value += (goal - n.value) * (1 - Math.exp(-(next ? 14 : 7) * s.dt)); if (goal === 1 && n.value > .995) { n.value = 1; share = null; }
+    goal = share && !next && h !== shown && still < 4 ? Math.max(share.done || 0, landed(share)) : 1; if (share) share.done = goal; n.value += (goal - n.value) * (1 - Math.exp(-(next ? 14 : 7) * s.dt)); if (goal === 1 && n.value > .995) { n.value = 1; share = null; }
     if (s.idle) return false; if (!s.traced) panels.place(s.hull, s.yaw, s.pitch, s.dayV, s.dt); { const u = panels.U; U.gndC.value.copy(u.beton.value).multiplyScalar((.5 + .8 * u.tent.value[2].y) * u.tentG.value); }
     return ready && loaded;
   }
-  return { F, ask, step, get ready() { return ready; }, get busy() { return !!(busy || next || plan) || F.rN.value < .995; }, get loaded() { return loaded; }, get stats() { return { cells: neu.vb.toArray().slice(0, 3), step: neu.va.w, blend: F.rN.value, busy: !!busy, worker: !!worker }; },
+  return { F, ask, step, get ready() { return ready; }, get refused() { return refused; }, get busy() { return !!(busy || next || plan) || F.rN.value < .995; }, get loaded() { return loaded; }, get stats() { return { cells: neu.vb.toArray().slice(0, 3), step: neu.va.w, blend: F.rN.value, busy: !!busy, worker: !!worker }; },
     /** Materialien fürs Hauptbild tauschen und wieder zurück */ wear(on) { inst.forEach((m, k) => { const q = mat(names[k]); if (mats[q]) m.material = on ? mats[q] : M[q]; }); },
     /** Möbel und Kamera sind zusammen um dz gerückt */ move(dz) { for (const q of new Set([old, neu, next])) if (q) { q.va.z += dz; q.fa.y += dz; } if (busy) busy.dz += dz; },
     /** Nach einem Verlust des Grafikspeichers */ reset() { asked = null; ready = refused = false; } };
