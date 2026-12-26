@@ -77,7 +77,7 @@ function helper(bake) {
 /** Licht aus dem Raster an der Stelle p mit Richtung n. a: offene Richtung und Offenheit, b: Leuchten 0 bis 3, c: Licht der Teile ringsum und Leuchte 5 */
 const LOOK = `precision highp sampler3D; uniform sampler3D rV,rW; uniform vec4 rVa,rVb,rWa,rWb; uniform float rN;
   void block(sampler3D t,vec4 lo,vec4 n,vec3 p,vec3 d,out vec4 a,out vec4 b,out vec4 c){ vec3 q=(p+d*lo.w*.95-lo.xyz)/lo.w, o=max(max(-q,q-n.xyz),0.); float in_=smoothstep(5.,0.,length(o)); q=clamp(q,vec3(.5),n.xyz-.5)/n.xyz; q.z/=3.; a=texture(t,q); q.z+=1./3.; b=texture(t,q); q.z+=1./3.; c=texture(t,q); a=mix(vec4(.5,.5,.5,1.),a,in_); b=mix(vec4(1.),b,in_); c=mix(vec4(0.,0.,0.,1.),c,in_); }
-  void look(vec3 p,vec3 d,out vec4 a,out vec4 b,out vec4 c){ if(rN<.999) block(rV,rVa,rVb,p,d,a,b,c); if(rN>.001){ vec4 x,y,z; block(rW,rWa,rWb,p,d,x,y,z); if(rN<.999){ a=mix(a,x,rN); b=mix(b,y,rN); c=mix(c,z,rN); } else { a=x; b=y; c=z; } } a.xyz=(a.xyz-.5)*3.; c.rgb*=c.rgb; }`;
+  void look(vec3 p,vec3 d,out vec4 a,out vec4 b,out vec4 c){ if(rN<.999) block(rV,rVa,rVb,p,d,a,b,c); if(rN>.001){ vec4 x,y,z; block(rW,rWa,rWb,p,d,x,y,z); if(rN<.999){ a=mix(a,x,rN); b=mix(b,y,rN); c=mix(c,z,rN); } else { a=x; b=y; c=z; } } a.xyz=(a.xyz-.5)*3.; c.rgb*=c.rgb*(1.+.8*(1.-a.w)); }` /* in Fächern springt das Licht mehrmals hin und her, gerechnet ist nur der erste Sprung */;
 /** Dasselbe für den Boden: Licht mit Möbel im Verhältnis zu Licht ohne. Außerhalb der Karte ist es 1 */
 export const RASTER_AT = `uniform sampler2D rF,rG; uniform vec4 rFa,rGa; uniform float rN,rK;
   vec3 sheet(sampler2D t,vec4 a,vec2 p){ vec2 q=(p-a.xy)*a.zw, m=smoothstep(0.,.10,min(q,1.-q)); vec3 c=texture2D(t,q).rgb; return mix(vec3(1.),c*c*1.5,m.x*m.y); }
@@ -162,7 +162,7 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
     else if (!s.idle && !busy && !next && still > 3 && h !== shown) send(engine, s.hull, day, null, h);
     if (slow) { const t = performance.now(); let r; do r = slow.next(); while (!r.done && performance.now() - t < 5); if (r.done) done(r.value); }
     const n = F.rN; if (next && (!loaded || n.value > .98)) { if (old !== neu) drop(old); old = neu; neu = next; next = null; n.value = loaded ? 0 : 1; loaded = true; shown = neu.key; share = neu.aim; show(); }
-    goal = share && !next ? landed(share) : 1; n.value += (goal - n.value) * (1 - Math.exp(-(next ? 14 : 7) * s.dt)); if (goal === 1 && n.value > .995) n.value = 1;
+    goal = share && !next && h !== shown && still < 4 ? landed(share) : 1; n.value += (goal - n.value) * (1 - Math.exp(-(next ? 14 : 7) * s.dt)); if (goal === 1 && n.value > .995) { n.value = 1; share = null; }
     if (s.idle) return false; if (!s.traced) panels.place(s.hull, s.yaw, s.pitch, s.dayV, s.dt); { const u = panels.U; U.gndC.value.copy(u.beton.value).multiplyScalar((.5 + .8 * u.tent.value[2].y) * u.tentG.value); }
     return ready && loaded;
   }
