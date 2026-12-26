@@ -46,7 +46,7 @@ const rayAt = own => `
 export const RAY_AT = rayAt(false);
 
 export function createRooms(ctx) {
-  const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, make, geo, tier } = ctx, big = tier ? [512, 256] : [384, 192];
+  const { R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, make, geo, tier, plots } = ctx, big = tier ? [512, 256] : [384, 192];
   const card = () => ({ n: 0, cold: 0, cur: rt(...big, { depthBuffer: false }), nxt: rt(...big, { depthBuffer: false }) }), full = card(), empty = card(), leaf = leaves(), surf = createSurfaces(R);
   const U = { R0: { value: new V3(-2.4, 0, ZW) }, R1: { value: new V3(1.9, 2.72, 4.9) }, wO: { value: new V3() }, wU: { value: new V3(0, 0, 1.6) }, wV: { value: new V3(0, 2, 0) }, wN: { value: new V3(1, 0, 0) }, wG: { value: new V4(2, 3, .02, .02) }, sunP: { value: new V3(-9, 6, 9) }, sunC: { value: new THREE.Color(0, 0, 0) }, wind: { value: new V2() }, leafK: { value: .8 }, leafT: { value: leaf }, lm: { value: full.cur.texture }, lm0: { value: empty.cur.texture }, hp: { value: new V2(.5 / big[0], .5 / big[1]) }, skyT: { value: new THREE.Color() }, real: { value: 1 }, flip: { value: 1 }, sunOn: { value: 0 }, mid: { value: new V3() }, cP: { value: Array.from({ length: 6 }, () => new V4(0, 0, 0, 0)) }, cK: { value: Array.from({ length: 6 }, () => new V3(1, 0, 0)) }, conT: { value: null }, rugB: { value: new V4(0, 0, 0, 0) } };
   const rays = { ryG: { value: null }, ryE: { value: null }, ryS: { value: null }, ryR: { value: new V4(1, 1, 1, 1) }, rayK: { value: 0 }, rayD: { value: 0 }, atelier: { value: 0 } }, rugC = { value: new THREE.Color(.5, .5, .5) };
@@ -104,6 +104,9 @@ export function createRooms(ctx) {
         #ifdef FOLD
           varying float vFold;
         #endif
+        #ifdef FLOOR
+          uniform vec4 area[${plots.area.value.length}]; uniform int areas; uniform float mode,lift,solid;
+        #endif
         float hs(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
         void main(){ vec3 P=wP, N=normalize(wM), K=vec3(clamp(P.x,R0.x+.004,R1.x-.004),P.yz); float ox=abs(P.x-K.x); // K: Punkt im Zimmer. Hinter einer ausgeblendeten Seitenwand läuft der Boden mit ihrem Licht weiter
         #ifdef WALL
@@ -147,11 +150,14 @@ export function createRooms(ctx) {
         #endif
         #ifdef FLOOR
           if(gloss.x*real>0.){ vec2 uv=gl_FragCoord.xy/res+nr*gloss.z*vec2(1.,2.2); float a0=hs(gl_FragCoord.xy)*6.28, ru=gloss.y*(1.-.35*hi); vec3 r=vec3(0.); for(int i=0;i<10;i++){ float f=float(i)+.5, d=sqrt(f/10.), a=f*2.4+a0; r+=min(textureLod(tM,uv+vec2(cos(a),sin(a)*2.1)*d*ru,1.+ru*90.).rgb,vec3(4.)); } r/=10.; float F=.035+.90*pow(1.-clamp(V.y,0.,1.),4.2); F*=gloss.x*smoothstep(.12,.5,hi); col=mix(col,r,clamp(F,0.,.9)); }
+          // Weicher Schatten unter dem Möbel, solange kein verfolgtes Licht da ist. Er gehört in den Boden selbst: Eine zweite Fläche auf gleicher Höhe liegt mal darüber, mal darunter, und dann flackert er
+          if(real*solid*(1.-rayK)>0.){ float d=1e3; for(int i=0;i<${plots.area.value.length};i++){ if(i>=areas) break; vec2 q=abs(P.xz-area[i].xy)-area[i].zw; d=min(d,length(max(q,0.))+min(max(q.x,q.y),0.)); }
+            float sh=exp(-max(d,0.)*mix(9.,5.5,mode))*mix(.75,.42,mode)*(1.-lift*.8)+(1.-smoothstep(0.,.55,d))*.12*(1.-lift*.5); col*=1.-min(sh*.62*(1.-rayK)*solid,.92); }
         #else
           if(gloss.x>0.){ vec3 H=normalize(V+L); col+=E*pow(max(dot(Nd,H),0.),gloss.y)*gloss.x; }
         #endif
           gl_FragColor=vec4(col,1.); }` });
-    Object.assign(m.uniforms, own, U, rays, { mainP: main, tM: { value: mirror.texture }, res }); m.userData.own = own; return m; };
+    Object.assign(m.uniforms, own, U, rays, o.floor && plots, { mainP: main, tM: { value: mirror.texture }, res }); m.userData.own = own; return m; };
 
   const g = new THREE.Group(); g.visible = false; scene.add(g); const plane = new THREE.PlaneGeometry(1, 1), mk = (geom, m, p = g) => { const o = new THREE.Mesh(geom, m); o.frustumCulled = false; p.add(o); return o; };
   const face = [mk(plane.clone().rotateX(-PI / 2), shell({ face: 0, tile: 1, floor: 1, spot: 1 })), mk(plane, shell({ face: 1, tile: 1, wall: 1 })), mk(plane.clone().rotateY(PI / 2), shell({ face: 2, tile: 1, wall: 1 })), mk(plane.clone().rotateY(-PI / 2), shell({ face: 3, tile: 1, wall: 1 })), mk(plane.clone().rotateX(PI / 2), shell({ face: 4, tile: 1, wall: 1 }))];
