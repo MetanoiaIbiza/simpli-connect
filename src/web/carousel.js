@@ -1,5 +1,6 @@
 // 3D-Karussell: fünf Reihen (80er, 40er, Eckstücke mit Eckfeld und ohne, Extras: 20er-Aufsatz und Füße), Mitte scharf, außen weich. Die vorderen Module spiegeln sich im Boden.
 // Das mittlere Modul zeigt kurz, wie es aufgeht, und lässt sich mit dem Finger ans Möbel ziehen.
+// Ein zweites Karussell zeigt ein Modul in jeder Ausführung: Dort bringt jedes Stück seine eigene Farbe (c) und sein eigenes Material (m) mit, und es gibt nur eine Reihe.
 import { damp, FOOT } from './scene.js';
 import { COLORS } from './design.js';
 const KIND = { paint: 0, chrome: 1, steel: 2, inlay: 2, foot: 3, cast: 4 }, POSES = 10, ARM = .185, BUTT = { 80: -.185, 40: 0 }; // so weit rechts der Mitte eines Eckstücks sitzt das angedeutete Nachbarfach am Eckfeld, ohne Eckfeld so weit davor
@@ -13,8 +14,8 @@ export function createCarousel(stage) {
     vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'varying vec2 p; uniform vec2 half_; uniform float k,fall,tight; void main(){ vec2 q=abs(p*(half_*2.+.94))-half_; float d=length(max(q,0.))+min(max(q.x,q.y),0.); float e=max(d,0.); gl_FragColor=vec4(0.,0.,0.,k*(exp(-e*fall)+tight*.55*exp(-e*34.)*smoothstep(-.16,-.01,d))*smoothstep(.45,.15,d)); }' });
   { const o = new THREE.Mesh(quad, shadeM); o.visible = false; carScene.add(o); } // unsichtbar: So übersetzt es die Karte schon beim Laden
-  const make = (q, m) => {
-    const { type, w, nook, direct, low, foot } = q, wide = w === 80, kind = (wide ? 1 : 0) | (nook ? 2 : 0) | (direct ? 16 : 0), shapes = foot >= 0 ? [stage.footGeometry(foot)] : low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, kind, m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), inner = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [], lit = []; // lit: das Licht im Studio je Form, siehe klein.js
+  const make = (q, all) => {
+    const m = q.m ?? all, { type, w, nook, direct, low, foot } = q, wide = w === 80, kind = (wide ? 1 : 0) | (nook ? 2 : 0) | (direct ? 16 : 0), shapes = foot >= 0 ? [stage.footGeometry(foot)] : low ? [5, 4].map(k => stage.moduleGeometry(1, k, m)) : [stage.moduleGeometry(type, kind, m)], g = shapes[0], twins = [], node = new THREE.Group(), body = new THREE.Group(), inner = new THREE.Group(), side = new THREE.Group(), mats = [], fronts = [], lit = []; // lit: das Licht im Studio je Form, siehe klein.js
     const light = g => lit.find(q => q.g === g) || (lit.push({ g, u: stage.klein.uniforms() }), lit.at(-1));
     const fill = (src, into, a, low, root = src) => { for (const k of Object.keys(M)) if (src[k] && !(low && !SHINY.has(k))) {
       const mt = stage.patch(M[k].clone(), k === 'glass', true); mt.color.set(k === 'glass' ? 0xffffff : M[k].color); mats.push({ mt, k, lit: k === 'glass' ? null : light(root), base: k === 'glass' ? new THREE.Color(...src.tint) : foot >= 0 && k === 'foot' ? new THREE.Color('#1d1e21') : M[k].color.clone(), a, low, env: M[k].envMapIntensity * (foot >= 0 && k === 'foot' ? 2.2 : 1) });
@@ -29,9 +30,9 @@ export function createCarousel(stage) {
     /** Spiegelbild und weicher Schatten unter dem Modul, erst wenn es nach vorn kommt */
     const ground = () => { const low = new THREE.Group(), y = g.bb.min.y; low.scale.y = -1; low.position.y = 2 * y; form(low, false, true); g.fronts.forEach((f, i) => { const h = new THREE.Group(); fill(f, h, false, true, g); low.add(h); fronts[i].on.push(h); }); for (const m of mats) if (m.low) m.mt.userData.sink.value.set(y, 1);
       const s = new THREE.Mesh(quad, shadeM.clone()), a = g.bb.getSize(new THREE.Vector3()); s.material.uniforms.half_.value.set(a.x / 2 - .02, a.z / 2 - .02); s.position.set((g.bb.min.x + g.bb.max.x) / 2, y, (g.bb.min.z + g.bb.max.z) / 2); s.scale.set(a.x + .9, 1, a.z + .9); s.frustumCulled = false; node.add(low, s); return { low, s, w: a.x }; };
-    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, holder, node, body, inner, side, outer, ground, mats, lit, fronts, twins, thin: 0, fold: 1, size: direct ? wide ? .72 : .86 : nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
+    const holder = new THREE.Group(); holder.add(node); holder.visible = false; carScene.add(holder); return { ...q, hue: q.c >= 0 ? new THREE.Color(COLORS[q.c].hex) : null, holder, node, body, inner, side, outer, ground, mats, lit, fronts, twins, thin: 0, fold: 1, size: direct ? wide ? .72 : .86 : nook ? wide ? .66 : .74 : wide ? 1 : 1.18, mir: 1, d: 9, s: 0, open: 0, wait: .5, was: 0 };
   };
-  c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); }); look = m; todo = [2, 3].flatMap(r => lists[r].map(q => [r, q])); rows = lists.map((l, r) => r === 2 || r === 3 ? [] : l.map(q => make(q, m))); lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden, die ohne Eckfeld erst, wenn jemand bei den Ecken ist
+  c.fill = (lists, m) => { rows.flat().forEach(i => { carScene.remove(i.holder); i.mats.forEach(q => q.mt.dispose()); i.earth?.s.material.dispose(); }); look = m; todo = [2, 3].flatMap(r => (lists[r] || []).map(q => [r, q])); rows = lists.map((l, r) => r === 2 || r === 3 ? [] : l.map(q => make(q, m))); lists.forEach((_, r) => { pos[r] = target[r] = 0; }); }; // Eckstücke entstehen nach und nach, spätestens wenn sie gebraucht werden, die ohne Eckfeld erst, wenn jemand bei den Ecken ist
   c.list = () => rows[row]; c.color = i => { want.set(COLORS[i].hex); };
   c.index = () => { const n = rows[row].length; return ((Math.round(c.target) % n) + n) % n; };
   /** Steht in der Reihe nur ein Modul, federt es beim Blättern kurz und bleibt */
@@ -82,10 +83,10 @@ export function createCarousel(stage) {
       if (stage.klein.ready) { // im Fotostudio: dasselbe Licht wie auf dem Möbel, ein Modul nach dem anderen stellt um. Im Zimmer und ohne Strahlen setzt place() es auf null
         if (it.nook && !it.back && it.film && a < .5 && !stage.klein.busy) it.back = it.outer(), it.back.h.visible = false; // die Form für die Außenecke steht bereit, bevor sie beim Ziehen gebraucht wird
         if (stage.klein.film > 0 && !it.film && !turned) { it.film = turned = true; } if (it.film) for (const m of it.mats) if (m.lit && !m.on) { m.on = true; m.mt.defines.KLEIN = 1; m.mt.userData.klein = { ...m.lit.u, kK: { value: KIND[m.k] } }; m.mt.needsUpdate = true; }
-        if (it.film) for (const l of it.lit) { l.v ||= stage.klein.want(l.g); stage.klein.place(l.u, l.v, { body: it.body, holder: it.holder, tilt: it.nook ? .46 : .32, yaw: .38 + stage.view.yaw * .35, cam: stage.cam, held, film: stage.klein.film, shut: 1 - Math.min(1, it.open * 1.6), color: cur, dt, rank: held > .001 ? -1 : it.d + (l.g !== it.lit[0].g ? 2 : 0) }); } }
+        if (it.film) for (const l of it.lit) { l.v ||= stage.klein.want(l.g); stage.klein.place(l.u, l.v, { body: it.body, holder: it.holder, tilt: it.nook ? .46 : .32, yaw: .38 + stage.view.yaw * .35, cam: stage.cam, held, film: stage.klein.film, shut: 1 - Math.min(1, it.open * 1.6), color: it.hue || cur, dt, rank: held > .001 ? -1 : it.d + (l.g !== it.lit[0].g ? 2 : 0) }); } }
       it.glow = glow; if (it.earth) { const u = it.earth.s.material.uniforms, i = c.inside; u.k.value = dim * Math.max(0, 1 - held * 3) * ((.55 - .15 * air) * (1 - i) + .86 * i) * (1 - .25 * air * stage.klein.film); u.fall.value = 9 - 4.8 * i - 2 * stage.klein.film; u.tight.value = stage.klein.film; } // auf Teppich und Dielen: ein breiter, weicher Schatten
       for (const m of it.mats) { const f = 1 + .35 * held, u = m.mt.userData; // am Finger so hell wie das Möbel
-        if (m.k === 'paint') m.mt.color.copy(m.a ? arm : cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * (m.a ? .5 : f);
+        if (m.k === 'paint') m.mt.color.copy(m.a ? arm : it.hue || cur).multiplyScalar(f); else m.mt.color.copy(m.base).multiplyScalar(m.a ? f * .5 : f); m.mt.envMapIntensity = m.env * (m.a ? .5 : f);
         // hintere Module werden durchsichtig, vordere gehen in den Hintergrund über
         if (m.low) { u.vis.value = dim * glow; u.sink.value.y = .34 - .14 * air; u.haze.value.w = 0; } else { u.vis.value = soft ? dim : 1; u.haze.value.set(haze.r, haze.g, haze.b, soft ? 0 : 1 - dim); } }
     }); });

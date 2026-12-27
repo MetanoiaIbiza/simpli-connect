@@ -1,13 +1,13 @@
 import wasm from '../assets/engine.wasm'; import roomWasm from '../assets/room.wasm'; import parts from '../assets/parts.bin'; import ao from '../assets/ao.webp';
 import nordic from '../assets/raum/nordic.webp'; import bauhaus from '../assets/raum/bauhaus.webp'; import soft from '../assets/raum/soft.webp'; import mid from '../assets/raum/mid.webp'; import mono from '../assets/raum/mono.webp'; import noir from '../assets/raum/noir.webp';
 import { createEngine, palette, centre, solids, outer, high as tall, base, PARTS, W80, W40, H, H20, Z, Y0 } from './engine.js'; import { createStage, damp } from './scene.js'; import { createCarousel } from './carousel.js'; import { createHolo } from './holo.js'; import { createTilt } from './tilt.js';
-import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T, LANG, LOCALE, low, localize } from './i18n.js'; import { lookup, shape, hue, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, fold, icon, icons, clip, toast, hush, dialog, closeDialog, zoomed, fitPage, copy, store, num } from './ui.js'; import { sharpness } from './sharp.js'; import { createCamera } from './camera.js'; import { createCinema } from './filme.js'; import { CINE_ON, STEPS as REEL, BOOK, SHOT, clock as length } from './film-data.js'; import { read, toFile, csv, LIMIT, LINK } from './files.js'; import '../../intro/player/intro.js';
+import { createReader, loadPhoto } from './photo.js'; import * as PL from './place.js'; import * as D from './design.js'; import { runs, runOf, place, plots, hull, cuts, hanging, into, box as plot, HEAD } from './chain.js'; import * as audio from './audio.js'; import { delivery, beside, TIMES, FREE } from './delivery.js'; import { STYLES } from './styles.js'; import { createShop, stepper, priceOf } from './shop.js'; import { createPage, CUES, near as served } from './page.js'; import { FIRM, LEGAL, WORDS, legal } from './legal.js'; import { createFinder } from './finder.js'; import { createTour } from './tour.js'; import { FAQ, KEYS, moves, steps as STEPS } from './help.js'; import { T, LANG, LOCALE, low, localize } from './i18n.js'; import { lookup, shape, hue, article, origin, pieces, modules, parts as spares } from './shop-data.js'; import { $, $$, euro, esc, fold, icon, icons, clip, toast, hush, dialog, closeDialog, zoomed, fitPage, copy, store, num } from './ui.js'; import { sharpness } from './sharp.js'; import { lit, wish } from './daylight.js'; import { createCamera } from './camera.js'; import { createCinema } from './filme.js'; import { CINE_ON, STEPS as REEL, BOOK, SHOT, clock as length } from './film-data.js'; import { read, toFile, csv, LIMIT, LINK } from './files.js'; import '../../intro/player/intro.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, desk = matchMedia('(min-width:1000px) and (min-height:620px)');
-const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, direct: false, mode: 'color', sel: null, swap: false, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
+const S = { d: D.EMPTY(), x0: -W80 / 2, gone: 0, color: 3, mat: 0, row: 0, direct: false, sel: null, swap: false, finish: null, dims: false, explode: false, room: false, day: false, bullet: !!store.get('bullet'), hold: false, flying: 0, adding: 0, kino: true, lift: false, turning: false, focus: null, cell: null, look: null, face: 0, from: [-.47, .20], L: 0, wings: [0, 0], outs: [false, false], z: 0, open: new Set(), past: [], next: [], parked: [], extra: {}, prod: null, hero: null, picked: false, bought: false,
   photo: null, place: { u: 0, d: 2, turn: 0, px: 0, pz: 0, h: 1.45 }, scan: null, hide: false, tune: false, clean: false, grip: 0, guide: { grid: 0, ring: 0, r: 1, wave: -9, foot: 0, hit: 0 }, dock: {}, slip: [0, 0], swing: null, glide: null };
 const tilt = createTilt(), tint = [.8, .6, .06], tintT = [.8, .6, .06];
-let engine, stage, car, holo, shop, finder, tour, camera, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, back = 0, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
+let engine, stage, car, tones, holo, shop, finder, tour, camera, page, L, rect, wide, high, linked = false, intro = false, dolly = null, landed = false, air = 0, skip = false, near = 0, vyaw = 0, kinoUntil = 0, sheenT = 2, sheenK = 0, slow = 1, back = 0, sweep = 0, sweepT = 0, punch = 0, lift = 0, price = 0, shown = 0, holdUntil = 0, hot = null, drag = null, hov = 1, settled = true, clock = 0;
 
 // ---------- Start ----------
 /** Ein Link auf #shop öffnet direkt den Shop */
@@ -21,13 +21,15 @@ async function boot() {
   if (film) await new Promise(ok => { film.video.addEventListener('playing', ok, { once: true }); setTimeout(ok, 1200); }); // erst soll der Film flüssig laufen
   engine = await createEngine(wasm); const c = document.createElement('canvas'), small = !desk.matches;
   palette(engine);
-  stage = await createStage($('#gl'), engine, { parts, ao, wasm }, !small); car = createCarousel(stage); holo = createHolo(stage, small);
+  stage = await createStage($('#gl'), engine, { parts, ao, wasm }, !small); car = createCarousel(stage); tones = createCarousel(stage); tones.fade = tones.tfade = 1; holo = createHolo(stage, small);
   shop = createShop({ stage, wasm, tilt, calm, hooks: { day: () => S.day, turn: () => refresh(), tick: () => { audio.unlock(); audio.tick(); }, pick: showPiece, module: pickModule, add: toCart, film: watch, later: () => { cam(1e-4); draw(1e-4); } } });
   finder = createFinder({ shop, host: { now: () => ({ row: S.row, direct: S.direct, color: S.color, mat: S.mat, type: type(), w: mod().w, shop: shop.on }), extra: e => extra(e.foot >= 0 ? e : { low: true }), take: lay, piece: (it, code, box) => { closeDialog(); showPiece({ it }, code, box); }, part: (it, o, c) => { if (!shop.on) openShop(); shop.find(it); shop.sheet(it, o, c); }, film: watch } });
   tour = createTour({ calm, safe: () => { const q = getComputedStyle($('#safe')); return [parseFloat(q.paddingTop) || 0, parseFloat(q.paddingBottom) || 0]; }, end: () => $('#help').focus({ preventScroll: true }) });
   camera = createCamera({ here: web, home: web ? location.origin + location.pathname : LIVE, calm, kit: () => ({ wasm, geo: stage.geo, ao }), design: () => S.d, code: () => D.encode(S.d), name: () => title(S.d, true), size: outside, portrait: (w, h, foot) => shop.portrait(S.d, w, h, foot), open: () => [...S.open].map(k => k.split(' ').map(Number)), photo: () => $('#file').click(), film: CINE_ON ? b => watch({ reel: 'watch', i: 0 }, b) : null, pause: on => { S.live = on; if (on) tour.stop(); if (!on) { measure(); refresh(); } },
     paint: i => { if (S.d.cols.every(q => q.cells.every(m => m.m || m.c === i))) return S.d; remember(); S.d.cols.forEach(q => q.cells.forEach(m => { m.c = i; })); S.color = i; car.color(i); apply(2); return S.d; } });
-  S.day = !!store.get('day'); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && origin(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = given; // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
+  page = createPage({ calm, host: { blocked: () => !ready || still() || shop.on || tour.on || kinoNow() || !!theatre?.on || !!$('dialog[open]'), whole: () => !inPhoto() && stage.view.tzoom <= 1.001, peep, fill: shop.fill, film: watch, help: helpDialog, legal: legalDialog, speak, shop: () => openShop(), pick: (it, cv, leave) => { const box = shop.spot(cv); leave(); showPiece({ it }, it.code, box); },
+    wake: () => { prev = 0; cam(.016); draw(.001); }, turn: on => { if (!on) fitPage(); else { finishing(false); audio.unlock(); audio.whoosh(true, .05); release(); setHot(null); S.turning = false; vyaw = 0; if (S.sel) select(null); } refresh(); } } });
+  S.day = lit(store.get('light')); S.style = Object.hasOwn(STYLES, store.get('style')) ? store.get('style') : 'nordic'; stage.setStyle(S.style); S.parked = (store.get('cart') || []).filter(D.decode); S.extra = Object.fromEntries(Object.entries(store.get('parts') || {}).filter(([k, n]) => article(k) && origin(k) && Number.isInteger(n) && n > 0 && n < 100)); const from = given; // ein geteilter Link zeigt sofort sein Möbel, sonst beginnt es auf der leeren Bühne
   if (from) { linked = true; S.d = from; S.x0 = centre(from); look(); if (!calm) { intro = true; car.fade = 1; } } else if (direct) { const l = D.decode(store.get('last') || ''); if (l) { S.d = l; S.x0 = centre(l); look(); } }
   build(); match(); fillCar(); // das günstigste zuerst
   let span = innerWidth; addEventListener('resize', () => { measure(); if (ready && span !== innerWidth) refresh(); span = innerWidth; }); desk.addEventListener('change', measure); $('#dlg').addEventListener('close', fitPage); window.visualViewport?.addEventListener('resize', () => { const k = document.documentElement.classList, was = k.contains('zoomed'), z = zoomed(); k.toggle('zoomed', z); if (was && !z) { measure(); if (ready) refresh(); } }); new ResizeObserver(measure).observe($('#stage')); await document.fonts?.ready; measure(); snug();
@@ -88,11 +90,11 @@ function measure() {
   high = ph && !land ? { x: 16, y: top + free * .07, w: w - 32, h: free * .52 } : null;
   if (!ratio) ratio = Math.min(devicePixelRatio || 1, ph ? 2 : 1.75); if (w * h * ratio * ratio > 4.2e6) ratio = Math.sqrt(4.2e6 / (w * h));
   if (!shop?.covers) stage.resize(w, h, ratio); rect = { x: r.x, y: r.y, w: Math.max(40, r.width), h: Math.max(40, r.height) };
-  // Zerlegt gehört die Fläche bis zur Teileliste ganz dem Möbel
-  if (S.explode) { const a = $('#parts').offsetTop - 16, t0 = land ? 46 : $('#chip').offsetTop + $('#chip').offsetHeight + (ph ? 10 : 16); rect = { x: ph ? land ? 20 : 12 : r.x - 70, y: t0, w: ph ? land ? rect.w + 30 : w - 24 : r.width + 140, h: Math.max(80, a - t0) }; spread(ph); }
+  // Zerlegt gehört die Fläche bis zur Teileliste ganz dem Möbel, im Fenster der Seite unten der Platz zwischen Überschrift und Text
+  if (lent) { rect = { ...lent.rect }; spread(ph); } else if (S.explode) { const a = $('#parts').offsetTop - 16, t0 = land ? 46 : $('#chip').offsetTop + $('#chip').offsetHeight + (ph ? 10 : 16); rect = { x: ph ? land ? 20 : 12 : r.x - 70, y: t0, w: ph ? land ? rect.w + 30 : w - 24 : r.width + 140, h: Math.max(80, a - t0) }; spread(ph); }
   const unit = ph ? Math.min(short ? 96 : 150, q.height * (short ? .94 : .84)) : Math.min(180, q.width / 4.3);
   L = { cx: q.x + q.width / 2, y: ph ? q.y + (short ? q.height * .48 : unit * .47) : q.y + q.height * .47, unit, gap: unit * (ph ? .98 : 1.17), step: unit * (ph ? .64 : .86), rowGap: unit * (ph && !short ? .70 : 1.5), phone: ph, top: q.y - 6, bottom: q.y + q.height + (ph ? 0 : 20), left: q.x, right: q.right, lying: land, inn, under: bar.offsetTop + bar.offsetHeight, roof: ph && (inn || !land) ? bar.offsetTop + bar.offsetHeight + 20 : 24 };
-  { const a = $('#colors'), z = $('#rail'); L.see = !ph ? [a.offsetLeft + a.offsetWidth + 24, $('#top').offsetTop + $('#top').offsetHeight + 26, z.offsetLeft - 24, L.top + 34] : land ? [rect.x - 24, L.roof, rect.x + rect.w + 24, L.top + 34] : [-8, L.roof, w + 8, L.top + 34]; } // hier dürfen im Ausschnitt Punkte stehen
+  { const z = $('#rail'); L.see = !ph ? [$('#top').offsetLeft + 24, $('#top').offsetTop + $('#top').offsetHeight + 26, z.offsetLeft - 24, L.top + 34] : land ? [rect.x - 24, L.roof, rect.x + rect.w + 24, L.top + 34] : [-8, L.roof, w + 8, L.top + 34]; } // hier dürfen im Ausschnitt Punkte stehen
   if (shop?.on) shop.layout(); { const f = $('#fit').style; f.left = L.cx + 'px'; f.top = L.top - (ph ? 34 : 44) + 'px'; }
   // Foto: am Handy von der Kopfzeile bis zur Modulzeile, am PC über das ganze Fenster. Decke wird eher beschnitten als Boden.
   if (S.photo) { const full = !ph || land || S.clean, b = full ? h : $('#nav').offsetTop + 30, aw = land && !S.clean ? q.right : w, { w: pw, h: phh } = S.photo, k = Math.min(Math.max(aw / pw, b / phh), Math.min(aw / pw, b / phh) * 1.4), over = phh * k - b, r = S.prectT = { x: (aw - pw * k) / 2, y: 0, w: pw * k, h: phh * k, soft: full ? 1 : 64 }, foot = S.photo.foot && PL.toScreen(S.photo, r, ...S.photo.foot).y;
@@ -175,7 +177,7 @@ function apply(mode, r = 0, c = 0) {
   const R = lines(), z = R[R.base].z, dz = z - S.z, B = hull(R); S.z = z; // Eine Reihe nach hinten schiebt die Grundreihe nach vorn. Im Studio merkt das niemand, weil die Kamera mitgeht, im Zimmer rückt das Möbel von der Wand ab
   if (Math.abs(dz) > 1e-6 && !(mode & 1)) { const still = !S.room; engine.x.shift_all(0, dz, still ? 1 : 0); if (still) { stage.move(dz); engine.io[2] += dz; } }
   engine.setGrid(S.d, S.x0, calm || mode === 3 ? null : [S.footAt ?? (S.b ? (S.b[0] + S.b[3]) / 2 : 0), Z, 4.5]); S.footAt = null; engine.x.rebuild(mode, r, c); engine.x.bounds(); S.b = [...engine.io.subarray(0, 6)]; S.L = engine.io[9]; const edge = (t, i) => R.map(w => w.t === t ? plot(w) : null).filter(q => q && (i ? q[1] > B[1] - .01 : q[0] < B[0] + .01)); S.wings = [3, 1].map((t, i) => Math.max(0, ...edge(t, i).map(q => q[3] - Z))); S.outs = [1, 3].map((t, i) => edge(t, i).length > 0); settled = false; stage.plots = plots(S.d, S.x0);
-   stage.solids = solids(S.d, S.x0).map(q => [...q.slice(0, 5), toneOf(S.d.cols[q[5]])]); const code = D.encode(S.d); if (!code) vacant(); else store.set('last', code); if (linked && ready) try { window.history.replaceState(null, '', location.pathname + location.search + (code && '#m-' + code)); } catch { linked = false; } store.set('cart', S.parked); } // wer über einen Link kam, findet nach dem Neuladen seinen Umbau wieder
+   stage.solids = solids(S.d, S.x0).map(q => [...q.slice(0, 5), toneOf(S.d.cols[q[5]])]); if (lent) return; const code = D.encode(S.d); if (!code) vacant(); else store.set('last', code); if (linked && ready) try { window.history.replaceState(null, '', location.pathname + location.search + (code && '#m-' + code)); } catch { linked = false; } store.set('cart', S.parked); } // wer über einen Link kam, findet nach dem Neuladen seinen Umbau wieder
 /** Hülle des Möbels für Kamera, Licht und Zimmer: Kasten, Tiefe über eine Reihe hinaus, Mitte in der Tiefe, wie weit links und rechts eine Reihe mit dem Rücken zur Wand steht, Standort der Grundreihe, ob links und rechts Fronten nach außen schauen */
 const hullNow = () => [...S.b, S.L, S.L ? (S.b[2] + S.b[5]) / 2 : 0, ...S.wings, S.z, ...S.outs];
 function release() { if (S.hold) { S.hold = false; holdUntil = 0; } }
@@ -271,6 +273,7 @@ function remove(r, c) {
 let swapKey = '', swapList = [], swapRow = '', swapAt = ''; const choices = () => { const s = S.sel, k = s && `${D.encode(S.d)} ${s.r} ${s.c}`; if (k && k !== swapKey) { swapKey = k; swapList = D.swaps(S.d, s.r, s.c); } return s ? swapList : []; };
 const tuning = () => S.tune && S.room && !!S.photo && L.phone; // am Handy nimmt „Anpassen“ den Platz der Modulauswahl ein
 function swapping(on) {
+  if (on) finishing(false);
   const l = on ? choices() : [], was = S.swap; S.swap = l.length > 1; document.body.classList.toggle('swap', S.swap); $('#swaps').inert = !S.swap; if (S.swap && L.phone && S.tune) { S.tune = false; $('#tuneBox').hidden = true; press([$('#tune')], () => false); } $('#nav').inert = S.swap || S.explode || tuning(); if (was && !S.swap) popover(); if (!S.swap) return;
   const q = S.d.cols[S.sel.c], m = cellAt(S.sel), row = $('#swaps .row'), key = l.map(v => v[0]).join(), fresh = key !== swapRow; // solange dieselben Module zur Wahl stehen, bleiben die Kacheln stehen
   if (fresh) { swapRow = key; row.innerHTML = l.map(([t]) => `<button data-t="${t}"><canvas width="0" height="0" aria-hidden="true"></canvas><b>${fold(D.TYPES[t].name)}</b><small></small></button>`).join(''); row.scrollLeft = 0; $('#swaps').style.setProperty('--n', l.length); }
@@ -293,7 +296,7 @@ function widen(r, c) {
   if (lost) toast(T`„${D.TYPES[lost[0]].name}“ gibt es nur in 80 cm. Hier sitzt jetzt „${D.TYPES[lost[1]].name}“.`);
 }
 function toggleOpen(r, c) { release(); const k = `${r} ${c}`; S.open.has(k) ? S.open.delete(k) : S.open.add(k); engine.x.set_open(r, c, S.open.has(k) ? 1 : 0); audio.whoosh(S.open.has(k), .07); popover(); }
-function history(a, b) { const h = a.pop(), s = S.swap && S.sel; if (!h) return; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = h.c ? D.decode(h.c) : D.EMPTY(); holo.fast = !hollow(); S.x0 = h.x0; select(s && S.d.cols[s.c]?.cells[s.r] ? s : null); S.open.clear(); opens(); match(); audio.whoosh(false); apply(2); refresh(); }
+function history(a, b) { const h = a.pop(), s = (S.swap || S.finish) && S.sel; if (!h) return; if (S.finish) S.finish.kept = false, S.finish.due = 0; b.push({ c: D.encode(S.d), x0: S.x0 }); S.d = h.c ? D.decode(h.c) : D.EMPTY(); holo.fast = !hollow(); S.x0 = h.x0; select(s && S.d.cols[s.c]?.cells[s.r] ? s : null); S.open.clear(); opens(); match(); audio.whoosh(false); apply(2); refresh(); }
 function load(d) { release(); remember(); whole(false); level(null); S.d = d; S.x0 = centre(d); match(); look(); S.open.clear(); opens(); select(null); holo.fast = !hollow(); apply(hollow() ? 2 : 1); audio.whoosh(!hollow()); refresh(); }
 /** Neu starten: leere Bühne mit Hologramm. „Zurück“ holt das Möbel wieder. */
 const single = () => ({ cols: [{ w: 80, cells: [{ t: 4, c: S.color, m: 0 }] }] });
@@ -303,17 +306,45 @@ function restart() {
 }
 /** Ist das Möbel einfarbig, liegen auch die nächsten Module in dieser Farbe bereit */
 function match() { const c = new Set(S.d.cols.flatMap(q => q.cells.filter(m => !m.m).map(m => m.c))); if (c.size === 1 && !c.has(S.color)) { S.color = [...c][0]; car?.color(S.color); } }
-function setColor(i) {
-  if (shop.on) { audio.unlock(); audio.tick(); shop.setColor(i, $(`#colors [data-c="${i}"]`)); return refresh(); }
-  audio.unlock(); audio.tick(); S.color = i; car.color(i); const s = S.sel, cells = s ? [S.d.cols[s.c].cells[s.r]] : S.d.cols.flatMap(c => c.cells);
-  if (cells.some(m => m.c !== i && !m.m)) { remember(); cells.forEach(m => { m.c = i; }); apply(2); const x = s ? at(s.c, colX(s.c) + wOf(s.c) / 2, 0)[0] : S.x0, y = s ? levelY(s.r) + tall(cellAt(s)) / 2 : 0; engine.x.color_wave(x, y, 2.6); }
+/** Farbleiste im Shop: färbt alle Kacheln */
+function setColor(i) { audio.unlock(); audio.tick(); shop.setColor(i, $(`#colors [data-c="${i}"]`)); refresh(); }
+
+// ---------- Material und Farbe: ein Knopf, ein zweites Karussell ----------
+/** Jede Ausführung einmal: die sieben Farben in Metall, dahinter die drei Gläser */
+const FINISH = [...D.COLORS.map((q, c) => ({ c, m: 0, name: q.name })), ...D.MATERIALS.slice(1).map((q, i) => ({ c: -1, m: i + 1, name: q.name }))];
+/** Was gerade gilt: für das gewählte Modul, sonst für das nächste */
+const wears = () => { const m = S.sel && cellAt(S.sel), g = m ? m.m : S.mat; return g ? D.COLORS.length - 1 + g : m ? m.c : S.color; };
+/** Welches Karussell unten steht */
+const deck = () => S.finish ? tones : car;
+/** Woran man die Ausführungen sieht: am gewählten Modul, sonst an dem, das gerade im Karussell steht. Glas gibt es nur für offene Fächer, das Eckfeld nur aus Metall. */
+function dress() {
+  const F = S.finish, s = S.sel, col = s && S.d.cols[s.c], q = s ? null : mod(), t = s ? cellAt(s).t : isFoot(q) ? 4 : q.type, w = s ? col.w : isFoot(q) ? 80 : q.w, low = t === D.LOW, glass = low || D.carouselTypes(w, 1).includes(t), all = !s || glass && !col.k, key = [t, w, all].join(), now = wears(), spot = () => Math.max(0, F.list.findIndex(q => q.f === now));
+  if (key !== F.key) {
+    const first = !F.key; F.key = key; F.due = 0; F.list = FINISH.map((q, f) => ({ ...q, f, type: q.m && !glass ? 4 : t, w, low })).filter(q => all || !q.m); tones.fill([F.list], 0); tones.slim = low && w === 40; tones.pos = tones.target = spot(); tones.enter = calm ? 1 : first ? 0 : .42;
+    $('#dots').innerHTML = F.list.map((q, i) => `<button data-f="${i}" aria-label="${q.name}" title="${q.name}"><i ${q.m ? `class="m${q.m}"` : `style="background:${D.COLORS[q.c].hex}"`}></i></button>`).join('');
+  } else if (!F.due && tones.index() !== spot()) tones.go(spot());
+  press($$('#dots button'), e => +e.dataset.f === tones.index());
+}
+/** Auswahl öffnen und schließen. Was in der Mitte steht, gilt sofort, „Fertig“ räumt nur auf. Das ganze Ausprobieren ist ein Schritt für „Zurück“. */
+function finishing(on) {
+  const F = S.finish; if (on === !!F || on && (shop.on || S.scan || S.lift)) return; audio.unlock(); audio.tick();
+  if (on) { if (S.swap) swapping(false); if (S.explode) toggleView('explode'); S.tune = false; S.focus = null; S.finish = { key: '', list: [], due: 0, kept: false }; if (!store.get('tone') && D.count(S.d) > 1 && !S.sel) { store.set('tone', 1); toast(T('Nur ein Modul färben? Wähl es vorher am Möbel aus.')); } }
+  else { if (F.due) paint(); if (F.kept && S.past.at(-1)?.c === D.encode(S.d)) S.past.pop(); S.finish = null; }
+  document.body.classList.toggle('finish', on); captioned = ''; setHot(null); measure(); refresh(); popover();
+}
+/** Weiterblättern. Gefärbt wird, sobald das Karussell kurz steht. */
+function tone(n, now) { audio.unlock(); audio.tick(); now ? tones.go(n) : tones.target = Math.round(tones.target) + n; S.finish.due = clock + (now ? .06 : .18); refresh(); }
+/** Die Ausführung aus der Mitte anwenden: auf das gewählte Modul. Ohne Auswahl färbt eine Farbe das ganze Möbel, Glas gilt für das nächste Modul. */
+function paint() {
+  const F = S.finish, q = F.list[tones.index()], s = S.sel, m = s && cellAt(s); F.due = 0;
+  const change = (cells, to) => { if (!F.kept) { remember(); F.kept = true; } cells.forEach(to); apply(2); navigator.vibrate?.(8); if (q.m) return; const x = s ? at(s.c, colX(s.c) + wOf(s.c) / 2, 0)[0] : S.x0, y = s ? levelY(s.r) + tall(m) / 2 : 0; engine.x.color_wave(x, y, 2.6); };
+  if (!q.m && q.c !== S.color) { S.color = q.c; car.color(q.c); if (!m) { const l = S.d.cols.flatMap(k => k.cells); if (l.some(k => k.c !== q.c && !k.m)) change(l, k => { k.c = q.c; }); } }
+  if (m) { if (m.m !== q.m || !q.m && m.c !== q.c) change([m], k => { if (k.m && !q.m && k.t !== D.LOW && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(k.t)) k.t = 4; k.m = q.m; if (!q.m) k.c = q.c; }); }
+  else if (S.mat !== q.m) { const was = mod(); S.mat = q.m; fillCar(was); }
   refresh();
 }
-function setMat(i) {
-  audio.unlock(); audio.tick(); const s = S.sel, m = s && S.d.cols[s.c].cells[s.r];
-  if (m && m.m !== i) { if (S.d.cols[s.c].k) return toast(T('Das Eckfeld gibt es aus Metall')); const low = m.t === D.LOW; if (i && !low && !D.carouselTypes(S.d.cols[s.c].w, 1).includes(m.t)) return toast(T('Glas gibt es für offene Fächer')); remember(); if (!i && !low && !D.carouselTypes(S.d.cols[s.c].w, 0).includes(m.t)) m.t = 4; m.m = i; apply(2); }
-  if (S.mat !== i) { const q = mod(); S.mat = i; fillCar(q); } if (!s && i) toast(T`${D.MATERIALS[i].name} gilt für das nächste Modul`); refresh();
-}
+/** Wofür die Auswahl gilt, klein neben dem Namen */
+const whom = q => S.sel ? T('dieses Modul') : hollow() ? T('erstes Modul') : q.m ? T('nächstes Modul') : T('ganzes Möbel');
 /** Passt das Eckstück in der Mitte gerade an keine Ecke, kommt das günstigste, das passt */
 function suit() { const n = car.list().length, i = car.index(); for (const k of [i, ...Array.from({ length: n }, (_, k) => (k & 1 ? (k + 1) / 2 : n - k / 2) % n)]) { car.go(k); if (sockets().some(p => !nook(p).open)) return; } car.go(i); }
 /** Ecken mit Eckfeld oder ohne: Dasselbe Modul liegt danach in der anderen Bauart bereit */
@@ -324,9 +355,9 @@ function setFormat(row) {
   if (S.row === row) { if (row === 2) rejoin(); return; } audio.unlock(); if (row > 1 && hollow()) return toast(FIRST[row]); audio.tick(); const q = mod(); S.row = row; car.row = lane(); car.go(row === 3 ? Math.max(0, car.list().findIndex(fits)) : seek({ type: q.type })); if (row === 2) suit();
   if (row === 3) { select(null); front(); } refresh(); why();
 }
-function go(n) { audio.unlock(); audio.tick(); if (car.solo()) car.pos += n * .16; else car.target = Math.round(car.target) + n; S.picked = true; refresh(); why(); }
-function toggleView(k) { if (blocked()) return; release(); audio.unlock(); if (k === 'room') level(null); S[k] = !S[k]; if (S[k] && partial()) whole(false); if (k === 'room') { S.clean = S.tune = false; const v = stage.view; if (S.room) { S.out = [v.tyaw, v.tpitch]; const T = turns(); v.tyaw = T.includes(3) ? T.includes(1) ? -.10 : .34 : -.34; v.tpitch = S.L ? .24 : .10; } else if (S.out) [v.tyaw, v.tpitch] = S.out; vyaw = 0; } if (k === 'explode') { audio.whoosh(S.explode, .16); select(null); if (S.explode && L.phone) S.tune = false; } refresh(); if (k === 'room' && S.room) inView(true); }
-function tune() { S.tune = !S.tune; audio.tick(); if (tuning()) { select(null); if (S.explode) { S.explode = false; audio.whoosh(false, .16); } } refresh(); }
+function go(n) { if (S.finish) return tone(n); audio.unlock(); audio.tick(); if (car.solo()) car.pos += n * .16; else car.target = Math.round(car.target) + n; S.picked = true; refresh(); why(); }
+function toggleView(k) { if (blocked()) return; if (k === 'explode') finishing(false); release(); audio.unlock(); if (k === 'room') level(null); S[k] = !S[k]; if (S[k] && partial()) whole(false); if (k === 'room') { S.clean = S.tune = false; const v = stage.view; if (S.room) { S.out = [v.tyaw, v.tpitch]; const T = turns(); v.tyaw = T.includes(3) ? T.includes(1) ? -.10 : .34 : -.34; v.tpitch = S.L ? .24 : .10; } else if (S.out) [v.tyaw, v.tpitch] = S.out; vyaw = 0; } if (k === 'explode') { audio.whoosh(S.explode, .16); select(null); if (S.explode && L.phone) S.tune = false; } refresh(); if (k === 'room' && S.room) inView(true); }
+function tune() { finishing(false); S.tune = !S.tune; audio.tick(); if (tuning()) { select(null); if (S.explode) { S.explode = false; audio.whoosh(false, .16); } } refresh(); }
 function select(s) { S.sel = s; if (S.swap) swapping(!!s); popover(); }
 
 // ---------- Shop ----------
@@ -335,7 +366,7 @@ const total = () => D.cost(S.d).sum + S.parked.reduce((n, c) => n + priceOf(c), 
 /** Der Inhalt der Kopfzeile wechselt weich */
 const swapTop = () => { if (!calm) $$('#top > :not(#logo)').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], 320)); };
 function openShop(b) {
-  if (shop.on || S.scan || S.lift) return; fitPage(); tour.stop(); audio.unlock(); audio.whoosh(true, .10); opener = b || null; release(); skip = true; select(null); setHot(null); S.turning = false; vyaw = 0; S.hero = null;
+  if (shop.on || S.scan || S.lift) return; fitPage(); tour.stop(); finishing(false); audio.unlock(); audio.whoosh(true, .10); opener = b || null; release(); skip = true; select(null); setHot(null); S.turning = false; vyaw = 0; S.hero = null;
   $('#tip').getAnimations().forEach(a => a.cancel()); hush(); shop.open(b); kinoClass(); swapTop(); refresh(); $('#tabs [aria-pressed=true]').focus({ preventScroll: true });
 }
 /** Bühne wieder übernehmen: Sie zeichnet einmal fertig, dann erst blendet der Shop darüber aus */
@@ -345,6 +376,7 @@ function closeShop(hero = null) {
 }
 /** Ein Möbel aus dem Regal: Es steht sofort fertig da und fliegt aus seiner Kachel auf die Bühne. „Zurück“ holt den eigenen Entwurf wieder. */
 function showPiece(t, code, box = shop.box(t)) {
+  finishing(false);
   audio.unlock(); const v = stage.view; release(); engine.x.jump_hover(0); remember(); S.d = D.decode(code); S.x0 = centre(S.d); S.focus = S.cell = null; S.whole = S.dims = S.explode = false; S.adding = 0; S.open.clear(); opens(); holo.fast = true; S.gone = 0; S.prod = t.it; S.bought = false; match(); S.look = null; flat = 0; Object.assign(v, { tzoom: 1, tyaw: -.47, tpitch: .20 }); look(); apply(3); settled = true; intro = false;
   if (calm || S.room) { if (shop.on) closeShop(); else refresh(); return; } closeShop({ t: 0, dur: .95, box, yaw: v.tyaw, pitch: v.tpitch }); audio.whoosh(true, .14);
 }
@@ -364,6 +396,7 @@ function heroCam(real, b, hull) {
 const pickModule = (it, c) => lay({ row: it.w === 80 ? 0 : 1, t: it.t, w: it.w }, { color: c, mat: 0, direct: null });
 /** Dasselbe aus der Übersicht. e: Eintrag aus find.js, null lässt Farbe, Material oder Eckbauart, wie sie sind. cv: sein Bild, es fliegt ins Karussell. */
 function lay(e, { color, mat, direct }, cv) {
+  finishing(false);
   if (hollow() && e.row > 1) return toast(FIRST[e.row]); audio.unlock(); audio.whoosh(true, .08); const r = cv?.getBoundingClientRect(); if ($('#dlg').open) closeDialog(); closeShop(); if (S.explode) toggleView('explode');
   const q = { type: e.t, w: e.w }, was = S.mat; S.row = e.row; S.direct = direct ?? S.direct; S.mat = mat ?? S.mat; S.picked = true; if (color !== null) { S.color = color; car.color(color); }
   if (S.mat !== was) fillCar(q); else { car.row = lane(); car.go(seek(q)); } if (e.row === 3) { select(null); front(); } refresh(); if (r) hop(cv, r);
@@ -378,18 +411,27 @@ function hop(cv, r) {
 function openFinder(text) { if (S.scan || S.lift || S.hero || S.live || !landed) return; audio.unlock(); audio.tick(); release(); setHot(null); finder.open(text); }
 // ---------- Filme und Heft ----------
 /** Das Fenster entsteht beim ersten Öffnen. Solange es offen ist, ruht die Bühne. Beim Schließen steht darunter wieder, wo man herkam. */
-let theatre = null; const cinema = () => theatre ||= createCinema({ sound: audio.sound, calm, saver, tell: on => { if (!on) prev = 0; }, build: () => { closeDialog(); closeShop(); }, room: () => { closeDialog(); closeShop(); if (!blocked()) camera.open(); } });
+let theatre = null; const cinema = () => theatre ||= createCinema({ sound: audio.sound, calm, saver, tell: on => { if (!on) prev = 0; }, build: () => { closeDialog(); closeShop(); page.close(); }, room: () => { closeDialog(); closeShop(); page.close(); if (!blocked()) camera.open(); } });
 const still = () => S.scan || S.lift || S.hero || S.live || !landed;
 /** to: siehe open in filme.js, from: das Element, aus dem das Fenster wächst */
 function watch(to, from) { if (still()) return; audio.unlock(); audio.tick(); release(); setHot(null); tour.stop(); cinema().open(to, from); }
 /** Wie dieses Möbel aufgebaut wird. part: { part, o } aus origin(), dann beginnt es bei diesem Teil. */
 function assembly(from, part) { if (still()) return; audio.unlock(); audio.tick(); release(); setHot(null); tour.stop(); cinema().guide(S.d, title(S.d), part?.part.id, part?.o, from); }
+// ---------- Rechtstexte ----------
+/** Knöpfe zu den Rechtstexten, ohne den, der gerade offen ist */
+const laws = (open, more = '') => `<nav class="laws" aria-label="${T('Rechtliches')}">${more}${LEGAL.filter(e => e !== open).map(e => `<button data-a="law" data-v="${e.id}">${e.name[LANG === 'de' ? 0 : 1]}</button>`).join('')}</nav>`;
+/** Einer der sechs Texte aus legal.js. Dieselben Worte stehen auf eigenen Seiten, /impressum/ und so weiter. */
+function legalDialog(id) {
+  audio.unlock(); audio.tick(); release(); setHot(null); tour.stop(); const l = LANG === 'de' ? 0 : 1, q = LEGAL.find(q => q.id === id), link = 'target="_blank" rel="noopener"';
+  dialog(`<h2 tabindex="-1">${q.name[l]}</h2>${l ? `<p class="fine">${WORDS.binding[l]}</p>` : ''}${legal(id, l, { notice: SINGLE ? null : 'versand/' })}${laws(q)}${served ? `<p class="fine"><a class="ln" href="${id}/" ${link}>${WORDS.own[l]}</a></p>` : ''}`, { law: legalDialog }, 'law');
+  const i = $('#dlgIn'); i.scrollTop = 0; i.querySelector('h2').focus({ preventScroll: true }); i.querySelector('figure img')?.addEventListener('error', e => e.target.closest('figure').remove()); // die private Vorschau nimmt keine SVG-Dateien an, der Text darunter bleibt
+}
 // ---------- Hilfe ----------
 const coarse = () => matchMedia('(pointer:coarse)').matches;
 function helpDialog() {
   if (S.scan || S.lift || S.hero || S.live || !landed) return; audio.unlock(); audio.tick(); release(); setHot(null); tour.stop(); const touch = coarse();
   dialog(`<h2>${T('Hilfe')}</h2><div class="lang" role="group" aria-label="Sprache, language">${[['de', 'Deutsch'], ['en', 'English']].map(([l, name]) => `<button data-a="lang" data-v="${l}" lang="${l}" aria-pressed="${l === LANG}">${name}</button>`).join('')}</div>${CINE_ON ? `<div class="two fit"><button class="cta" data-a="tour" data-i="play">${T('Rundgang starten')}</button><button class="btn" data-a="mount" data-i="film">${T('Aufbau ansehen')}</button></div>` : `<button class="cta w" data-a="tour" data-i="play">${T('Rundgang starten')}</button>`}<ul class="moves">${moves(touch).map(([i, a, b]) => `<li>${icon(i)}<span><b>${a}</b><small>${b}</small></span></li>`).join('')}</ul>
-    ${FAQ.map(([name, l], k) => `<h3>${name}</h3>${CINE_ON && k === FAQ.length - 1 ? clip('film', 'steps', 'filme/aufbau.webp', REEL.name, REEL.sub, length(REEL.rows[13].b)) + clip('film', 'book', 'heft/offen.webp', BOOK.name, T`${BOOK.pages} Seiten zum Blättern`, '', 'book') : ''}${l.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}`).join('')}${touch ? '' : `<h3>${T('Tasten')}</h3><dl class="keys">${KEYS.map(([k, t]) => `<div><dt><kbd>${k}</kbd></dt><dd>${t}</dd></div>`).join('')}</dl>`}`, { tour: startTour, lang: speak, mount: (v, b) => assembly(b), film: (v, b) => watch(v === 'book' ? { page: 1 } : { reel: v, i: 0 }, b) }, 'help');
+    ${FAQ.map(([name, l], k) => `<h3>${name}</h3>${CINE_ON && k === FAQ.length - 1 ? clip('film', 'steps', 'filme/aufbau.webp', REEL.name, REEL.sub, length(REEL.rows[13].b)) + clip('film', 'book', 'heft/offen.webp', BOOK.name, T`${BOOK.pages} Seiten zum Blättern`, '', 'book') : ''}${l.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}`).join('')}${touch ? '' : `<h3>${T('Tasten')}</h3><dl class="keys">${KEYS.map(([k, t]) => `<div><dt><kbd>${k}</kbd></dt><dd>${t}</dd></div>`).join('')}</dl>`}<h3>${T('Rechtliches und Kontakt')}</h3>${laws(null, `<a href="mailto:${FIRM.mail}">${FIRM.mail}</a>`)}`, { tour: startTour, lang: speak, law: legalDialog, mount: (v, b) => assembly(b), film: (v, b) => watch(v === 'book' ? { page: 1 } : { reel: v, i: 0 }, b) }, 'help');
 }
 /** Sprache wechseln: Die Seite lädt neu, das Möbel steht im Link und bleibt. Darf der Browser sich nichts merken, steht auch die Sprache im Link. */
 function speak(l) {
@@ -403,6 +445,7 @@ const around = (...l) => enclose(l.map(s => $(s)).filter(e => e?.offsetWidth).ma
 const onScreen = l => enclose(l.map(p => { const q = stage.project(...p); return [q.x, q.y, q.x, q.y]; }));
 /** Sechs Schritte auf der Bühne, vom Karussell bis zum Warenkorb */
 function startTour() {
+  finishing(false); page.close();
   closeDialog(); closeShop(); if (S.lift || S.scan) return; if (S.room) toggleView('room'); if (S.explode) toggleView('explode'); S.dims = false; if (S.look) level(null); whole(false); select(null); if (!sockets().length) { S.row = 0; car.row = lane(); car.go(0); } refresh();
   const t = STEPS(coarse()), piece = () => { const [x0, y0, z0, x1, y1, z1] = S.b; return onScreen([0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0])); }; let n, foot, p = null;
   const seen = q => { const i = S.pts.indexOf(q); return i >= 0 && q.x !== undefined && !S.els[i].classList.contains('thin'); }, docked = () => D.count(S.d) !== n || (S.d.foot || 0) !== foot;
@@ -414,7 +457,7 @@ function startTour() {
     { ...t.dock, rest: 1, enter() { n = D.count(S.d); foot = S.d.foot || 0; }, done: () => docked() && !S.adding, next() { if (hollow()) connect(best()); },
       at() { if (docked()) return piece(); if (!p || !seen(p)) p = S.pts.find(q => q.kind === 'right' && seen(q)) || S.pts.find(seen); return p ? [p.x - 21, p.y - 21, p.x + 21, p.y + 21, true] : reel(); } },
     { ...t.edit, enter: () => select(null), leave: () => select(null), text: () => S.sel ? t.edit.more : t.edit.text, at: () => S.sel ? enclose([around('#pop'), S.swap && around('#swaps'), cell(S.sel)].filter(Boolean)) : piece() },
-    { ...t.color, at: () => around('#colors') || around('#mats') },
+    { ...t.color, at: () => around('#rail [data-mode=mat]') },
     { ...t.view, at: () => around('#rail [data-view=dims]', '#rail [data-view=room]') },
     { ...t.cart, at: () => around('#price') },
   ]);
@@ -493,21 +536,20 @@ function setPitch(deg) { S.slip = [0, 0]; S.dock = {}; S.swing = S.glide = goal 
 
 // ---------- Oberfläche ----------
 function build() {
-  if (!GAMES || !/^http/.test(location.protocol) || /claude/.test(location.hostname)) $$('a[href="spiele/"]').forEach(e => e.remove()); // Die Spiele liegen nur auf dem Server neben der Seite
   if (!CINE_ON) $('#mount').remove();
-  icons(); $('#mats').insertAdjacentHTML('beforeend', D.MATERIALS.map((m, i) => `<button class="tb" data-m="${i}"><i class="chipm m${i}"></i>${m.name}</button>`).join(''));
+  icons();
   $('#colors').insertAdjacentHTML('beforeend', D.COLORS.map((c, i) => swatch(c, i)).join(''));
   { const views = { nordic, bauhaus, soft, mid, mono, noir }; $('#rooms .row').innerHTML = Object.keys(views).map(k => `<button data-room="${k}" style="background-image:url(${views[k]})"><b>${STYLES[k].name}</b></button>`).join(''); }
-  for (const id of ['#rail', '#mats', '#acts']) $$(id + ' .tb').forEach((e, i) => e.style.setProperty('--n', i)); // Reihenfolge beim Einfliegen
+  for (const id of ['#rail', '#acts']) $$(id + ' .tb').forEach((e, i) => e.style.setProperty('--n', i)); // Reihenfolge beim Einfliegen
   document.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || b.closest('dialog, #live')) return; const q = b.dataset;
+    const b = e.target.closest('button'); if (!b || b.closest('dialog, #live, #below')) return; const q = b.dataset;
     if (q.part) return markPart(q.part); if (b.closest('#shop, #tabs')) return; if (b.id !== 'tilt') wake(); if (q.do === 'shop') return shop.on ? closeShop() : openShop(b);
-    if (q.mode === 'module' && !shop.on && (desk.matches || !(S.dims || S.explode || S.room))) return openFinder(); // am Handy führt der erste Tipp zurück zum Bauen
+    if (S.finish && q.mode) return finishing(false); if (q.mode === 'mat' && !shop.on) return finishing(true); if (q.mode === 'module' && !shop.on && (desk.matches || !(S.dims || S.explode || S.room))) return openFinder(); // am Handy führt der erste Tipp zurück zum Bauen
     if (shop.on && (q.view || q.mode || q.do)) { closeShop(); if (S[q.view]) return; }
-    if (q.m) setMat(+q.m); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.look) show(q.look); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
-    else if (q.mode) { S.mode = q.mode; audio.tick(); const el = { module: desk.matches ? '#nav' : '#nav', color: '#colors', mat: '#mats' }[q.mode]; if (!calm) $(el).animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
+    if (q.f) tone(+q.f, true); else if (q.c) setColor(+q.c); else if (q.w) setFormat(+q.w); else if (q.view) toggleView(q.view); else if (q.look) show(q.look); else if (q.room) setRoom(q.room); else if (q.do === 'save') saveDialog();
+    else if (q.mode) { audio.tick(); if (!calm) $('#nav').animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], 700); if (!desk.matches) { S.dims = S.explode = S.room = false; } refresh(); popover(); }
     else if (q.t) swap(+q.t); else if (q.p) { const { r, c } = S.sel; ({ open: () => toggleOpen(r, c), swap: () => { audio.unlock(); audio.tick(); swapping(!S.swap); }, wide: () => widen(r, c), del: () => remove(r, c) })[q.p](); }
-    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('day', S.day); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => connect(best()), all: () => openFinder(), seek: () => openFinder(), help: helpDialog, swapEnd: () => { audio.tick(); select(null); }, mount: () => assembly($('#mount'), marked && origin(marked)), joint: rejoin, fresh: restart, flip: () => { audio.tick(); document.body.classList.toggle('mx'); refresh(); },
+    else ({ undo: () => history(S.past, S.next), redo: () => history(S.next, S.past), day: () => { S.day = !S.day; store.set('light', wish(S.day)); refresh(); if (shop.on) shop.wave(b); }, share: shareDialog, save: saveDialog, cartTop: cartDialog, cartBig: cartDialog, bag: cartDialog, back: backToShop, about: aboutDialog, prev: () => go(-1), next: () => go(1), modName: () => S.finish ? finishing(false) : connect(best()), toned: () => finishing(false), all: () => openFinder(), seek: () => openFinder(), help: helpDialog, swapEnd: () => { audio.tick(); select(null); }, mount: () => assembly($('#mount'), marked && origin(marked)), joint: rejoin, fresh: restart,
       tilt: async e => { const on = $('#tilt').getAttribute('aria-pressed') !== 'true'; if (on && !await tilt.start()) return toast(T('Der Browser gibt die Bewegung nicht frei')); if (!on) tilt.stop(); $('#tilt').setAttribute('aria-pressed', on); if (on) toast(T('Neige dein Handy, das Möbel dreht sich mit')); },
       camera: () => { if (!blocked()) camera.open(); }, photo: () => $('#file').click(), again: () => $('#file').click(), noPhoto: closePhoto, tune, tuneEnd: tune, keep: pictureDialog, walls: () => cling(S.photo.free),
       fit: () => { audio.unlock(); audio.whoosh(false, .07); whole(); },
@@ -517,9 +559,9 @@ function build() {
   const sb = $('#sockets'); const of = e => { const b = e.target.closest?.('button'); return b && S.pts[+b.dataset.k]; };
   sb.addEventListener('click', e => { const p = of(e); if (p) { e.stopPropagation(); if (!swiped) connect(p); swiped = false; } }); sb.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') setHot(of(e) || null); }); sb.addEventListener('pointerout', () => setHot(null)); sb.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setHot(of(e)); }); sb.addEventListener('focusout', () => setHot(null));
   addEventListener('keydown', e => {
-    if ($('dialog[open]') || e.target.matches('input')) return; const k = e.key.toLowerCase(), z = e.ctrlKey || e.metaKey; if (z ? k === 'k' : k === '/') { e.preventDefault(); return openFinder(); } if (k === '?') return helpDialog(); if (tour.on && k === 'escape') return tour.stop(); if (shop.on) { if (k === 'escape') closeShop(); return; }
+    if ($('dialog[open]') || e.target.matches('input')) return; const k = e.key.toLowerCase(), z = e.ctrlKey || e.metaKey; if (page?.on) return page.key(e); if (z ? k === 'k' : k === '/') { e.preventDefault(); return openFinder(); } if (k === '?') return helpDialog(); if (tour.on && k === 'escape') return tour.stop(); if (shop.on) { if (k === 'escape') closeShop(); return; }
     if (z && k === 'z') { e.preventDefault(); e.shiftKey ? history(S.next, S.past) : history(S.past, S.next); } else if (z && k === 'y') { e.preventDefault(); history(S.next, S.past); } else if (z || e.altKey) return;
-    else if (k === 'arrowleft' || k === 'arrowright') { const n = k === 'arrowleft' ? -1 : 1; if (S.swap) { e.preventDefault(); swapNext(n); } else go(n); } else if (k === 'escape') S.swap ? swapping(false) : select(null); else if ((k === 'delete' || k === 'backspace') && S.sel) remove(S.sel.r, S.sel.c); else if (k === 'enter' && e.target === $('#gl')) connect(best()); else if ('+-=0'.includes(k) && !inPhoto()) k === '0' ? whole() : zoomAt(k === '-' ? .8 : 1.25); else if ((k === 'v' || k === 'o') && !S.room) show(k === 'v' ? 'front' : 'top'); else if (k === 'm') { audio.sound.on = !audio.sound.on; toast(audio.sound.on ? T('Ton an') : T('Ton aus')); }
+    else if (k === 'arrowleft' || k === 'arrowright') { const n = k === 'arrowleft' ? -1 : 1; if (S.swap) { e.preventDefault(); swapNext(n); } else go(n); } else if (k === 'escape') S.swap ? swapping(false) : S.finish ? finishing(false) : select(null); else if ((k === 'delete' || k === 'backspace') && S.sel) remove(S.sel.r, S.sel.c); else if (k === 'enter' && e.target === $('#gl')) S.finish ? finishing(false) : connect(best()); else if ((k === 'pagedown' || k === ' ') && (e.target === $('#gl') || e.target === document.body)) { e.preventDefault(); page?.open(); } else if ('+-=0'.includes(k) && !inPhoto()) k === '0' ? whole() : zoomAt(k === '-' ? .8 : 1.25); else if ((k === 'v' || k === 'o') && !S.room) show(k === 'v' ? 'front' : 'top'); else if (k === 'm') { audio.sound.on = !audio.sound.on; toast(audio.sound.on ? T('Ton an') : T('Ton aus')); }
   });
   for (const s of STRIPS) $(s).addEventListener('scroll', e => edges(e.currentTarget), { passive: true }), $(s).addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaY; } }, { passive: false });
   $('#file').addEventListener('click', () => stage.expectPhoto()); $('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openPhoto(f); }); $('#plan').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); }); // Foto oder Entwurf wählen, ins Fenster ziehen oder das Foto einfügen
@@ -532,6 +574,7 @@ function build() {
   sp.addEventListener('pointermove', e => { if (a0 === null) return; const a = ang(e); let da = a - a0; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; a0 = a; twist(da); }); for (const k of ['pointerup', 'pointercancel']) sp.addEventListener(k, () => { a0 = null; S.spin = false; });
   sp.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.stopPropagation(); e.preventDefault(); grab(0, 0); G.turn += (e.key === 'ArrowLeft' ? 1 : -1) * .12; twist(0); });
   pointer();
+  document.addEventListener('visibilitychange', sun); setInterval(sun, 3e4); // bleibt die Seite offen, wird es auf ihr zur selben Zeit hell und dunkel wie auf der Uhr
 }
 const swatch = (c, i) => `<button class="sw" data-c="${i}" style="background:${c.hex};--c:${c.hex};--n:${i}" aria-label="${c.name}" title="${c.name}"></button>`;
 const best = () => { const l = sockets(); return l.find(p => p.kind === 'right') || (isFoot(mod()) ? l[l.length >> 1] : l[0]); };
@@ -541,15 +584,17 @@ function setHot(p) { hot = p; const first = p?.kind === 'first'; holo.lockT = fi
 let captioned = '';
 /** Unter dem Karussell: Name des Moduls, daneben der Zähler oder an Ecken der Schalter fürs Eckfeld. Reicht der Platz nicht, wird erst die Schrift schmaler, dann der Text kürzer und nur zuletzt die Schrift kleiner. */
 function caption(q, nr) {
-  const b = $('#modName b'), box = $('#modName'), more = $('#modName small'), j = $('#joint'), t = nameOf(q), tight = () => box.scrollWidth > box.clientWidth;
-  more.textContent = S.row === 3 ? extra(q) : ''; box.ariaLabel = T`${t} hinzufügen`; $('#all').hidden = !!q.nook; $('#all span').textContent = nr; // neben dem Schalter ist kein Platz mehr
-  const key = [t, more.textContent, nr.length, q.nook && S.direct, S.room, $('#what').clientWidth].join(); if (key === captioned) return; captioned = key;
-  const side = T(S.direct ? 'ohne Eckfeld' : 'mit Eckfeld'); j.hidden = !q.nook; j.ariaLabel = T`Ecke ${side}, umschalten`; b.style.fontSize = '';
-  for (const [name, text] of q.nook ? [[t, side], [q.brief, side], [q.brief, T(S.direct ? 'direkt' : 'Eckfeld')]] : [[t, '']]) {
+  const b = $('#modName b'), box = $('#modName'), more = $('#modName small'), j = $('#joint'), F = S.finish, f = F && F.list[tones.index()], nook = !f && q.nook, t = f ? f.name : nameOf(q), tight = () => box.scrollWidth > box.clientWidth;
+  more.textContent = f ? whom(f) : S.row === 3 ? extra(q) : ''; box.ariaLabel = f ? T`${t} übernehmen` : T`${t} hinzufügen`; $('#all').hidden = !!f || !!q.nook; $('#toned').hidden = !f; $('#all span').textContent = nr; // neben dem Schalter ist kein Platz mehr
+  const key = [t, more.textContent, nr.length, nook && S.direct, S.room, $('#what').clientWidth].join(); if (key === captioned) return; captioned = key;
+  const side = T(S.direct ? 'ohne Eckfeld' : 'mit Eckfeld'); j.hidden = !nook; j.ariaLabel = T`Ecke ${side}, umschalten`; b.style.fontSize = '';
+  for (const [name, text] of nook ? [[t, side], [q.brief, side], [q.brief, T(S.direct ? 'direkt' : 'Eckfeld')]] : [[t, '']]) {
     b.textContent = name; j.innerHTML = text && text + icon('swap'); for (const w of [125, 112, 100, 88, 75]) { b.style.fontStretch = w + '%'; if (!tight()) return; }
   }
   b.style.fontStretch = '62%'; for (let s = 14; tight() && s > 9; s -= .5) b.style.fontSize = s + 'px';
 }
+/** Folgt die Seite der Uhr, geht das Licht von selbst an und aus */
+function sun() { if (document.hidden || !landed || S.live) return; const day = lit(store.get('light')); if (day !== S.day) { S.day = day; refresh(); if (shop.on) shop.wave($('#day')); } }
 /** Kopfzeile: der längste Name, der neben die Knöpfe passt */
 function headline(names, size) { const el = $('#infoText'), room = $('#acts').offsetLeft - 22; for (const n of names) { el.textContent = n + size; if (desk.matches ? el.scrollWidth <= el.clientWidth : el.offsetWidth <= room) break; } }
 const press = (els, f) => els.forEach(e => e.setAttribute('aria-pressed', f(e)));
@@ -563,17 +608,16 @@ function refresh() {
   const none = hollow(); if (none) vacant(); document.body.classList.toggle('none', none);
   const { w, h, side } = D.size(S.d), n = D.count(S.d), t = nameOf(mod()), i = car.index(), len = car.list().length, deal = D.cost(S.d); price = deal.sum;
   const loose = bits().reduce((q, [, k]) => q + k, 0), all = n + loose + S.parked.reduce((q, c) => q + D.count(D.decode(c)), 0), add = Math.min(S.adding, n), selling = !!shop?.on, known = none ? null : lookup(S.d), prod = S.prod && !none && shape(D.encode(S.d)) === shape(S.prod.code) ? S.prod : null, sum = +!none + S.parked.length + loose;
-  press($$('[data-do=shop]'), () => selling); for (const id of ['#gl', '#price', '#steps', '#chip', '#prod', '#sockets', '#pop', '#last', '#rooms', '#ptools', '#tuneBox', '#flip']) $(id).inert = selling; document.body.classList.toggle('prod', !!prod); if (prod) $('#prod b').textContent = prod.name; $('#bag i').textContent = sum || '';
+  press($$('[data-do=shop]'), () => selling); const under = !!page?.up; for (const id of ['#gl', '#price', '#steps', '#chip', '#prod', '#sockets', '#pop', '#last', '#rooms', '#ptools', '#tuneBox', '#fit', '#spin']) $(id).inert = selling || under; for (const id of ['#top', '#rail']) $(id).inert = under; document.body.classList.toggle('prod', !!prod); if (prod) $('#prod b').textContent = prod.name; $('#bag i').textContent = sum || '';
   document.body.classList.toggle('day', S.day); document.body.classList.toggle('room', S.room); document.body.classList.toggle('busy', S.adding > 0); { const on = S.room && !!S.photo, inn = S.room && !on; $('#rooms').hidden = !inn; if (on !== document.body.classList.contains('photo') || inn !== L?.inn) measure(); press($$('[data-room]'), e => e.dataset.room === S.style); $('#ptools').hidden = !on; $('#tuneBox').hidden = !on || !S.tune; press([$('#tune')], () => S.tune); if (on) tuneText(); } press([$('#day')], () => S.day); $('meta[name=theme-color]').content = S.day ? '#e4e3dd' : '#0a0b0f';
-  { const on = S.explode && !selling; if (on !== document.body.classList.contains('apart')) { document.body.classList.toggle('apart', on); $('#parts').inert = !on; if (on) listParts(); else marked = null; measure(); } else if (on) { listParts(); spread(!desk.matches); } } $('#nav').inert = selling || S.explode || S.swap || tuning(); if (S.swap) swapping(true);
-  document.body.classList.toggle('bent', !!side); { const on = selling && shop.tab === 'film'; document.body.classList.toggle('films', on); $('#colors').inert = on; } if (selling) $('#infoText').textContent = `Shop · ${{ piece: T`${pieces.length} Möbel`, module: T`${modules.length} Module`, part: T`${spares.length} Einzelteile`, film: T('Filme und Anleitung') }[shop.tab]}`; else headline(none ? [T('Noch leer')] : [...known?.sku ? [known.name + ' · '] : [], D.kind(S.d) + ' · ', side ? D.shape(S.d) + ' · ' : '', ''], none ? '' : `${w} × ${side ? side + ' × ' : ''}${h}`); const hue = selling ? shop.color : S.color; $('#colName').textContent = hue === null ? T('Bunt') : D.COLORS[hue].key === 'grau' ? T('Grau') : D.COLORS[hue].name;
-  press($$('#mats [data-m]'), e => +e.dataset.m === S.mat); press($$('#colors .sw'), e => +e.dataset.c === hue); press($$('#size [data-w]'), e => +e.dataset.w === S.row); $('#size').dataset.at = S.row; press($$('[data-view]'), e => !selling && S[e.dataset.view]); if (S.look === 'front' && !faces().includes(S.face)) { S.face = 0; facing(0); } press($$('[data-look]'), e => S.look === e.dataset.look); press([$('#bullet')], () => S.bullet);
-  const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', !selling && (desk.matches ? e.dataset.mode === S.mode : !anyView)));
+  { const on = S.explode && !selling; if (on !== document.body.classList.contains('apart')) { document.body.classList.toggle('apart', on); if (on) listParts(); else marked = null; measure(); } else if (on) { listParts(); spread(!desk.matches); } } $('#parts').inert = !S.explode || selling || under; $('#nav').inert = selling || under || S.explode || S.swap || tuning(); if (S.swap) swapping(true);
+  document.body.classList.toggle('bent', !!side); { const on = selling && shop.tab === 'film'; document.body.classList.toggle('films', on); $('#colors').inert = on || !selling; } if (selling) $('#infoText').textContent = `Shop · ${{ piece: T`${pieces.length} Möbel`, module: T`${modules.length} Module`, part: T`${spares.length} Einzelteile`, film: T('Filme und Anleitung') }[shop.tab]}`; else headline(none ? [T('Noch leer')] : [...known?.sku ? [known.name + ' · '] : [], D.kind(S.d) + ' · ', side ? D.shape(S.d) + ' · ' : '', ''], none ? '' : `${w} × ${side ? side + ' × ' : ''}${h}`); const hue = selling ? shop.color : S.color; $('#colName').textContent = hue === null ? T('Bunt') : D.COLORS[hue].key === 'grau' ? T('Grau') : D.COLORS[hue].name;
+  if (S.finish) dress(); { const q = FINISH[wears()], e = $('#matNow'); e.className = `chipm m${q.m}`; e.style.background = q.m ? '' : D.COLORS[q.c].hex; } press($$('#colors .sw'), e => +e.dataset.c === hue); press($$('#size [data-w]'), e => +e.dataset.w === S.row); $('#size').dataset.at = S.row; press($$('[data-view]'), e => !selling && S[e.dataset.view]); if (S.look === 'front' && !faces().includes(S.face)) { S.face = 0; facing(0); } press($$('[data-look]'), e => S.look === e.dataset.look); press([$('#bullet')], () => S.bullet);
+  const anyView = S.dims || S.explode || S.room; $$('[data-mode]').forEach(e => e.classList.toggle('on', !selling && (e.dataset.mode === 'mat' ? !!S.finish : !S.finish && !anyView))); press([$('[data-mode=mat]')], () => !!S.finish);
   $('#undo').disabled = !S.past.length; $('#redo').disabled = !S.next.length;
   $$('.cartN').forEach(e => { e.textContent = T`Warenkorb · ${selling || S.parked.length || loose ? sum : all - (S.row === 3 ? 0 : add)}`; }); $('#cartSub').textContent = selling ? sum ? euro(total()) : T('Noch leer') : add ? T`+${add} wird verbunden` : S.parked.length || loose ? [S.parked.length + !none ? T`${S.parked.length + !none} Möbel` : '', loose ? loose > 1 ? T`${loose} Teile` : T('1 Teil') : ''].filter(Boolean).join(', ') : none ? T('Noch leer') : T('Alles verbunden');
   $('#price').classList.toggle('long', price >= 1e4); $('#price .lab').textContent = deal.open ? T('Teilpreis') : T('Dein Möbel'); $('.pv small').innerHTML = none ? T('inkl. 19 % MwSt.') : (deal.open ? [T('inkl. MwSt.,'), T('Rest auf Anfrage')] : beside(total())).map(q => `<span>${q}</span>`).join(' '); $('#elems').textContent = tally(n); none ? status(T('Setz dein erstes Modul')) : status(add ? t : `${n} ${low(n === 1 ? D.TYPES[S.d.cols[0].cells[0].t].name : D.names(S.d))}`, true);
   caption(mod(), S.row < 2 ? `${i + 1}/${len}` : '');
-  $('#flip b').textContent = document.body.classList.contains('mx') ? D.MATERIALS[S.mat].name : $('#colName').textContent; $('#flip .lab').textContent = document.body.classList.contains('mx') ? T('Material') : T('Farbe');
   { let k = 0; tintT.fill(0); S.d.cols.forEach(q => q.cells.forEach(m => { const h = parseInt(D.COLORS[m.c].hex.slice(1), 16), g = m.m ? .4 : 1; [h >> 16, h >> 8 & 255, h & 255].forEach((v, i) => { tintT[i] += (v / 255) ** 2.2 * g; }); k += g; })); if (none) [.05, .42, .34].forEach((v, i) => { tintT[i] = v; }); else tintT.forEach((v, i) => { tintT[i] = v / k; }); }
   const step = S.bought ? 3 : S.past.length && S.picked ? 2 : 1; $$('#steps li').forEach((e, k) => { e.className = k < step ? 'done' : k === step ? 'now' : ''; });
   if (none) { holo.set(mod(), S.mat); const l = D.decode(store.get('last') || ''); $('#last b').textContent = l ? T('Weiterbauen') : T('Beispiel öffnen'); $('#last small').textContent = title(l || D.START()); }
@@ -585,10 +629,9 @@ const offer = (p, t) => p.kind === 'foot' ? T`${t} ab Leiter ${p.c + 1} montiere
 /** Kleingedrucktes neben dem Namen eines Extras: was es kostet oder wo es passt */
 const extra = q => hollow() ? !isFoot(q) ? T('auf 40 oder 80\u00a0cm') : q.foot ? T`ab ${euro(D.footPrice(single(), q.foot))}` : T('immer dabei') : !isFoot(q) ? fits(q) ? T('auf 40 oder 80\u00a0cm') : T('passt hier nicht') : q.foot === (S.d.foot || 0) ? T('montiert') : !fits(q) ? T('nicht mit Ecke') : (n => `${n < 0 ? '−' : '+'}${euro(Math.abs(n))}`)(D.footPrice(S.d, q.foot));
 function popover() {
-  const p = $('#pop'), s = S.sel; p.hidden = !s; stage.select.visible = !!s; if (!s) return; const m = cellAt(s), col = S.d.cols[s.c], w = wOf(s.c), h = tall(m);
+  const p = $('#pop'), s = S.sel; p.hidden = !s || !!S.finish; stage.select.visible = !!s; if (S.finish) refresh(); if (!s) return; const m = cellAt(s), col = S.d.cols[s.c], w = wOf(s.c), h = tall(m);
   stage.select.position.set(...at(s.c, colX(s.c) + w / 2, levelY(s.r) + h / 2, .003)); stage.select.rotation.y = turnOf(s.c) & 1 ? -Math.PI / 2 : 0; stage.select.scale.set(w + .012, h + .012, 2 * Z + .02);
-  const row = S.mode === 'color' && desk.matches ? D.COLORS.map(swatch).join('') : S.mode === 'mat' ? D.MATERIALS.map((q, i) => `<button class="tb" data-m="${i}" aria-pressed="${m.m === i}"><i class="chipm m${i}"></i>${q.name}</button>`).join('') : '';
-  p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? T('Schließen') : T('Öffnen')}</button>` : ''}${choices().length > 1 ? `<button class="tb" data-p="swap" data-i="swap" aria-pressed="${S.swap}">${T('Tauschen')}</button>` : ''}${col.k ? '' : `<button class="tb" data-p="wide" data-i="wide" aria-label="${T`Spalte auf ${120 - col.w} cm Breite umschalten`}">${T`Auf ${120 - col.w} cm`}</button>`}<button class="tb" data-p="del" data-i="trash">${T('Entfernen')}</button></div>${row ? `<div class="row">${row}</div>` : ''}`; icons(p);
+  p.innerHTML = `<div class="row">${D.hasFront(m.t) ? `<button class="tb" data-p="open" data-i="open">${S.open.has(`${s.r} ${s.c}`) ? T('Schließen') : T('Öffnen')}</button>` : ''}${choices().length > 1 ? `<button class="tb" data-p="swap" data-i="swap" aria-pressed="${S.swap}">${T('Tauschen')}</button>` : ''}${col.k ? '' : `<button class="tb" data-p="wide" data-i="wide" aria-label="${T`Spalte auf ${120 - col.w} cm Breite umschalten`}">${T`Auf ${120 - col.w} cm`}</button>`}<button class="tb" data-p="del" data-i="trash">${T('Entfernen')}</button></div>`; icons(p);
 }
 
 // ---------- Fenster ----------
@@ -738,8 +781,8 @@ function pointer() {
   const down = e => {
     audio.unlock(); wake(); if (S.hero) S.hero.rush = 3; touch = e.pointerType !== 'mouse'; swiped = false; soft = e.currentTarget === el ? 0 : e.pointerId; if (!soft) el.setPointerCapture(e.pointerId); P.set(e.pointerId, e); vyaw = 0; if (S.adding && S.bullet && !desk.matches) skip = true;
     if (P.size === 2) { if (mode === 'lift') return void P.delete(e.pointerId); clearTimeout(hold); swiped = true; soft = 0; if (zoomed()) return void (mode = 'none'); const [a, b] = [...P.values()]; pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); mid = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2]; mode = 'pinch'; if (inPhoto()) { S.turning = true; moved = true; grab((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); G.a = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX); G.free = false; G.big = false; G.d0 = pinch; } return; }
-    sx = lx = e.clientX; sy = ly = e.clientY; lt = e.timeStamp; moved = false; start = car.target; v = 0; slid = false; mode = !soft && !kinoNow() && inCar(sx, sy) ? 'car' : !touch && !inPhoto() && (e.button === 2 || e.shiftKey) ? 'slide' : 'orbit';
-    if (mode === 'car' && Math.abs(sx - L.cx) < L.unit * .55) { car.peek(); hold = setTimeout(() => requestAnimationFrame(() => { if (!moved && mode === 'car') raise(lx, ly); }), 300); } // erst das nächste Bild abwarten: vielleicht wischt der Finger schon
+    sx = lx = e.clientX; sy = ly = e.clientY; lt = e.timeStamp; moved = false; start = deck().target; v = 0; slid = false; mode = !soft && !kinoNow() && inCar(sx, sy) ? 'car' : !touch && !inPhoto() && (e.button === 2 || e.shiftKey) ? 'slide' : 'orbit';
+    if (mode === 'car' && !S.finish && Math.abs(sx - L.cx) < L.unit * .55) { car.peek(); hold = setTimeout(() => requestAnimationFrame(() => { if (!moved && mode === 'car') raise(lx, ly); }), 300); } // erst das nächste Bild abwarten: vielleicht wischt der Finger schon
   };
   const move = e => {
     if (!P.has(e.pointerId)) { el.style.cursor = L && inCar(e.clientX, e.clientY) ? 'pointer' : 'grab'; return; } P.set(e.pointerId, e); const x = e.clientX, y = e.clientY;
@@ -747,18 +790,18 @@ function pointer() {
       const [a, b] = [...P.values()], q = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), t = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX); let da = t - G.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
       if (G.free) { twist(-da); G.a = t; } else if (Math.abs(da) > .09) { G.free = true; G.a = t; } if (!G.big && Math.abs(q / G.d0 - 1) > .07) { G.big = true; pinch = q; } if (G.big) { rescale(pinch / q); pinch = q; } shove((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); return; }
     if (mode === 'pinch' && P.size > 1) { const [a, b] = [...P.values()], q = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), m = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2]; stage.view.grip = true; S.focus = null; zoomAt(q / pinch, ...m); slide(mid[0] - m[0], mid[1] - m[1]); pinch = q; mid = m; return; } // zwei Finger: zoomen und schieben in einem Griff
-    if (!moved && Math.hypot(x - sx, y - sy) > 7) { clearTimeout(hold); moved = swiped = true; if (soft) { soft = 0; setHot(null); el.setPointerCapture(e.pointerId); } if (mode === 'car' && sy - y > Math.abs(x - sx) * .8) raise(x, y); if (mode === 'orbit') { release(); if (S.look && partial()) mode = 'slide'; else { if (S.look) { S.look = null; refresh(); } S.turning = true; if (inPhoto()) grab(sx, sy); } } }
+    if (!moved && Math.hypot(x - sx, y - sy) > 7) { clearTimeout(hold); moved = swiped = true; if (soft) { soft = 0; setHot(null); el.setPointerCapture(e.pointerId); } if (mode === 'car' && !S.finish && sy - y > Math.abs(x - sx) * .8) raise(x, y); if (mode === 'orbit') { release(); if (S.look && partial()) mode = 'slide'; else { if (S.look) { S.look = null; refresh(); } S.turning = true; if (inPhoto()) grab(sx, sy); } } }
     if (!moved) return; const dt = Math.max(.004, (e.timeStamp - lt) / 1000); lt = e.timeStamp;
     if (mode === 'orbit' && inPhoto()) { if (e.shiftKey || e.buttons === 2) { twist(-(x - lx) * .008); G.x = x; G.y = y; regrab(x, y); } else shove(x, y); el.style.cursor = 'grabbing'; }
     else if (mode === 'orbit') { const k = 2.5 / Math.min(innerWidth, 900), d = -(x - lx) * Math.max(.0052, k); stage.view.tyaw += d; vyaw = vyaw * .6 + d / dt * .4; stage.view.tpitch = clampPitch(stage.view.tpitch + (y - ly) * .0045); wrap(); el.style.cursor = 'grabbing'; }
     if (mode === 'slide') { slid = true; stage.view.grip = true; slide(lx - x, ly - y); el.style.cursor = 'move'; }
-    if (mode === 'car') { v = .7 * v + .3 * (x - lx); const i = car.index(); car.target = start - (x - sx) / L.gap * (car.solo() ? .2 : 1); if (car.index() !== i) { audio.tick(); S.picked = true; refresh(); } }
+    if (mode === 'car') { v = .7 * v + .3 * (x - lx); const q = deck(), i = q.index(); q.target = start - (x - sx) / L.gap * (q.solo() ? .2 : 1); if (q.index() !== i) { audio.tick(); S.finish ? S.finish.due = clock + .18 : S.picked = true; refresh(); } }
     if (mode === 'lift') drag(x, y);
     lx = x; ly = y;
   };
   const up = e => {
     if (!P.delete(e.pointerId)) return; clearTimeout(hold); if (P.size < 2) stage.view.grip = false; const x = e.clientX, y = e.clientY; if (soft === e.pointerId) { soft = 0; mode = null; return; }
-    if (mode === 'car') { if (moved) { car.target = car.solo() ? start : Math.round(car.target - v / L.gap * 2.2); refresh(); why(); } else { const d = x - L.cx, a = Math.abs(d); if (a < L.unit * .55) connect(best()); else go(Math.sign(d) * (a > L.gap + L.step * .5 ? 2 : 1)); } }
+    if (mode === 'car') { if (moved) { const q = deck(); q.target = q.solo() ? start : Math.round(q.target - v / L.gap * 2.2); if (S.finish) S.finish.due = clock + .18; refresh(); why(); } else { const d = x - L.cx, a = Math.abs(d); if (a < L.unit * .55) S.finish ? finishing(false) : connect(best()); else go(Math.sign(d) * (a > L.gap + L.step * .5 ? 2 : 1)); } }
     if (mode === 'lift') { const p = hot; S.lift = false; stage.zones([]); setHot(null); if (p && e.type === 'pointerup') connect(p); else { car.drag = null; kinoUntil = 0; } }
     if (mode === 'orbit' && !moved && hollow()) { if (onHolo(x, y)) connect(S.pts[0]); } else if (mode === 'orbit' && !moved) {
       const k = engine.x.pick(...stage.ray(x, y)), r = k >> 5, c = k & 31, m = k < 0 ? null : S.d.cols[c]?.cells[r], twice = e.timeStamp - tap.t < 330 && Math.hypot(x - tap.x, y - tap.y) < 34; release(); tap = { t: twice ? 0 : e.timeStamp, x, y };
@@ -774,9 +817,23 @@ function pointer() {
   for (const [t, f] of Object.entries({ pointerdown: down, pointermove: move, pointerup: up, pointercancel: up })) addEventListener(t, e => { if (e.pointerType === 'touch' && !e.target.closest?.('#gl,#sockets') && (f === down ? P.size === 1 && mode !== 'lift' && !shop.on && !$('#dlg').open : P.has(e.pointerId))) f(e); });
   // Touchpad: Zwei Finger zusammen oder auseinander kommen als Mausrad mit Strg an, auch auf einer Leiste vergrößern sie das Möbel statt der Seite
   const squeeze = (e, ...at) => { const k = Math.max(-25, Math.min(25, e.deltaY)) * .01; e.preventDefault(); wake(); if (inPhoto()) { P.size || PL.pivot(S.place, ...middle()); rescale(Math.exp(k)); } else zoomAt(Math.exp(-k), ...at); };
-  for (const n of $$('body>.card,#nav')) n.addEventListener('wheel', e => { if (e.ctrlKey && !shop.on && !zoomed()) squeeze(e); }, { passive: false });
-  let acc = 0, wt = 0; const wheel = e => { if (e.ctrlKey) return zoomed() ? 0 : squeeze(e, e.clientX, e.clientY); e.preventDefault(); wake(); if (inCar(e.clientX, e.clientY)) { acc += e.deltaY + e.deltaX; if (Math.abs(acc) > 40 && performance.now() - wt > 130) { go(Math.sign(acc)); acc = 0; wt = performance.now(); } } else if (inPhoto()) { P.size || PL.pivot(S.place, ...middle()); rescale(Math.exp(e.deltaY * .0006)); } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) slide(e.deltaX, 0); else zoomAt(Math.exp(-e.deltaY * .0012), e.clientX, e.clientY); }; for (const n of [el, $('#sockets')]) n.addEventListener('wheel', wheel, { passive: false });
+  for (const n of $$('body>.card,#nav')) n.addEventListener('wheel', e => { if (shop.on || e.defaultPrevented) return; if (!e.ctrlKey) { if (page.wheel(e, true) && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault(); } else if (!zoomed()) squeeze(e); }, { passive: false }); // sonst rollt der Browser die eben geöffnete Seite mit demselben Dreh gleich weiter
+  let acc = 0, wt = 0; const wheel = e => { if (e.ctrlKey) return zoomed() ? 0 : squeeze(e, e.clientX, e.clientY); e.preventDefault(); if (page.on) return; wake(); if (inCar(e.clientX, e.clientY)) { acc += e.deltaY + e.deltaX; if (Math.abs(acc) > 40 && performance.now() - wt > 130) { go(Math.sign(acc)); acc = 0; wt = performance.now(); } } else if (inPhoto()) { P.size || PL.pivot(S.place, ...middle()); rescale(Math.exp(e.deltaY * .0006)); } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) slide(e.deltaX, 0); else if (!page.wheel(e)) { const k = Math.exp(-e.deltaY * .0012); zoomAt(k < 1 ? Math.max(k, Math.min(1, 1 / stage.view.tzoom)) : k, e.clientX, e.clientY); } }; for (const n of [el, $('#sockets')]) n.addEventListener('wheel', wheel, { passive: false }); // kleiner als das ganze Möbel wird es mit dem Rad nicht, dort geht es auf der Seite weiter
   el.addEventListener('contextmenu', e => { if (inPhoto() || slid) e.preventDefault(); });
+}
+
+// ---------- Fenster zur Bühne auf der Seite unten (page.js) ----------
+/** Das eigene Möbel zerlegt sich beim Weiterrollen, zeigt der Reihe nach Leitern, Stangen und Flächen und setzt sich wieder zusammen. Solange ist die Bühne verliehen: lent merkt sich, wie sie vorher stand. Ist sie leer, steht dort ein Beispiel. */
+const PHASE = [bits_('base', 'seg40', 'seg20', 'cap'), bits_('tube80', 'tube40'), bits_('shelf80', 'back80', 'shelf40', 'back40', 'side', 'wall', 'flap', 'flapup', 'drawh', 'drawf', 'door')], SAMPLE = 'A430A530'; let lent = null;
+/** Wie weit das Möbel gerade zerlegt ist, 0 bis 1 */
+const apartAt = () => { const s = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }; return lent.quiet ? 1 : s((lent.k - .06) / .18) * (1 - s((lent.k - CUES[3]) / .13)); };
+/** k: 0 bis 1 durch das Fenster, null gibt die Bühne zurück. quiet: ohne Ablauf, einfach zerlegt. r: freie Fläche. seen: Beim Zurückgeben ist die Bühne zu sehen, dann fährt die Kamera, statt zu springen. */
+function peep(k, quiet, r, seen) {
+  const v = stage.view; if (k === null) { if (!lent) return; const l = lent; lent = null; Object.assign(S, l.kept); [v.tyaw, v.tpitch, v.tzoom] = l.view; l.pan.forEach((x, i) => { panT[i] = x; }); engine.x.mark(0, -1, -1, 0); if (l.empty) { S.d = l.empty; S.x0 = l.x0; apply(3); S.gone = holo.k = seen ? 0 : 1; }
+    if (!seen) { stage.mark.value = 0; lift = S.explode ? 1 : 0; flat = S.look ? 1 : 0; roomK = S.room && !S.photo ? 1 : 0; pan.forEach((_, i) => { pan[i] = panT[i]; }); engine.x.set_targets(lift, 0); for (let i = 0; i < 60; i++) engine.x.update(.05, 9); v.first = true; } measure(); return; }
+  const first = !lent; if (first) { lent = { mask: 0, view: [v.tyaw, v.tpitch, v.tzoom], pan: [...panT], kept: { look: S.look, room: S.room, dims: S.dims, explode: S.explode, whole: S.whole, focus: null }, rect: r }; Object.assign(S, { look: null, room: false, dims: false, explode: false, whole: false, focus: null }); if (hollow()) { lent.empty = S.d; lent.x0 = S.x0; S.d = D.decode(SAMPLE); S.x0 = centre(S.d); apply(3); S.gone = holo.k = holo.out = 0; } }
+  const l = lent.rect, moved = first || ['x', 'y', 'w', 'h'].some(i => Math.abs(l[i] - r[i]) > 1); Object.assign(lent, { k, quiet, rect: r }); if (moved) measure();
+  if (first) { v.tzoom = 1; panT.fill(0); pan.fill(0); v.tpitch = .2; v.tyaw = quiet ? -.47 : -.52 + 1.04 * k; flat = roomK = 0; lift = apartAt(); v.first = true; prev = 0; }
 }
 
 // ---------- Bild für Bild ----------
@@ -790,19 +847,20 @@ function moveIn(real) {
 }
 let prev = 0, held = false, roomK = 0, finer = 0, finerAt = 0; const sharp = sharpness();
 function step(real) {
-  clock += real; if (S.hold && clock > holdUntil) release();
+  clock += real; if (S.hold && clock > holdUntil) release(); if (S.finish?.due && clock > S.finish.due) paint(); if (tones.enter < 1) tones.enter = Math.min(1, tones.enter + real * 1.5);
   // Tempo beim Verbinden: normal. Mit Bullet Time schnell heran, in der Luft fast stehen, dann zügig einrasten
   const film = S.bullet && S.adding > 0; if (S.adding) air += real * slow;
   slow = damp(slow, skip ? 2.1 : intro && S.bullet ? .92 : film ? (air < .46 ? 1.05 : air < .98 ? .30 : .80) : 1, 10, real); const dt = real * slow;
-  engine.x.set_targets(S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
+  engine.x.set_targets(lent ? apartAt() : S.explode ? 1 : 0, S.hold ? 1 : 0); S.flying = engine.x.update(dt, S.sel ? 12 : 9);
   for (let i = 0, n = engine.x.event_count(); i < n; i++) { const [k, x, y, z, f] = engine.events.subarray(i * 5, i * 5 + 5); if (k < 8) audio.click(k, f); if (!calm && !S.room) stage.spark(x + (k === 7 ? 0 : (Math.random() - .5) * .3), y, z + (k === 6 ? .02 : 0), k === 6 ? 16 : k === 7 ? 2 : 3, k === 6 ? .8 : .45); if (k === 6) punch = Math.max(punch, .5); }
   if (!S.flying && !settled) { settled = true; skip = false; if (!calm) shine(S.adding || intro ? 1 : .6); if (intro) kinoUntil = 0; if (S.adding) { S.adding = 0; if (S.bullet) kinoUntil = clock + .45; refresh(); status(T('Verbunden')); setTimeout(refresh, 1300); } }
-  if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || shop?.on || kinoNow() || S.lift || tour.on || $('#dlg').open) hintAt = Math.max(hintAt, clock + 1.4); else if (clock > hintAt) hint(); }
+  if (intro && (settled || clock > 5)) intro = false; dollyStep(real); { const e = hollow(); S.gone = damp(S.gone, e ? 1 : 0, 5, real); holo.update(real, clock, e, S.day); } kinoClass(); if (hintAt < 1e9) { if (intro || dolly || !settled || S.finish || shop?.on || page?.on || kinoNow() || S.lift || tour.on || $('#dlg').open) hintAt = Math.max(hintAt, clock + 1.4); else if (clock > hintAt) hint(); }
   if (S.scan) { const a = S.scan.t; S.scan.t += real; if (a < 0 && S.scan.t >= 0) trace(true); if (S.scan.t > 1.35) { trace(false); arrive(); } }
   { const g = S.guide, on = inPhoto(), move = on && (S.turning || S.spin), b = S.b; g.grid = damp(g.grid, on && (move || S.tune) ? 1 : 0, move ? 9 : 4, real); g.ring = damp(g.ring, on && !S.clean && !S.scan ? (move ? 1 : .5) : 0, 7, real); g.r = damp(g.r, Math.hypot(b[3] - b[0], b[5] - b[2]) / 2 + .09, 6, real); g.wave = g.wave < 4.5 && g.wave >= 0 ? g.wave + real * 2.6 : -9; g.hit = damp(g.hit, 0, 2.4, real); g.foot = damp(g.foot, on && !S.scan ? Math.max(g.hit * 1.4, move ? Object.keys(S.dock).length ? .95 : .4 : 0) : 0, 12, real); if (on) moveIn(real); S.solid = S.hide ? 0 : damp(S.solid ?? 1, 1, 3, real);
     if (S.prectT && S.prect) for (const k of ['x', 'y', 'w', 'h', 'soft']) S.prect[k] = calm ? S.prectT[k] : damp(S.prect[k], S.prectT[k], 7, real); }
-  { const q = S.explode && marked && S.items.find(q => q.id === marked); stage.mark.value = damp(stage.mark.value, q ? .80 : 0, 7, real); engine.x.mark(q?.mask || 0, q ? q.color : -1, q ? q.mat : -1, q ? .42 + (calm ? 0 : .16 * Math.sin(clock * 5)) : 0); }
-  sweep = damp(sweep, film ? sweepT : 0, S.adding ? 1.5 : 2.4, real); punch = damp(punch, 0, 3, real); lift = damp(lift, S.explode ? 1 : 0, 3, real); stage.view.sweep = (1 - flat) * (sweep + (calm ? 0 : Math.sin(clock * .33) * .025)); stage.stepSparks(dt);
+  if (lent) { const i = lent.quiet ? -1 : CUES.findLastIndex(t => lent.k >= t); stage.mark.value = damp(stage.mark.value, i >= 0 && i < 3 ? .74 : 0, 6, real); if (i >= 0 && i < 3) lent.mask = PHASE[i]; engine.x.mark(lent.mask, -1, -1, i < 0 || i > 2 ? 0 : .34); stage.view.tyaw = lent.quiet ? -.47 : -.52 + 1.04 * lent.k; }
+  else { const q = S.explode && marked && S.items.find(q => q.id === marked); stage.mark.value = damp(stage.mark.value, q ? .80 : 0, 7, real); engine.x.mark(q?.mask || 0, q ? q.color : -1, q ? q.mat : -1, q ? .42 + (calm ? 0 : .16 * Math.sin(clock * 5)) : 0); }
+  sweep = damp(sweep, film ? sweepT : 0, S.adding ? 1.5 : 2.4, real); punch = damp(punch, 0, 3, real); lift = damp(lift, lent ? apartAt() : S.explode ? 1 : 0, 3, real); stage.view.sweep = (1 - flat) * (sweep + (calm ? 0 : Math.sin(clock * .33) * .025)); stage.stepSparks(dt);
   // Schwung nach dem Loslassen, Neigung des Handys
   if (Math.abs(vyaw) > .01) { stage.view.tyaw += Math.max(-9, Math.min(9, vyaw)) * real; vyaw = damp(vyaw, 0, 2.7, real); wrap(); }
   tilt.step(real); stage.view.gx = tilt.x * (1 - flat); stage.view.gy = tilt.y * (1 - flat); tintT.forEach((v, i) => { tint[i] = damp(tint[i], v, 3, real); });
@@ -832,7 +890,7 @@ function cam(real) {
   // näher an das Modul, das gerade andockt oder doppelt angetippt wurde
   const go = S.focus || S.cell, film = S.bullet && S.adding > 0 && !S.focus; near = damp(near, S.focus ? 1 : film ? ph ? .82 : .24 : 0, S.focus ? 5 : ph ? 3.4 : 2.6, real);
   if (near > .002 && go && S.d.cols[go.c]?.cells[go.r]) { const q = cellBox(go, S.focus ? .07 : ph ? .27 : .30); if (!S.focus && !wing(go.c)) { const n = S.d.cols.length - 1; if (n && go.c === n) q[3] += .20; else if (n && !go.c) q[0] -= .20; } /* außen fliegen die Teile ein */ for (let i = 0; i < 6; i++) b[i] += (q[i] - b[i]) * near; b[7] += ((q[2] + q[5]) / 2 - b[7]) * near; }
-  S.mid = [(S.b[0] + S.b[3]) / 2, S.b[4] / 2, S.z]; const kino = kinoNow(); stage.view.swing = kino ? 3.2 : 4.6; car.tfade = S.explode || S.swap || tuning() && !L.lying || !dolly && kino && (ph || intro || S.scan || S.clean) ? 1 : 0; if (S.hero) return heroCam(real, b, hull);
+  S.mid = [(S.b[0] + S.b[3]) / 2, S.b[4] / 2, S.z]; const kino = kinoNow(); stage.view.swing = kino ? 3.2 : 4.6; { const off = !!lent || S.explode || S.swap || tuning() && !L.lying || !dolly && kino && (ph || intro || S.scan || S.clean); car.tfade = off || S.finish ? 1 : 0; tones.tfade = off || !S.finish ? 1 : 0; } if (S.hero) return heroCam(real, b, hull);
   if (stage.photoOn && S.prect) stage.framePhoto(S.place, S.prect, hull, rect, real); else stage.frame(b, S.lift && high || (kino && !dolly ? wide : flat ? flatRect(b) : rect), real, hull);
 }
 /** Von vorn und oben füllt das Möbel die freie Fläche. Rundherum bleibt so viel Platz, dass kein Punkt auf den Farben, der Leiste darüber oder den Modulen liegt. */
@@ -842,11 +900,13 @@ function flatRect(b) {
   if (S.look === 'top' && !S.dims && (S.L || side)) { const free = L.top - L.under, d = b[5] - b[2], o = AWAY - Z; let k = (free - 44) / (d + 2 * o); if (k * o > 44) k = (free - 132) / d; if (k * d < h) { h = Math.max(40, k * d); y = L.under + (free - h) / 2 - rect.y; } }
   return { x: rect.x + x * flat, y: rect.y + y * flat, w: rect.w - 2 * x * flat, h: rect.h + (h - rect.h) * flat };
 }
+/** Beide Karussells stehen in derselben Szene. Zu sehen ist immer nur eins, beim Wechsel kurz beide. */
+const both = { show: k => { const a = car.show(k), b = tones.show(k); return a || b; } };
 function draw(real, still) {
-  const q = S.scan && Math.max(0, S.scan.t) / 1.15, ease = q === null ? 2 : q < 1 ? -.06 + 1.12 * (q * q * (3 - 2 * q)) : 1.2, y = k => 1 - k / innerHeight; const moving = !calm && engine.x.max_speed() > .12; if (!still) car.update(real, L, clock, S.day, S.room); stage.sync(); // erst das Karussell, dann das Möbel: Beide teilen sich die Puffer des Kerns
+  const q = S.scan && Math.max(0, S.scan.t) / 1.15, ease = q === null ? 2 : q < 1 ? -.06 + 1.12 * (q * q * (3 - 2 * q)) : 1.2, y = k => 1 - k / innerHeight; const moving = !calm && engine.x.max_speed() > .12; if (!still) { car.update(real, L, clock, S.day, S.room); if (S.finish || tones.fade < .99) tones.update(real, L, clock, S.day, S.room); } stage.sync(); // erst das Karussell, dann das Möbel: Beide teilen sich die Puffer des Kerns
   document.body.classList.toggle('fetch', stage.waits);
-  stage.render({ day: S.day, room: S.room, hollow: S.gone, lift, dt: real, time: clock, rest: settled, zoom: punch, car: still ? null : car, shutter: moving ? Math.max(.25, slow) / 34 : 0, tint,
-    photo: S.room && !!S.photo, hide: S.hide, solid: S.solid, guide: still ? { grid: 0, ring: 0, r: 1, wave: -9 } : S.guide, scan: ease, scrim: still ? null : [y(L.bottom), y(L.top - (L.phone ? 34 : 70)), .80 * (1 - car.fade) * Math.min(1, car.enter * 2)] });
+  stage.render({ day: S.day, room: S.room, hollow: S.gone, lift, dt: real, time: clock, rest: settled, zoom: punch, car: still ? null : both, shutter: moving ? Math.max(.25, slow) / 34 : 0, tint,
+    photo: S.room && !!S.photo, hide: S.hide, solid: S.solid, guide: still ? { grid: 0, ring: 0, r: 1, wave: -9 } : S.guide, scan: ease, scrim: still ? null : [y(L.bottom), y(L.top - (L.phone ? 34 : 70)), .80 * Math.max((1 - car.fade) * Math.min(1, car.enter * 2), (1 - tones.fade) * Math.min(1, tones.enter * 2))] });
 }
 /** Stehen die Punkte dichter als eine Fingerkuppe, bleiben so viele, wie Platz haben: erst die Enden, dann rund um die letzte Baustelle. Näher heran erscheinen die übrigen, und ein gezogenes Modul findet auch die ausgeblendeten. */
 function thin(pts) {
@@ -858,11 +918,11 @@ const AWAY = .40; // so weit vor oder hinter der Reihe sitzt der Punkt einer Eck
 const gapOf = m => flat ? m + (Math.min(m, 44 / stage.base) - m) * flat : m;
 /** So weit darf das Menü am Modul nach links und rechts, ohne Farben, Ansichten, Zimmer oder die Werkzeuge am Foto zu verdecken */
 function gutter(photo) {
-  const big = desk.matches, a = $('#colors'), t = $('#ptools'), lying = !big && $('#price').offsetLeft > innerWidth / 3, z = big ? photo ? t : S.room ? $('#rooms') : $('#rail') : lying ? $('#price') : photo ? t : null;
-  return [big ? a.offsetLeft + a.offsetWidth + 8 : photo && lying ? t.offsetLeft + t.offsetWidth + 8 : 10, z?.offsetWidth ? z.offsetLeft - 8 : innerWidth - 10];
+  const big = desk.matches, t = $('#ptools'), lying = !big && $('#price').offsetLeft > innerWidth / 3, z = big ? photo ? t : S.room ? $('#rooms') : $('#rail') : lying ? $('#price') : photo ? t : null;
+  return [big ? $('#top').offsetLeft : photo && lying ? t.offsetLeft + t.offsetWidth + 8 : 10, z?.offsetWidth ? z.offsetLeft - 8 : innerWidth - 10];
 }
 function overlay() {
-  const kino = kinoNow(), photo = inPhoto(), off = S.scan || S.explode || S.swap || S.dims && !S.lift || S.hold && clock < 2.2 || kino && !S.lift || !!S.focus || !!dolly && dolly.p < .84 || shop.on || !!S.hero && S.hero.t < .8, box = $('#sockets'), part = partial(); box.classList.toggle('off', off || tuning() && !L.lying); box.classList.toggle('busy', S.adding > 0);
+  const kino = kinoNow(), photo = inPhoto(), off = S.scan || !!lent || S.explode || S.swap || S.finish || S.dims && !S.lift || S.hold && clock < 2.2 || kino && !S.lift || !!S.focus || !!dolly && dolly.p < .84 || shop.on || !!S.hero && S.hero.t < .8, box = $('#sockets'), part = partial(); box.classList.toggle('off', off || tuning() && !L.lying); box.classList.toggle('busy', S.adding > 0);
   // Punkte bleiben auf der Bühne: zwischen Farben und Leiste, quer am Handy links der Bedienung, und neben den Werkzeugen am Foto oder der Zimmerwahl
   const bar = photo ? $('#ptools') : S.room && !L.phone ? $('#rooms') : null, shelf = bar ? bar.offsetTop + bar.offsetHeight + 24 : 0, [lo, hi] = L.lying ? [rect.x - 16, L.right - 22] : L.phone ? [24, innerWidth - 24] : [L.see[0], L.see[2]];
   const pts = S.pts.map(p => {
@@ -910,7 +970,7 @@ function plan() {
 }
 function loop(t) {
   requestAnimationFrame(loop); const raw = prev ? t - prev : 16; if (document.hidden || S.live || theatre?.on) { prev = t; return; }
-  if (shop?.covers) { prev = t; shop.frame(t, raw); return; }
+  if (shop?.covers) { prev = t; shop.frame(t, raw); return; } if (page?.covers) { prev = t; return; }
   if ($('#dlg').open && raw < 45) return; prev = t; const real = Math.min(.05, raw / 1000);
   step(real); cam(real); draw(real); overlay(); if (tour.on) tour.frame(real);
   if (Math.abs(shown - price) > .004) { shown = Math.abs(price - shown) < .6 ? price : damp(shown || price * .6, price, 9, real); $('#priceV').textContent = euro(shown); }
@@ -918,5 +978,5 @@ function loop(t) {
   if (finer) { if (!S.adding || t - finerAt > 3000) { ratio = finer; finer = 0; measure(); } }
   else if (!held && !$('#dlg').open) { const r = sharp.feed(raw, t, ratio); if (r !== ratio) { finer = r; finerAt = t; } }
 }
-window.simpli = { S, tilt, get shop() { return shop; }, get camera() { return camera; }, get cinema() { return cinema(); }, watch, assembly, openShop, closeShop, showPiece, backToShop, get holo() { return holo; }, get dolly() { return dolly; }, set dolly(v) { dolly = v; }, dollyTo, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { held = true; for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
-boot().catch(e => { console.error(e); $('#load').innerHTML = `<b>SIMPLI</b><span>${T('3D startet in diesem Browser nicht. Bitte einmal neu laden.')}</span>`; });
+window.simpli = { S, tilt, get shop() { return shop; }, get camera() { return camera; }, get page() { return page; }, get lent() { return lent; }, get cinema() { return cinema(); }, watch, assembly, openShop, closeShop, showPiece, backToShop, get holo() { return holo; }, get dolly() { return dolly; }, set dolly(v) { dolly = v; }, dollyTo, get stage() { return stage; }, get car() { return car; }, connect, best, load, D, engine: () => engine, step(sec, n = 60) { held = true; for (let t = 0; t < sec; t += 1 / n) { step(1 / n); cam(1 / n); } } };
+boot().catch(e => { console.error(e); $('#load').innerHTML = `<b>SIMPLI</b><span>${T('3D startet in diesem Browser nicht. Bitte einmal neu laden.')}</span>${served ? `<nav class="laws"><a href="impressum/">${T('Impressum')}</a><a href="datenschutz/">${T('Datenschutz')}</a></nav>` : ''}`; });

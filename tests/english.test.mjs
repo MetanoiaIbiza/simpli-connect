@@ -18,7 +18,7 @@ function texts(src) {
   } return l;
 }
 const tidy = s => s.replace(/&nbsp;/g, '\u00a0').replace(/\s+/g, ' ').trim(), page = read('index.html').replace(/^[\s\S]*?<body/, '<body').replace(/<script[\s\S]*$/, '');
-const fixed = [...page.matchAll(/(?:aria-label|title|placeholder|data-drop)="([^"]+)"/g), ...page.matchAll(/>([^<>]+)</g)].map(m => tidy(m[1])).filter(s => /[a-zäöü]{2}/i.test(s) && !/^(SIMPLI|CONNECT)$/.test(s));
+const fixed = [...page.matchAll(/(?:aria-label|title|placeholder|data-drop)="([^"]+)"/g), ...page.matchAll(/>([^<>]+)</g)].map(m => tidy(m[1])).filter(s => /[a-zäöü]{2}/i.test(s) && !/^(SIMPLI|CONNECT|SIMPLI Connect|Deutsch|English|\S+@\S+)$/.test(s)); // Namen und Adressen bleiben
 const used = new Map(); for (const f of readdirSync(new URL('../src/web/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'en.js' && f !== 'i18n.js')) for (const k of texts(read(f))) used.set(k, f);
 const said = new Set(Object.keys(EN).map(tidy));
 

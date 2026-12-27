@@ -17,9 +17,11 @@ test('Lizenzen liegen bei, keine Datei sprengt die Grenze von Cloudflare (25 MiB
   for (const f of ['LIZENZEN.txt', 'lib/MEDIAPIPE-NOTICE.txt', 'schrift/OFL.txt']) here('index.html', f);
   for (const f of readdirSync(home, { recursive: true })) assert.ok(statSync(join(home, f)).size < 25 * 1024 * 1024, f);
 });
-test('Die Website verlinkt die Spiele im Kopf und in der Leiste', () => {
-  for (const f of ['src/web/index.html', 'site/index.html']) assert.equal(readFileSync(join(root, f), 'utf8').match(/<a [^>]*href="spiele\/"/g)?.length, 2, f);
+test('Die Website zeigt die Spiele unter dem Konfigurator, nicht mehr in seinen Leisten', () => {
+  const seite = readFileSync(join(root, 'src/web/page.js'), 'utf8'), ziele = app.find(([f]) => f === 'app/haupt.js')[1].match(/SPRUNG = \{([^}]+)\}/)[1]; assert.doesNotMatch(readFileSync(join(root, 'src/web/index.html'), 'utf8'), /href="spiele\//);
+  const l = [...seite.matchAll(/\['(\w+)', '(\w+)', \d, 'Simpli \w+'/g)]; assert.equal(l.length, 3); for (const [, ziel, bild] of l) { assert.ok(ziele.includes(`${/^\d/.test(ziel) ? `'${ziel}'` : ziel}:`), ziel); assert.ok(existsSync(join(root, `site/spiele/bilder/${bild}.webp`)), bild); }
 });
+test('Impressum und Datenschutz sind auch von den Spielen aus erreichbar, in jeder Sprache', () => { for (const s of ['impressum', 'datenschutz']) assert.equal(html.match(new RegExp(`href="\\.\\./${s}/(#en)?"`, 'g'))?.length, 3, s); });
 test('Alle drei Spiele sind auf der Seite verlinkt, in jeder Sprache mit denselben Texten', async () => {
   const haupt = app.find(([f]) => f === 'app/haupt.js')[1], ziele = haupt.match(/SPRUNG = \{([^}]+)\}/)[1];
   for (const z of ['4d', 'snake']) assert.equal(html.match(new RegExp(`href="#${z}"`, 'g'))?.length, 3, z);
