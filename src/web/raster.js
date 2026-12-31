@@ -4,7 +4,7 @@
 // in dem ein Modul gewählt ist. Landet es, blendet das neue Licht ein. Beim Drehen ändert sich nichts daran, darum rauscht und flackert es nicht.
 // Gebraucht wird das überall, wo die Strahlen fehlen: auf schwächeren Handys, und bis die Strahlen übersetzt sind.
 import * as THREE from 'three';
-import { NA, PANELS, createPanels } from './studiolicht.js'; import { SMALL, mat } from './parts.js';
+import { NA, PANELS, createPanels } from './studiolicht.js'; import { SMALL, mat } from './parts.js'; import { blech, BLECH, FRONTS, FUGE_V, GRIFF } from './blech.js';
 
 /** Rechnet Raster und Bodenkarte. Steht für sich allein, denn der Quelltext geht als Text an den Helfer: Hier darf nichts von außen vorkommen.
  *  M: je Quader drei Halbachsen und die Mitte, C: Farben, lo/n/step: das Raster, lamp: Leuchten, tent: Helligkeit des Zelts unten, ringsum, oben, floor: { lo, n, step } */
@@ -83,17 +83,17 @@ export const RASTER_AT = `uniform sampler2D rF,rG; uniform vec4 rFa,rGa; uniform
   vec3 sheet(sampler2D t,vec4 a,vec2 p){ vec2 q=(p-a.xy)*a.zw, m=smoothstep(0.,.10,min(q,1.-q)); vec3 c=texture2D(t,q).rgb; return mix(vec3(1.),c*c*1.5,m.x*m.y); }
   vec3 rasterAt(vec2 p){ return rN<.001?sheet(rF,rFa,p):rN>.999?sheet(rG,rGa,p):mix(sheet(rF,rFa,p),sheet(rG,rGa,p),rN); }\n`;
 
-const V3 = THREE.Vector3, V4 = THREE.Vector4, TONE = { chrome: [.69, .70, .72], steel: [.44, .46, .50], cast: [.26, .27, .28], foot: [.004, .004, .004] }, solid = n => !SMALL.has(n) && mat(n) !== 'glass' && !/^(conn|cin|cout|clip|gside|gs|gb)/.test(n);
+const V3 = THREE.Vector3, V4 = THREE.Vector4, TONE = { chrome: [.69, .70, .72], steel: [.44, .46, .50], cast: [.26, .27, .28], foot: [.004, .004, .004] }, solid = n => !SMALL.has(n) && !GRIFF.has(n) && mat(n) !== 'glass' && !/^(conn|cin|cout|clip|gside|gs|gb)/.test(n);
 /** cells, sheet: höchste Zahl der Würfel und der Bildpunkte der Bodenkarte. spare: ein zweiter Kern, der das Möbel schon fertig aufstellt, während die Teile noch fliegen */
-export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, mark, dawn, grit, gloss, panels, cells = 45e3, sheet = 16e3 }) {
+export function createRaster({ inst, form, geo, res, wearing, engine, spare, make, ao, sheen, mark, dawn, grit, gloss, panels, cells = 45e3, sheet = 16e3 }) {
   const tex3 = (n, d) => { const t = new THREE.Data3DTexture(d, n[0], n[1], n[2] * 3); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }, tex2 = (n, d) => { const t = new THREE.DataTexture(d, n[0], n[1], THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const none = () => ({ v: tex3([1, 1, 1], new Uint8Array([128, 128, 128, 255, 255, 255, 255, 255, 0, 0, 0, 255])), f: tex2([1, 1], new Uint8Array([208, 208, 208, 255])), va: new V4(0, 0, 0, .03), vb: new V4(1, 1, 1, 0), fa: new V4(0, 0, 1, 1) });
   const F = { rF: { value: null }, rG: { value: null }, rFa: { value: null }, rGa: { value: null }, rN: { value: 0 }, rK: { value: 0 } }, U = { rV: { value: null }, rW: { value: null }, rVa: { value: null }, rVb: { value: null }, rWa: { value: null }, rWb: { value: null }, rN: F.rN, aoT: { value: ao }, sheen: { value: sheen }, mark, dawn, gndC: { value: new V3() }, ...panels.U };
   let old = none(), neu = old, next = null, goal = 1, share = null, loaded = false; const show = () => { U.rV.value = old.v; U.rVa.value = old.va; U.rVb.value = old.vb; U.rW.value = neu.v; U.rWa.value = neu.va; U.rWb.value = neu.vb; F.rF.value = old.f; F.rFa.value = old.fa; F.rG.value = neu.f; F.rGa.value = neu.fa; }, drop = q => { q.v.dispose(); q.f.dispose(); }; show();
 
   // ---------- Materialien ----------
-  const lean = (kind, o = {}) => new THREE.ShaderMaterial({ name: 'Raster ' + kind, defines: { [kind]: 1 }, uniforms: o.color ? { ...U, tone: { value: new V3(...o.color) } } : U, side: o.side || THREE.FrontSide, polygonOffset: !!o.back, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
-    vertexShader: `attribute vec4 aExt; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM;
+  const lean = (kind, o = {}) => new THREE.ShaderMaterial({ name: 'Raster ' + kind, defines: { [kind]: 1 }, uniforms: { ...U, tone: { value: new V3(...o.color) }, ...(kind === 'LACK' ? { res, ...blech(geo, o.name) } : {}) }, side: o.side || THREE.FrontSide, polygonOffset: !!o.back, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
+    vertexShader: (kind === 'LACK' ? 'uniform vec2 res;' + FUGE_V : '') + `attribute vec4 aExt; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM;
       void main(){ mat4 m=modelMatrix;
       #ifdef USE_INSTANCING
         m=m*instanceMatrix; vIns=instanceMatrix[3].xyz;
@@ -102,9 +102,13 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
       #ifdef USE_INSTANCING_COLOR
         vCol=instanceColor;
       #endif
-      vec4 w=m*vec4(position,1.); vW=w.xyz; vLoc=position; vExt=aExt; vAo=vec3(uv,normal.y); vN=vM=mat3(m)*(normal/max(vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)),1e-8)); gl_Position=projectionMatrix*viewMatrix*w; }`,
+      vec3 at=position;
+      #ifdef LACK
+        vBx=vec4(m[0].xyz,normal.z); at=spread(at,-(viewMatrix*(m*vec4(position,1.))).z*2./(projectionMatrix[1][1]*res.y));
+      #endif
+      vec4 w=m*vec4(at,1.); vW=w.xyz; vLoc=at; vExt=aExt; vAo=vec3(uv,normal.y); vN=vM=mat3(m)*(normal/max(vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)),1e-8)); gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: LOOK + PANELS + `uniform sampler2D aoT; uniform vec3 sheen,tone,gndC,dawn; uniform float mark; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM; float sq(float x){ return x*x; }
-      ${kind === 'LACK' ? grit : ''}
+      ${kind === 'LACK' ? BLECH + grit : ''}
       float sees(vec4 a,vec3 d){ return smoothstep(.10,1.,a.w+dot(a.xyz,d)); }
       vec3 around(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01) c=mix(c,gndC,exp(-sq(o.y/-d.y)*.04)*smoothstep(-.01,-.16,d.y)); vec3 e=d; float f=1.; if(d.y<0.){ e=normalize(vec3(d.x,-d.y*.35,d.z)); f=smoothstep(-.62,-.30,d.y); } return c+min(panels(o,e,ru,true)*f,vec3(4.5)); }
       void main(){ vec3 n=normalize(vN), e=normalize(cameraPosition-vW), p=vW, k; if(!gl_FrontFacing) n=-n; float aoV=max(mix(1.,texture2D(aoT,vAo.xy).r,mix(vExt.y,vExt.x,step(.5,vAo.z))),0.), crease=smoothstep(0.,.05,aoV)*mix(1.,aoV,.45), nv=1.-clamp(dot(n,e),0.,1.);
@@ -114,22 +118,34 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
         for(int i=0;i<RAYS;i++){ vec2 h=vec2((float(i)+.5)/float(RAYS),fract(float(i)*.618034+.309))*2.-1.; h=sign(h)*(1.-sqrt(1.-abs(h))); vec3 m=normalize(n+nx*h.x+ny*h.y); if(dot(m,e)<.02) m=normalize(m+e*(.04-dot(m,e))); vec3 d=reflect(-e,m); s+=mix(near,around(p,d,ru),sees(a,d)); }
         vec3 col=tone; k=s/float(RAYS)*col; crease=mix(crease,1.,smoothstep(.15,.9,lx+ly));
       #else
-        vec3 E=tentAt(n,false)*open+c.rgb*(1.-open), col=vCol*tone, N=n; float v[7]; v[0]=b.x; v[1]=b.y; v[2]=b.z; v[3]=b.w; v[4]=b.z; v[5]=c.w; v[6]=0.; vec3 E0=E; for(int i=0;i<6;i++) if(aK[i].y>0.&&v[i]>.004) E+=aC[i]*(lampE(i,p,n)*v[i]);
+        vec3 E=tentAt(n,false)*open+c.rgb*(1.-open), col=vCol*tone, N=n; float v[7]; v[0]=b.x; v[1]=b.y; v[2]=b.z; v[3]=b.w; v[4]=b.z; v[5]=c.w; v[6]=0.; float bar=0.;
+      #ifdef LACK
+        vec2 q; vec3 X,Y; bool held=barNear(vLoc,n,q,X,Y); if(held){ E*=1.-barDim(q); for(int i=0;i<6;i++) if(aK[i].y>0.&&v[i]>.004) v[i]*=1.-barLamp(i,p,q,X,Y,n); } // Schatten des Griffs, siehe blech.js
+      #endif
+        vec3 E0=E; for(int i=0;i<6;i++) if(aK[i].y>0.&&v[i]>.004) E+=aC[i]*(lampE(i,p,n)*v[i]);
         if(dawn.z>0.) E=max(E,E0+vec3(1.,.92,.79)*(dawn.z*(1.-smoothstep(dawn.x,dawn.y,-(viewMatrix*vec4(vW,1.)).z))*max(dot((viewMatrix*vec4(n,0.)).xyz,vec3(-.298,.596,.745)),0.))); // Startlicht, siehe scene.js
         float ru=${(gloss * gloss * 1.35).toFixed(4)}, F=.04+.62*sq(sq(nv))*nv;
       #ifdef LACK
         { float fw=length(fwidth(vLoc)); vec3 kn=grit(vLoc*1100.)*.006*exp(-sq(fw*1100.)*3.)+peel(PT*vLoc*200.)*PT*.0068*exp(-sq(fw*200.)*3.)+grit(vLoc*80.)*.0020+sin(vIns*vec3(7.1,9.3,5.7)+vIns.zxy*5.)*.005; N=normalize(n+kn); E*=1.+dot(kn,vec3(.4,.7,.3));
           float g=log2(max(fw,1e-5)*.9), z=exp2(-floor(g)), t=dot(mix(grit(vLoc*z),grit(vLoc*z*.5),fract(g)),vec3(.6))*smoothstep(.15,.75,1.-nv); E*=1.+t*.05; F*=1.+t*.17; }
       #endif
-        vec3 r=reflect(-e,N); float rv=sees(a,r); vec3 S=min(panels(p,r,ru,false),vec3(3.))*rv+mix(c.rgb,tentAt(r,false),rv); k=col*E+S*F*shiny;
+        vec3 r=reflect(-e,N); float rv=sees(a,r);
+      #ifdef LACK
+        if(held) bar=barHide(q,vec3(dot(r,X),dot(r,Y),dot(r,n)),vec3(.24,0.,0.),vec3(0.,.24,0.)); // er spiegelt sich weich im Lack
       #endif
-        k*=crease; float fr=sq(nv); k+=vExt.z*(.10+.9*fr)*(col*.5+.5)*.55;
+       vec3 S=min(panels(p,r,ru,false),vec3(3.))*rv+mix(c.rgb,tentAt(r,false),rv); k=col*E+S*F*shiny*(1.-.7*bar);
+      #endif
+        k*=crease;
+      #ifdef LACK
+        k*=seam(vLoc);
+      #endif
+        float fr=sq(nv); k+=vExt.z*(.10+.9*fr)*(col*.5+.5)*.55;
         { float sd=(dot(vW,vec3(1.,.42,.55))-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-sq((sd-2.6)/.5)); k+=sb*sheen.z*.4*(.35+.65*fr)*(col*.75+.25)*aoV; }
         k*=1.-mark*(1.-smoothstep(.02,.16,vExt.z)); gl_FragColor=vec4(min(k,vec3(2.4)),1.); }`.replaceAll('RAYS', '5').replace('*shiny', kind === 'MATT' ? '*.6' : '') });
-  const mats = { paint: lean('LACK', { color: [1, 1, 1] }), chrome: lean('CHROM', { color: TONE.chrome }), steel: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide }), inlay: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide, back: true }), foot: lean('MATT', { color: TONE.foot, side: THREE.DoubleSide }) }; mats.cast = mats.chrome;
+  const mats = { ...Object.fromEntries(FRONTS.map(name => [name, lean('LACK', { color: [1, 1, 1], name })])), paint: lean('LACK', { color: [1, 1, 1] }), chrome: lean('CHROM', { color: TONE.chrome }), steel: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide }), inlay: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide, back: true }), foot: lean('MATT', { color: TONE.foot, side: THREE.DoubleSide }) }; mats.cast = mats.chrome; const worn = n => mats[n] || mats[mat(n)];
   const names = inst.map(m => m.userData.name), firm = names.map(solid); let asked = null, ready = false, refused = false;
   /** Programme im Hintergrund übersetzen. Gibt eine Frage zurück: Sind sie so weit? */
-  function ask(cam, main, scene) { if (asked) return asked; const seen = new Set(), l = []; inst.forEach((m, k) => { const q = mats[mat(names[k])], id = q && q.name + !!m.instanceColor; if (!q || seen.has(id)) return; seen.add(id); const d = new THREE.InstancedMesh(m.geometry, q, 1); d.instanceColor = m.instanceColor; l.push(d); }); const f = make(l, cam, main, scene); return asked = () => { if (!ready && !refused && f()) { if (f.fine()) ready = true; else refused = true; } return ready || refused; }; }
+  function ask(cam, main, scene) { if (asked) return asked; const seen = new Set(), l = []; inst.forEach((m, k) => { const q = worn(names[k]), id = q && q.name + !!m.instanceColor; if (!q || seen.has(id)) return; seen.add(id); const d = new THREE.InstancedMesh(m.geometry, q, 1); d.instanceColor = m.instanceColor; l.push(d); }); const f = make(l, cam, main, scene); return asked = () => { if (!ready && !refused && f()) { if (f.fine()) ready = true; else refused = true; } return ready || refused; }; }
 
   // ---------- Aufträge ----------
   const lampsOf = P => { const u = P.U, out = []; for (let i = 0; i < NA - 1; i++) { const k = u.aK.value[i], c = u.aC.value[i], N = u.aN.value[i]; out.push(...u.aP.value[i].toArray(), ...u.aU.value[i].toArray(), ...u.aV.value[i].toArray(), N.x, N.y, N.z, N.w, k.y * N.w * .3183 * (1 + (k.x - 1) * .33) * (c.x + c.y + c.z) / 3, 0, 0); } return new Float32Array(out); };
@@ -171,7 +187,7 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
     return ready && loaded;
   }
   return { F, ask, step, get ready() { return ready; }, get refused() { return refused; }, get busy() { return !!(busy || next || plan) || F.rN.value < .995; }, get loaded() { return loaded; }, get stats() { return { cells: neu.vb.toArray().slice(0, 3), step: neu.va.w, blend: F.rN.value, busy: !!busy, worker: !!worker }; },
-    /** Materialien fürs Hauptbild tauschen und wieder zurück */ wear(on) { inst.forEach((m, k) => { const q = mat(names[k]); if (mats[q]) m.material = on ? mats[q] : M[q]; }); },
+    /** Materialien fürs Hauptbild tauschen und wieder zurück */ wear(on) { inst.forEach((m, k) => { const q = worn(names[k]); if (q) m.material = on ? q : wearing(names[k]); }); },
     /** Möbel und Kamera sind zusammen um dz gerückt */ move(dz) { for (const q of new Set([old, neu, next])) if (q) { q.va.z += dz; q.fa.y += dz; } if (busy) busy.dz += dz; },
     /** Nach einem Verlust des Grafikspeichers */ reset() { asked = null; ready = refused = false; } };
 }

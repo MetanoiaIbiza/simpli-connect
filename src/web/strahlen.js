@@ -3,7 +3,7 @@
 // zufällige Richtung, bei Lack einer in Spiegelrichtung. Das Ergebnis sammelt sich über die Bilder und wird dort geglättet, wo es noch rauscht.
 // Chrom verfolgt seine Spiegelbilder selbst, in voller Schärfe. Ohne passende Grafikkarte bleibt alles beim Licht aus scene.js und rooms.js.
 import * as THREE from 'three';
-import { tempo } from './tempo.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js'; import { toneOf } from './stock.js';
+import { tempo } from './tempo.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js'; import { toneOf } from './stock.js'; import { GRIFF } from './blech.js';
 
 /** Rauheit des Lacks im Studio: So weich spiegelt Pulverlack auf den Vorlagenfotos */
 export const GLANZ = .26;
@@ -66,7 +66,7 @@ const TRACE = `precision highp int; layout(location=0) out uvec4 oP; uniform sam
     #ifdef RAUM
       bool sh=c.w>1.9&&c.w<2.1; // Wand und Boden: Dieselben Strahlen einmal mit Möbeln (E) und einmal ohne (S). Das Verhältnis der beiden ändert das Licht des leeren Zimmers, siehe rooms.js
     #else
-      bool fl=c.w>2.2&&c.w<2.8;
+      bool fl=c.w>2.2&&c.w<2.8; if(gl) off=7; // den Schatten der Griffe rechnet der Lack selbst, ohne Rauschen (blech.js)
     #endif
     for(int i=0;i<spp*3;i++){ int k=i%3, q=i/3; vec3 h=rnd(i), d, f=vec3(0.); float far=1e3;
       if(k==0){ // ein Strahl zu einer Stelle im Fenster oder auf einer Leuchte, nach Beitrag ausgewählt
@@ -79,13 +79,13 @@ const TRACE = `precision highp int; layout(location=0) out uvec4 oP; uniform sam
         #else
           // Wie hell es ohne Schatten wäre, steht fest. Der Strahl klärt nur, ob die Leuchte zu sehen ist: Es rauscht also höchstens im Halbschatten
           float W=0., v[${NA}]; for(int j=0;j<${NA};j++){ v[j]=aK[j].y<=0.?0.:lampE(j,P,N); f+=aC[j]*v[j]; v[j]*=dot(aC[j],vec3(.3,.5,.2)); W+=v[j]; } if(W<=0.) continue; if(fl) S+=f;
-          float r=h.z*W; int j=0; for(;j<${NA-1};j++){ if(r<v[j]) break; r-=v[j]; } vec3 to=vec3(0.,1.,0.); float best=-1.; for(int q=0;q<2;q++){ vec2 u=fract(h.xy+float(q)*vec2(.7548777,.5698403))*2.-1.; vec3 l=aP[j]+aU[j]*u.x+aV[j]*u.y-o; float r2=dot(l,l), m=max(dot(N,l),0.)*max(-dot(aN[j].xyz,l),0.)/(r2*r2); if(q==0||fract(h.z*97.3)*(best+m)<m){ to=l; } best=q==0?m:best+m; }
+          float r=h.z*W; int j=0; for(;j<${NA-1};j++){ if(r<v[j]) break; r-=v[j]; } r/=max(v[j],1e-9); /* der Rest der Auswahl ist wieder gleichmäßig verteilt: So rauscht der Halbschatten nur ein Drittel so stark wie mit einer neuen Zufallszahl */ vec3 to=vec3(0.,1.,0.); float best=-1.; for(int q=0;q<2;q++){ vec2 u=fract(h.xy+float(q)*vec2(.7548777,.5698403))*2.-1.; vec3 l=aP[j]+aU[j]*u.x+aV[j]*u.y-o; float r2=dot(l,l), m=max(dot(N,l),0.)*max(-dot(aN[j].xyz,l),0.)/(r2*r2); if(q==0||r*(best+m)<m){ to=l; } best=q==0?m:best+m; }
           if(dot(N,to)<=0.) continue; far=length(to); d=to/far; far-=.02;
         #endif
       } else if(k==1){ float r=sqrt(h.x), a=h.y*6.2832; d=normalize(T*(r*cos(a))+B*(r*sin(a))+N*sqrt(max(1.-h.x,1e-4))); }
       else { if(!gl) continue; // sichtbare Mikroflächen des Lacks (GGX)
         float a=ru*ru; vec3 v=normalize(vec3(a*dot(V,T),a*dot(V,B),max(dot(V,N),.02))); vec3 t1=v.z<.9999?normalize(cross(vec3(0.,0.,1.),v)):vec3(1.,0.,0.), t2=cross(v,t1); float r=sqrt(h.x), p=h.y*6.2832, x=r*cos(p), y=r*sin(p), s=.5*(1.+v.z); y=(1.-s)*sqrt(max(0.,1.-x*x))+s*y; vec3 m=x*t1+y*t2+sqrt(max(0.,1.-x*x-y*y))*v; m=normalize(vec3(a*m.x,a*m.y,max(m.z,0.))); d=reflect(-V,T*m.x+B*m.y+N*m.z); if(dot(d,N)<.01) d=normalize(d-N*(dot(d,N)-.02)); }
-      float t=walk(o,d,far,k==0,off,h.z); vec3 L;
+      float t=walk(o,d,far,k==0,k==2&&off==7?0:off,h.z); vec3 L;
       
       #ifdef RAUM
         if(sh){ if(k==0){ S+=f; if(t>=far) E+=f; continue; } bool hit=wkM>=0.; vec3 wn=wkN, wc=wkC; L=min(rest(o,d,false,0.),vec3(9.)); S+=L; E+=hit?min(skin(o+d*t,wn,wc,t,d),vec3(9.)):L; continue; }
@@ -199,14 +199,14 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   const forms = {}, form = n => forms[n] ||= solidsOf(geo[n]), A9 = new Float32Array(9), KIND = { chrome: [.69, .70, .72, 1], steel: [.44, .46, .50, 0], cast: [.26, .27, .28, 0], foot: [.004, .004, .004, 0] };
   const names = inst.map(m => m.userData.name), solid = inst.map((m, k) => !SMALL.has(names[k]) && mat(names[k]) !== 'glass' && !/^(conn|cin|cout|clip|gside|gs|gb)/.test(names[k]));
   const was = inst.map(() => ({ n: -1, m: null, c: null })); let props = [], propsAt = '';
-  /** Hat sich ein Teil bewegt oder die Farbe gewechselt? */
-  function changed() { let any = false; inst.forEach((m, k) => { if (!solid[k]) return; const w = was[k], n = m.count, a = m.instanceMatrix.array, c = m.instanceColor?.array; let same = w.n === n; if (same) for (let i = 0; i < n * 16; i++) if (w.m[i] !== a[i]) { same = false; break; } if (same && c) for (let i = 0; i < n * 3; i++) if (w.c[i] !== c[i]) { same = false; break; } if (!same) { any = true; w.n = n; w.m = a.slice(0, n * 16); w.c = c?.slice(0, n * 3); } }); return any; }
+  /** Hat sich ein Teil bewegt oder die Farbe gewechselt? Federn klingen aus, ohne je ganz bei null zu sein (1e-28 m). Erst ab einem Hundertstel Millimeter gilt etwas als bewegt, sonst sammelt das Licht nie mehr als zwölf Bilder und bleibt fleckig. */
+  function changed() { let any = false; inst.forEach((m, k) => { if (!solid[k]) return; const w = was[k], n = m.count, a = m.instanceMatrix.array, c = m.instanceColor?.array; let same = w.n === n; if (same) for (let i = 0; i < n * 16; i++) if (Math.abs(w.m[i] - a[i]) > 1e-5) { same = false; break; } if (same && c) for (let i = 0; i < n * 3; i++) if (Math.abs(w.c[i] - c[i]) > 1e-4) { same = false; break; } if (!same) { any = true; w.n = n; w.m = a.slice(0, n * 16); w.c = c?.slice(0, n * 3); } }); return any; }
   function collect(room, day) {
     np = nn = 0; const q = new V3(), put = (e, o, x, tint, metal, leaf, group) => { // e: Körper, x: Matrix ab Stelle o
       const [a, b, c] = e.type ? [(e.axis + 1) % 3, e.axis, (e.axis + 2) % 3] : [0, 1, 2]; [a, b, c].forEach((s, k) => { A9[k * 3] = x[o + s * 4] * e.h[s]; A9[k * 3 + 1] = x[o + s * 4 + 1] * e.h[s]; A9[k * 3 + 2] = x[o + s * 4 + 2] * e.h[s]; });
       q.set(x[o] * e.m[0] + x[o + 4] * e.m[1] + x[o + 8] * e.m[2] + x[o + 12], x[o + 1] * e.m[0] + x[o + 5] * e.m[1] + x[o + 9] * e.m[2] + x[o + 13], x[o + 2] * e.m[0] + x[o + 6] * e.m[1] + x[o + 10] * e.m[2] + x[o + 14]); body(q.x, q.y, q.z, A9, e.type, tint[0], tint[1], tint[2], metal, leaf, group); };
     if (room) for (const [o, group, list] of props) { if (!list || !o.visible || (o.userData.gone || 0) > .5 || group === 6 && !day) continue; o.updateWorldMatrix(true, false); for (const e of list) put(e, 0, o.matrixWorld.elements, e.c, 0, e.leaf ? 1 : 0, group); }
-    for (let pass = 0; pass < 2; pass++) inst.forEach((m, k) => { if (!solid[k]) return; const kind = mat(names[k]), x = m.instanceMatrix.array, c = m.instanceColor?.array, t = KIND[kind]; if ((kind === 'paint' || kind === 'steel') !== !pass) return; for (let i = 0; i < m.count; i++) for (const e of form(names[k])) put(e, i * 16, x, t || [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]], t ? t[3] : 0, 0, 0); });
+    for (let pass = 0; pass < 2; pass++) inst.forEach((m, k) => { if (!solid[k]) return; const kind = mat(names[k]), x = m.instanceMatrix.array, c = m.instanceColor?.array, t = KIND[kind]; if ((kind === 'paint' || kind === 'steel') !== !pass) return; for (let i = 0; i < m.count; i++) for (const e of form(names[k])) put(e, i * 16, x, t || [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]], t ? t[3] : 0, 0, GRIFF.has(names[k]) ? 7 : 0); });
     for (let i = 0; i < np; i++) ids[i] = i; if (np) split(0, np); tree.needsUpdate = true; U.nB.value = nn;
   }
   /** Einrichtung in Quader fassen, höchstens ms je Bild, damit nichts stockt. Gibt zurück, ob alles gefasst ist. Lampen kommen erst dran, wenn layout() Stange und Fuß an ihren Platz gestellt hat */

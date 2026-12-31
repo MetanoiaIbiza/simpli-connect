@@ -38,17 +38,17 @@ export function createPanels() {
   function place(b, yaw, pitch, day, dt) {
     const f = [b[0], b[3], b[4], Math.max(.19, b[5] || 0, b[6] || 0)]; hull ||= f; hull = hull.map((x, i) => damp(x, f[i], 5, dt)); dayV = day; const [x0, x1, top, front] = hull, hx = (x0 + x1) / 2, W = (x1 - x0) / 2, s = Math.max(.8, top, Math.min(W, 2) * .75) / .8, mid = top * .55, lerp = (a, c) => a + (c - a) * day;
     // Hauptlicht: große Softbox schräg oben vor dem Möbel. Darum ist es oben heller als unten, und die Rohre bekommen oben eine klare weiße Kante
-    set(0, [hx + .40 * s, top + 1.75 * s, front + 1.45 * s], [hx, mid * .7, front - .1], Math.max(1.1 * s, W * .8), .45 * s, [1, .972, .925], [.22, 1, .55, lerp(1, .5)], lerp(.50, .46), [hx, top * .55, front], [0, 0, 1]);
+    set(0, [hx + .40 * s, top + 1.75 * s, front + 1.45 * s], [hx, mid * .7, front - .1], Math.max(1.1 * s, W * .8), .45 * s, [1, .972, .925], [.22, 1, .55, lerp(1, .8)], lerp(.56, .58), [hx, top * .55, front], [0, 0, 1]);
     // schmale Leuchte dicht hinter dem Möbel: Sie zeichnet die Oberkante nach
-    set(1, [hx, top + 1.65 * s, -1.45 * s], [hx, top * .9, 0], W + .9 * s, .13 * s, [1, .97, .925], [.35, 1, lerp(.18, .5), lerp(1, .5)], lerp(.32, .40), [hx, top, 0], [0, 1, 0]);
-    set(2, [x0 - 3.3 * s, 1.65 * s, front + 1.05 * s], [x0 * .7, mid * .5, front], .72 * s, 1.0 * s, [1, .972, .925], [.3, 1, .7, lerp(1, .6)], lerp(.24, .30), [x0, mid, 0], [-1, 0, 0]);
-    set(3, [x1 + 2.1 * s, 1.2 * s, front + .75 * s], [x1, mid, 0], .17 * s, 1.15 * s, [.92, .96, 1], [.35, 1, .7, lerp(1, .6)], lerp(.27, .26), [x1, mid, 0], [1, 0, 0]);
+    set(1, [hx, top + 1.65 * s, -1.45 * s], [hx, top * .9, 0], W + .9 * s, .13 * s, [1, .97, .925], [.35, 1, lerp(.18, .5), lerp(1, .8)], lerp(.32, .46), [hx, top, 0], [0, 1, 0]);
+    set(2, [x0 - 3.3 * s, 1.65 * s, front + 1.05 * s], [x0 * .7, mid * .5, front], .72 * s, 1.0 * s, [1, .972, .925], [.3, 1, .7, lerp(1, .8)], lerp(.24, .38), [x0, mid, 0], [-1, 0, 0]);
+    set(3, [x1 + 2.1 * s, 1.2 * s, front + .75 * s], [x1, mid, 0], .17 * s, 1.15 * s, [.92, .96, 1], [.35, 1, .7, lerp(1, .8)], lerp(.27, .30), [x1, mid, 0], [1, 0, 0]);
     set(4, [x0 - 2.1 * s, 1.2 * s, front + 1.4 * s], [x0, mid, 0], .10 * s, 1.15 * s, [1, .95, .88], [.35, 1, .5, lerp(.9, .5)], lerp(.02, .05), [x0, mid, 0], [-1, 0, 0]);
     set(5, [hx, top + .9 * s, -2.9 * s], [hx, mid, -.19], Math.max(1.1, W * .8), .5 * s, [.90, .95, 1], [.4, 1, lerp(.15, .5), .6], lerp(.40, .34), [hx, mid, -.19], [0, 0, -1]);
     // Der helle Schein auf den Fronten: eine kleine Leuchte wie ein Fenster, die nur gespiegelt zu sehen ist. Sie wandert langsamer mit als die Kamera, darum gleitet der Glanz beim Drehen über den Lack
     const a = Math.max(-1.25, Math.min(1.25, -yaw * .72 + .19)), r = 3.6 * s, y = Math.max(.25, mid - Math.sin(Math.min(pitch, .5)) * r * .55 + .25 * s);
-    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .52 * s, .46 * s, [1, .952, .87], [.25, 0, 1, .30], lerp(5.6, 6));
-    const T = U.tent.value; T[0].set(.020, .020, .021).lerp(t.set(.42, .415, .40), day); T[1].set(.022, .025, .031).lerp(t.set(.50, .50, .495), day); T[2].set(.060, .066, .076).lerp(t.set(.60, .60, .60), day); U.tentM.value.set(lerp(.75, .52), lerp(.45, .56), lerp(.30, .26)); U.tentG.value = lerp(.9, .62); U.tentL.value = lerp(.17, .12); U.beton.value.set(lerp(1.02, 1), lerp(1.0, 1), lerp(.97, 1)).multiplyScalar(lerp(.050, .72));
+    set(6, [hx + Math.sin(a) * r, y, front + Math.cos(a) * r], [hx, mid, front], .52 * s, .46 * s, [1, .952, .87], [.25, 0, 1, .30], lerp(6.4, 6));
+    const T = U.tent.value; T[0].set(.020, .020, .021).lerp(t.set(.30, .295, .285), day); T[1].set(.022, .025, .031).lerp(t.set(.40, .40, .395), day); T[2].set(.060, .066, .076).lerp(t.set(.50, .50, .50), day); U.tentM.value.set(lerp(.75, .34), lerp(.45, .66), lerp(.30, .34)); U.tentG.value = lerp(.9, .62); U.tentL.value = lerp(.17, .12); U.beton.value.set(lerp(1.02, 1), lerp(1.0, 1), lerp(.97, 1)).multiplyScalar(lerp(.050, .62));
   }
   return { U, place, move(dz) { if (hull) hull[3] += dz; }, get hull() { return hull; }, reset() { hull = null; } };
 }
