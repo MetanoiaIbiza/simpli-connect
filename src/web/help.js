@@ -39,7 +39,7 @@ export const steps = touch => ({
   pick: { name: T('Modul wählen'), text: T('Blättere durch die Reihe und wechsle zwischen 80 und 40 cm, Ecken und Extras. Die Lupe zeigt alles auf einmal.') },
   dock: { name: T('Modul ansetzen'), text: touch ? T('Tipp auf den leuchtenden Punkt. Das Modul fliegt genau an diese Stelle.') : T('Klick auf den leuchtenden Punkt. Das Modul fliegt genau an diese Stelle.') },
   edit: { name: T('Modul ändern'), text: touch ? T('Tipp ein Modul an deinem Möbel an.') : T('Klick ein Modul an deinem Möbel an.'), more: T('Hier öffnest, tauschst oder entfernst du es. Auch die Breite lässt sich ändern.') },
-  color: { name: T('Material wählen'), text: T('Unter „Material“ liegen alle Farben und Gläser. Sie gelten für das ganze Möbel oder nur für das gewählte Modul.') },
+  color: { name: T('Material wählen'), text: T('„Material“ öffnet einen Ring aus allen Farben und Gläsern. Was vorn steht, gilt für das ganze Möbel oder das gewählte Modul.') },
   view: { name: T('Genau ansehen'), text: T('Hier stehen die Maße, alle Einzelteile und dein Möbel im Raum, auf Wunsch in deinem eigenen Zimmer.') },
   cart: { name: T('Preis und Warenkorb'), text: T('Der Preis rechnet bei jedem Handgriff mit. Im Warenkorb findest du die Stückliste.') },
 });

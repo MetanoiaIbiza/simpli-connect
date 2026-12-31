@@ -120,7 +120,7 @@ struct Part {
   V3 pp; bool seen;                                 // Lage im letzten Bild, für die Bewegungsunschärfe
   float ex, sep, fix, sl, sr;                       // zerlegt, Kleinteile abgehoben, Fortschritt des Verschraubens, Schraube links und rechts
   Q hq2; float flip;                                // Seitenwand dreht sich um, sobald ein Nachbar andockt
-  V3 arm, in, out; u8 kit, spare, foot, was; float fw; bool lead, swap;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), Füße, die vorigen und Zeit bis zum fertigen Wechsel, meldet das Andocken, löst eine andere ab
+  V3 arm, in, out; u8 kit, spare, foot, was; float fw; bool lead, swap, dealt;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), Füße, die vorigen und Zeit bis zum fertigen Wechsel, meldet das Andocken, löst eine andere ab. dealt: kommt aus dem Karussell
 };
 /** Eine gerade Reihe von Spalten: from bis vor to, t Vierteldrehungen, left: links der Grundreihe. X: linker Rand in der Abwicklung, (x, z): derselbe Punkt im Raum */
 struct Run { short from, to; u8 t, left; float X, x, z; };
@@ -288,7 +288,7 @@ static void stiffen() {
 }
 
 static void launch(Part &p, V3 from, Q fq, float s, V3 cloud, Q cloudq, float tc, float ts, float td) {
-  p.state = FLY; p.t = 0; p.p0 = from; p.q0 = fq; p.s0 = s; p.p1 = cloud; p.q1 = cloudq; p.tc = tc; p.ts = ts; p.td = td;
+  p.state = FLY; p.t = 0; p.p0 = from; p.q0 = fq; p.s0 = s; p.p1 = cloud; p.q1 = cloudq; p.tc = tc; p.ts = ts; p.td = td; p.dealt = false;
   p.off = p.vel = {0, 0, 0}; p.cq = fq; p.cs = s; p.cp = from + rot(mul(fq, conj(p.hq)), p.arm) * s;
 }
 
@@ -436,7 +436,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   int free = 0; auto fresh = [&]() { while (free < MAXP && parts[free].alive) free++; if (free >= MAXP) return false; if (free >= nparts) nparts = free + 1; parts[free] = Part(); parts[free].alive = true; parts[free].foot = parts[free].was = (u8)feet; return true; };
   auto cap = [](Part &p, const Slot &s, const Part &q) { // Kappe auf dem Ende q einer Leiter: Sie gehört sofort dazu und macht jede Bewegung mit
     p.type = P_CAP; p.row = s.row; p.col = s.col; p.sub = s.sub; p.wing = s.wing; p.kit = q.kit; p.in = q.in; p.home = s.p; p.hq = s.q; p.cq = q.cq; p.cs = q.cs; p.cp = q.cp + rot(mul(q.cq, conj(q.hq)), s.p - q.home) * q.cs; p.rgb = paint(0);
-    p.state = q.state; p.t = q.t; p.tc = q.tc; p.ts = q.ts; p.td = q.td; p.p0 = q.p0; p.p1 = q.p1; p.q0 = q.q0; p.q1 = q.q1; p.s0 = q.s0; p.off = q.off; p.vel = q.vel; p.seedv = q.seedv; p.arm = q.arm + (s.p - q.home); seat(p);
+    p.state = q.state; p.t = q.t; p.tc = q.tc; p.ts = q.ts; p.td = q.td; p.p0 = q.p0; p.p1 = q.p1; p.q0 = q.q0; p.q1 = q.q1; p.s0 = q.s0; p.off = q.off; p.vel = q.vel; p.seedv = q.seedv; p.dealt = q.dealt; p.arm = q.arm + (s.p - q.home); seat(p);
   };
   for (int i = 0; i < nslots; i++) {
     Slot &s = slots[i]; bool lad = ladder(s.type), flies = lad && (match[i] < 0 || parts[match[i]].group == 200); float ord = ORDER[s.type]; const Rig &g = rigs[flies ? rigOf[i] : 0]; V3 aim = flies ? g.hub : s.p; // aim: Ziel des Drehpunkts
@@ -470,7 +470,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
     if (mode == 3) { p.state = REST; seat(p); continue; }
     if (mode == 0) {
       V3 rim = aim - cc; float fit = 1; if (lad) { rim.y = 0; fit = g.fit; } // im Karussell ist das Modul eine Ebene hoch, größere Leitern wachsen beim Losfliegen auf ihr Maß
-      launch(p, O + rot(oq, rim) * os, mul(oq, s.q), os * fit, cloud, cq, .58f + j * .16f, .92f + ord * .15f + j * .07f, .40f);
+      launch(p, O + rot(oq, rim) * os, mul(oq, s.q), os * fit, cloud, cq, .58f + j * .16f, .92f + ord * .15f + j * .07f, .40f); p.dealt = true;
     } else {
       // Einflug von außerhalb des Bildes, waagerecht nach der Seite des Bauteils
       float far = mode == 1 ? 3.4f : 1.2f, sd = rel.x + (j - .5f) * .5f > 0 ? 1.f : -1.f;
@@ -487,6 +487,14 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
     V3 d = parts[i].home - cc; float l = len(d) + .15f, f = .55f / (l * l + .35f); V3 o = outward(parts[i]);
     parts[i].vel = parts[i].vel + V3{d.x / l, d.y / l * .5f, d.z / l} * f + o * (f * .5f);
   }
+}
+
+/** Was aus dem Karussell abhebt, hängt zuerst am Bild und nicht an der Welt: Dreht oder fährt die Kamera, wandert sein Startpunkt mit.
+ *  io[0..2] Versatz, io[3..6] Drehung seit dem letzten Bild. Rückgabe: Zahl der Teile, für die das noch gilt. */
+EXPORT(carry) int carry() {
+  V3 d{io[0], io[1], io[2]}; Q r{io[3], io[4], io[5], io[6]}; int n = 0;
+  for (int i = 0; i < nparts; i++) { Part &p = parts[i]; if (!p.alive || p.state != FLY || !p.dealt || p.t >= p.tc) continue; n++; p.p0 = rot(r, p.p0) + d; p.q0 = mul(r, p.q0); }
+  return n;
 }
 
 EXPORT(set_targets) void set_targets(float explode, float hover) { explodeT = explode; hoverT = hover; }

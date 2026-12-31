@@ -85,10 +85,10 @@ export const RASTER_AT = `uniform sampler2D rF,rG; uniform vec4 rFa,rGa; uniform
 
 const V3 = THREE.Vector3, V4 = THREE.Vector4, TONE = { chrome: [.69, .70, .72], steel: [.44, .46, .50], cast: [.26, .27, .28], foot: [.004, .004, .004] }, solid = n => !SMALL.has(n) && mat(n) !== 'glass' && !/^(conn|cin|cout|clip|gside|gs|gb)/.test(n);
 /** cells, sheet: höchste Zahl der Würfel und der Bildpunkte der Bodenkarte. spare: ein zweiter Kern, der das Möbel schon fertig aufstellt, während die Teile noch fliegen */
-export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, mark, grit, gloss, panels, cells = 45e3, sheet = 16e3 }) {
+export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, mark, dawn, grit, gloss, panels, cells = 45e3, sheet = 16e3 }) {
   const tex3 = (n, d) => { const t = new THREE.Data3DTexture(d, n[0], n[1], n[2] * 3); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }, tex2 = (n, d) => { const t = new THREE.DataTexture(d, n[0], n[1], THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const none = () => ({ v: tex3([1, 1, 1], new Uint8Array([128, 128, 128, 255, 255, 255, 255, 255, 0, 0, 0, 255])), f: tex2([1, 1], new Uint8Array([208, 208, 208, 255])), va: new V4(0, 0, 0, .03), vb: new V4(1, 1, 1, 0), fa: new V4(0, 0, 1, 1) });
-  const F = { rF: { value: null }, rG: { value: null }, rFa: { value: null }, rGa: { value: null }, rN: { value: 0 }, rK: { value: 0 } }, U = { rV: { value: null }, rW: { value: null }, rVa: { value: null }, rVb: { value: null }, rWa: { value: null }, rWb: { value: null }, rN: F.rN, aoT: { value: ao }, sheen: { value: sheen }, mark, gndC: { value: new V3() }, ...panels.U };
+  const F = { rF: { value: null }, rG: { value: null }, rFa: { value: null }, rGa: { value: null }, rN: { value: 0 }, rK: { value: 0 } }, U = { rV: { value: null }, rW: { value: null }, rVa: { value: null }, rVb: { value: null }, rWa: { value: null }, rWb: { value: null }, rN: F.rN, aoT: { value: ao }, sheen: { value: sheen }, mark, dawn, gndC: { value: new V3() }, ...panels.U };
   let old = none(), neu = old, next = null, goal = 1, share = null, loaded = false; const show = () => { U.rV.value = old.v; U.rVa.value = old.va; U.rVb.value = old.vb; U.rW.value = neu.v; U.rWa.value = neu.va; U.rWb.value = neu.vb; F.rF.value = old.f; F.rFa.value = old.fa; F.rG.value = neu.f; F.rGa.value = neu.fa; }, drop = q => { q.v.dispose(); q.f.dispose(); }; show();
 
   // ---------- Materialien ----------
@@ -103,7 +103,7 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
         vCol=instanceColor;
       #endif
       vec4 w=m*vec4(position,1.); vW=w.xyz; vLoc=position; vExt=aExt; vAo=vec3(uv,normal.y); vN=vM=mat3(m)*(normal/max(vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)),1e-8)); gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: LOOK + PANELS + `uniform sampler2D aoT; uniform vec3 sheen,tone,gndC; uniform float mark; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM; float sq(float x){ return x*x; }
+    fragmentShader: LOOK + PANELS + `uniform sampler2D aoT; uniform vec3 sheen,tone,gndC,dawn; uniform float mark; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM; float sq(float x){ return x*x; }
       ${kind === 'LACK' ? grit : ''}
       float sees(vec4 a,vec3 d){ return smoothstep(.10,1.,a.w+dot(a.xyz,d)); }
       vec3 around(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01) c=mix(c,gndC,exp(-sq(o.y/-d.y)*.04)*smoothstep(-.01,-.16,d.y)); vec3 e=d; float f=1.; if(d.y<0.){ e=normalize(vec3(d.x,-d.y*.35,d.z)); f=smoothstep(-.62,-.30,d.y); } return c+min(panels(o,e,ru,true)*f,vec3(4.5)); }
@@ -114,7 +114,8 @@ export function createRaster({ inst, form, M, engine, spare, make, ao, sheen, ma
         for(int i=0;i<RAYS;i++){ vec2 h=vec2((float(i)+.5)/float(RAYS),fract(float(i)*.618034+.309))*2.-1.; h=sign(h)*(1.-sqrt(1.-abs(h))); vec3 m=normalize(n+nx*h.x+ny*h.y); if(dot(m,e)<.02) m=normalize(m+e*(.04-dot(m,e))); vec3 d=reflect(-e,m); s+=mix(near,around(p,d,ru),sees(a,d)); }
         vec3 col=tone; k=s/float(RAYS)*col; crease=mix(crease,1.,smoothstep(.15,.9,lx+ly));
       #else
-        vec3 E=tentAt(n,false)*open+c.rgb*(1.-open), col=vCol*tone, N=n; float v[7]; v[0]=b.x; v[1]=b.y; v[2]=b.z; v[3]=b.w; v[4]=b.z; v[5]=c.w; v[6]=0.; for(int i=0;i<6;i++) if(aK[i].y>0.&&v[i]>.004) E+=aC[i]*(lampE(i,p,n)*v[i]);
+        vec3 E=tentAt(n,false)*open+c.rgb*(1.-open), col=vCol*tone, N=n; float v[7]; v[0]=b.x; v[1]=b.y; v[2]=b.z; v[3]=b.w; v[4]=b.z; v[5]=c.w; v[6]=0.; vec3 E0=E; for(int i=0;i<6;i++) if(aK[i].y>0.&&v[i]>.004) E+=aC[i]*(lampE(i,p,n)*v[i]);
+        if(dawn.z>0.) E=max(E,E0+vec3(1.,.92,.79)*(dawn.z*(1.-smoothstep(dawn.x,dawn.y,-(viewMatrix*vec4(vW,1.)).z))*max(dot((viewMatrix*vec4(n,0.)).xyz,vec3(-.298,.596,.745)),0.))); // Startlicht, siehe scene.js
         float ru=${(gloss * gloss * 1.35).toFixed(4)}, F=.04+.62*sq(sq(nv))*nv;
       #ifdef LACK
         { float fw=length(fwidth(vLoc)); vec3 kn=grit(vLoc*1100.)*.006*exp(-sq(fw*1100.)*3.)+peel(PT*vLoc*200.)*PT*.0068*exp(-sq(fw*200.)*3.)+grit(vLoc*80.)*.0020+sin(vIns*vec3(7.1,9.3,5.7)+vIns.zxy*5.)*.005; N=normalize(n+kn); E*=1.+dot(kn,vec3(.4,.7,.3));

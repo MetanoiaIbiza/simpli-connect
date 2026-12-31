@@ -6,6 +6,7 @@ export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 /** Lange Wörter trennen nur an ihrer Fuge, „Lift-up“ bleibt zusammen */
 export const fold = s => esc(s).replace(/(Doppel|Schubladen|Gasdruck|Wohn|Funktions|Ordnungs|Hänge|Aufbau|Weiterbau)(?=[a-zäöüß]{4})/g, '$1\u00ad').replace(/lift-(?=up)/gi, '$&\u2060');
 const I = {
+  zoom: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.300 15.300 5.200 5.200M10.500 7.600v5.800M7.600 10.500h5.800"/>',
   undo: '<path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 11h-2"/>', redo: '<path d="m16 5 4 4-4 4M20 9h-9a6 6 0 0 0 0 11h2"/>',
   fresh: '<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400"/><path d="M19.800 3.200v4h-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100"/>',

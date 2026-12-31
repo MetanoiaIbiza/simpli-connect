@@ -32,6 +32,17 @@ test('Bis 24 Spalten und 10 Ebenen: jedes Teil hat Platz, die Stückliste stimmt
   const nook = (a, b) => { const l = row(a, 2, () => 80), r = row(b, 2, () => 80), t = c => c.cells.forEach(m => { m.t = 4; m.m = 0; }); [...l.cols, ...r.cols].forEach(t); return { cols: [...l.cols, { w: 40, k: true, cells: [{ t: 4, c: 1, m: 0 }, { t: 4, c: 1, m: 0 }] }, ...r.cols] }; };
   assert.ok(valid(nook(12, 11))); assert.ok(!valid(nook(13, 2))); room(nook(12, 11)); // ein Schenkel über Eck hat höchstens 12 Spalten
 });
+test('Ein neues Modul startet dort, wo es im Karussell steht, und macht bis zum Losfliegen die Fahrt der Kamera mit', () => {
+  const x = engine.x, one = { cols: [{ w: 80, cells: [{ t: 1, c: 3, m: 0 }] }] }, two = { cols: [...clone(one).cols, { w: 80, cells: [{ t: 1, c: 3, m: 0 }] }] };
+  const all = () => engine.meshes.flatMap((m, i) => Array.from({ length: engine.count[m.k ?? i] }, (_, j) => ({ p: [...m.matrix.subarray(j * 16 + 12, j * 16 + 15)] })));
+  const mid = l => [0, 1, 2].map(i => l.reduce((n, q) => n + q.p[i], 0) / l.length), near = (a, b, e, t) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < e, `${t}: ${a} statt ${b}`));
+  const rest = d => { engine.setGrid(d, 0); x.rebuild(3, 0, 0); for (let i = 0; i < 90; i++) x.update(.03, 9); };
+  rest(two); const place = () => all().map(q => q.p.map(v => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3)).join()).sort(), goal = place();
+  rest(one); const still = all().length; engine.setGrid(two, 0); engine.io.set([.5, .3, 2, 0, 0, 0, 1, .25, 0]); x.rebuild(0, 0, 1); x.update(.004, 9);
+  const round = c => all().filter(q => Math.hypot(...q.p.map((v, i) => v - c[i])) < .3), a = round([.5, .3, 2]); assert.ok(a.length > 10 && all().length > still); near(mid(a), [.5, .3, 2], .06, 'Start');
+  engine.io.set([.1, .2, -.3, 0, Math.SQRT1_2, 0, Math.SQRT1_2]); assert.ok(x.carry() > 0); x.update(0, 0); const [u, v, w] = mid(a), b = round([w + .1, v + .2, -u - .3]); assert.equal(b.length, a.length); near(mid(b), [w + .1, v + .2, -u - .3], .02, 'nach der Vierteldrehung'); // Vierteldrehung: x wird z, z wird -x
+  for (let i = 0; i < 200; i++) x.update(.03, 9); assert.deepEqual(place(), goal); engine.io.set([1, 1, 1, 0, 0, 0, 1]); assert.equal(x.carry(), 0); // ist alles eingerastet, bewegt die Kamera nichts mehr
+});
 const field = k => ({ w: 40, k, cells: Array.from({ length: 1 + rnd(5) }, () => ({ t: 4, c: rnd(7), m: 0 })) });
 /** Zufälliges Eckmöbel: side 0 links, 1 rechts, 2 beides */
 function nook(side) {

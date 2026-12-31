@@ -33,23 +33,25 @@ export async function createStage(canvas, engine, assets, tier) {
   const gloss = { value: 0 }, off0 = { value: 0 };
   /** Hervorgehobene Teilesorte beim Zerlegen: Alles, was nicht leuchtet, tritt zurück */
   const mark = { value: 0 };
+  /** Startlicht: Vor einem breiten Möbel reicht die Studioleuchte nicht bis nach vorn, ein abhebendes Modul wäre dort plötzlich dunkel. Bis es im Licht steht, scheint die Lampe des Karussells weiter darauf. x: bis zu diesem Abstand zur Kamera ganz, y: ab hier nicht mehr, z: Stärke */
+  const dawn = { value: new THREE.Vector3(0, .001, 0) };
   /** Gebackener Schatten, Einrast-Glanz und Glasdeckkraft je Instanz.
    *  still: Karussell. haze: Farbe und Anteil des Hintergrunds, vis: Deckkraft, sink: Boden und Stärke des Spiegelbilds */
   const tmo = { value: 0 }; // 1: Im Hauptbild stehen gestauchte Helligkeiten. So mitteln sich auch grelle Kanten auf Chrom glatt, statt zu zacken. Entzerrt wird erst bei der Ausgabe
   const below = { value: 0 }, tubes = { value: 0 }; // tubes: im Spiegelbild des Bodens zeigen die Rohre die Leuchten des Studios
   const patch = (m, glass, still, lack, pipe) => { if (still) m.userData = { haze: { value: new THREE.Vector4() }, vis: { value: 1 }, sink: { value: new THREE.Vector2() } }; m.onBeforeCompile = s => {
-    s.uniforms.aoT = { value: ao }; s.uniforms.sheen = still ? noSheen : sheen; s.uniforms.gloss = gloss; s.uniforms.mark = still ? off0 : mark; s.uniforms.under = below; if (pipe) { Object.assign(s.uniforms, rays.panels.U); s.uniforms.tubes = tubes; }
+    s.uniforms.aoT = { value: ao }; s.uniforms.sheen = still ? noSheen : sheen; s.uniforms.gloss = gloss; s.uniforms.mark = still ? off0 : mark; s.uniforms.under = below; if (!still) s.uniforms.dawn = dawn; if (pipe) { Object.assign(s.uniforms, rays.panels.U); s.uniforms.tubes = tubes; }
     s.vertexShader = 'attribute vec4 aExt; varying vec4 vExt; centroid varying vec3 vAo; varying float vDg, vLo;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  vExt=aExt; vAo=vec3(uv, normal.y); { vec4 wq=vec4(position,1.);
  #ifdef USE_INSTANCING
  wq=instanceMatrix*wq;
  #endif
  wq=modelMatrix*wq; vDg=dot(wq.xyz,vec3(1.,.42,.55)); vLo=abs(wq.y); }`);
-    s.fragmentShader = 'float sq(float x){ return x*x; } float strip(vec2 r,float a,float w,float s){ vec2 h=vec2(sin(a),cos(a)); float f=dot(r,h); return f<=.02?0.:smoothstep(w+s,w-s*.3,abs(r.x*h.y-r.y*h.x)/f); } uniform sampler2D aoT; uniform vec3 sheen; uniform float gloss; uniform float mark; varying vec4 vExt; centroid varying vec3 vAo; varying float vDg, vLo; uniform float under;\n' + s.fragmentShader
+    s.fragmentShader = (still ? '' : 'uniform vec3 dawn; ') + 'float sq(float x){ return x*x; } float strip(vec2 r,float a,float w,float s){ vec2 h=vec2(sin(a),cos(a)); float f=dot(r,h); return f<=.02?0.:smoothstep(w+s,w-s*.3,abs(r.x*h.y-r.y*h.x)/f); } uniform sampler2D aoT; uniform vec3 sheen; uniform float gloss; uniform float mark; varying vec4 vExt; centroid varying vec3 vAo; varying float vDg, vLo; uniform float under;\n' + s.fragmentShader
       .replace('#include <aomap_fragment>', `float kA=mix(vExt.y,vExt.x,step(.5,vAo.z)); float aoV=max(mix(1.,texture2D(aoT,vAo.xy).r,kA),0.); aoV=pow(aoV,1.-.55*ryW*smoothstep(.02,.16,aoV)); // mit verfolgtem Licht bleibt nur der Rest in feinen Ritzen, das Innere der Rohre bleibt schwarz
         /* Im Schatten bleibt der Lack bei seinem Farbton, nur etwas satter, so wie Licht zwischen lackierten Blechen hin und her geht */
         float mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); vec3 hue=diffuseColor.rgb/max(mx,.05), aoc=pow(vec3(max(aoV,.02)),1.15-.55*mix(vec3(mx),diffuseColor.rgb,.5))*mix(vec3(1.),hue*hue*.30+.85,clamp((1.-aoV)*1.3,0.,1.)*.7); reflectedLight.indirectDiffuse*=aoc; reflectedLight.indirectSpecular*=aoV*aoV; reflectedLight.directDiffuse*=mix(vec3(1.),aoc,.6)*smoothstep(0.,.04,aoV); reflectedLight.directSpecular*=aoV;`)
-      .replace('#include <opaque_fragment>', `${m.defines.KLEIN ? klein.code.body : ''}float fr=sq(1.-saturate(dot(normal,normalize(vViewPosition)))); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};
+      .replace('#include <opaque_fragment>', `${m.defines.KLEIN ? klein.code.body : ''}float fr=sq(1.-saturate(dot(normal,normalize(vViewPosition)))); outgoingLight+=vExt.z*(.10+.9*fr)*(diffuseColor.rgb*.5+.5)*${glass ? '.5' : '.55'};${still ? '' : '\n        if(dawn.z>0.) outgoingLight+=max(diffuseColor.rgb*vec3(1.,.92,.79)*((1.-metalness)*dawn.z*(1.-smoothstep(dawn.x,dawn.y,vViewPosition.z))*max(dot(normal,vec3(-.298,.596,.745)),0.))-reflectedLight.directDiffuse,0.);'}
         { float sd=(vDg-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-sq((sd-2.6)/.5)); outgoingLight+=sb*sheen.z*(1.-.6*ryW)*(.35+.65*fr)*(diffuseColor.rgb*.75+.25)*aoV; }
         if(gloss*(1.-ryW)>.001){ vec3 vw=normalize(vViewPosition), rw=inverseTransformDirection(reflect(-vw,normal),viewMatrix); vec2 q=rw.xz; float el=rw.y/max(length(q),.05), n5=1.-saturate(dot(normal,vw)); n5=sq(sq(n5))*n5;
           float s=strip(q,.50,.035,.11)+.4*strip(q,.80,.008,.05)+.9*strip(q,1.45,.06,.14)+.8*strip(q,-.62,.035,.12)+.7*strip(q,-1.5,.07,.16)+.45*strip(q,-2.62,.09,.20)+.45*strip(q,2.5,.09,.20);
@@ -81,6 +83,11 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Gegossener Stahl: feines Korn, das im Licht glitzert */
   const grain = m => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.vertexShader = 'varying vec3 vLoc;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc=position;');
     s.fragmentShader = `varying vec3 vLoc; ${GRIT}\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float w=length(fwidth(vLoc))*5200.; normal=normalize(normal+grit(vLoc*5200.)*.52/(1.+w*w*.5)+grit(vLoc*1500.)*.17); }'); }; m.customProgramCacheKey = () => 'k'; return m; };
+  /** Pulverlack und Chrom der Farbmuster im Material-Ring (ring.js). Eine Leuchte wandert über das Blech, lamp: Richtung, Lage, Breite, Stärke. Aus der Nähe (lens 0 bis 1) kommt die feine Struktur dazu, in den Maßen von LACK, nur ohne die großen Wellen: Man sieht sie dort, wo sich die Leuchte spiegelt. Das Chromrohr (metal 1) spiegelt helle und dunkle Wände. Die schmalen Kanten des Blechs bleiben in seiner Farbe, sonst flimmern sie weiß. Auf Glas liegt nur der Lichtstreif, satiniert (metal 1) breit und matt. vivid 1: so satte Farben, wie sie das fertige Bild sonst nur bei Tag bekommt (outP), für das eigene Foto bei Nacht. */
+  const coat = (m, U, glass) => { patch(m, glass, true); const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, U); s.vertexShader = 'varying vec3 vLoc;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc=position;');
+    s.fragmentShader = `varying vec3 vLoc; uniform mat3 normalMatrix; uniform float lens,metal,vivid; uniform vec4 lamp; float relief; ${GRIT}${PEEL}` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      relief=0.; if(${glass ? 'false' : 'lens>.001&&metal<.5'}){ float fw=length(fwidth(vLoc)); vec3 kn=grit(vLoc*1100.)*.0085*exp(-sq(fw*1100.)*2.)+peel(PT*vLoc*200.)*PT*.0024*exp(-sq(fw*200.)*3.)+(peel(PT*vLoc.zxy*330.)*PT).yzx*.0036*exp(-sq(fw*330.)*3.), kv=normalMatrix*kn; kv*=length(kn)/max(length(kv),1e-6)*lens; relief=dot(kv,vec3(-.55,.80,0.)); normal=normalize(normal+kv); }`)
+      .replace('#include <opaque_fragment>', glass ? `{ vec3 w=normalize(vViewPosition), q=reflect(-w,normal); float x=(q.x*cos(lamp.x)+q.y*sin(lamp.x)-lamp.y)/(lamp.z*(1.+1.6*metal)); outgoingLight+=lamp.w*(.055-.03*metal)*(exp(-x*x)+.5*exp(-sq((x-2.6)/.4))*(1.-metal))*vec3(1.,.99,.97)/max(diffuseColor.a,.15); }\n#include <opaque_fragment>` : `{ vec3 w=normalize(vViewPosition), q=reflect(-w,normal); float n5=1.-saturate(dot(normal,w)), x=(q.x*cos(lamp.x)+q.y*sin(lamp.x)-lamp.y)/lamp.z; n5=sq(sq(n5))*n5; if(metal<.5){ outgoingLight=max(mix(vec3(dot(outgoingLight,vec3(.2126,.7152,.0722))),outgoingLight,1.+.1*vivid),0.)*(1.+relief*5.)+lamp.w*(.04+.5*n5)*exp(-x*x)*vec3(1.,.985,.96); vec3 gn=normalize(cross(dFdx(vLoc),dFdy(vLoc))); outgoingLight=mix(min(outgoingLight,diffuseColor.rgb*1.15+.02),outgoingLight,smoothstep(.6,.95,abs(gn.z))); } else { float a=abs(q.x); outgoingLight*=mix(1.,1.-.55*exp(-sq((a-.27)/.12))+.9*exp(-sq((a-.60)/.10))-.5*exp(-sq((a-.86)/.07)),.55+.45*lens); } outgoingLight=min(outgoingLight,vec3(1.9)); }\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => glass ? 'wg' : 'w'; return m; };
   const M = {
     paint: patch(new THREE.MeshStandardMaterial({ roughness: .40, metalness: 0, envMapIntensity: .92 }), false, false, true),
     chrome: patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1, envMapIntensity: 1.15 }), false, false, false, true),
@@ -113,6 +120,13 @@ export async function createStage(canvas, engine, assets, tier) {
   const own = kit(engine, furniture, { trail: true }), inst = own.list;
   /** Einzelmodule fürs Karussell schreiben in dieselben Puffer wie das Möbel. Danach stehen dort fremde Teile, bis das Möbel neu gezeichnet ist. */
   let stale = false; const thumb = (...a) => { stale = true; return engine.x.thumb(...a); };
+  /** Der Startpunkt eines neuen Modules bleibt im Bild stehen, auch wenn die Kamera beim Anbauen schwenkt oder zurückfährt. Einmal je Bild, nach der Kamera */
+  const camWas = new THREE.Matrix4(), camBy = new THREE.Matrix4(), cp = new THREE.Vector3(), cq = new THREE.Quaternion(), cs = new THREE.Vector3();
+  function carry(on) {
+    dawn.value.z = on ? .65 : 0; if (on) { camBy.copy(camWas).invert().premultiply(cam.matrixWorld).decompose(cp, cq, cs); engine.io.set([cp.x, cp.y, cp.z, cq.x, cq.y, cq.z, cq.w]); if (engine.x.carry()) stale = true; } camWas.copy(cam.matrixWorld);
+  }
+  /** Ein Modul hebt ab. from: so weit reicht es von der Kamera aus, b: Umriss des Möbels */
+  function rise(from, b) { let n = 99; for (let i = 0; i < 8; i++) n = Math.min(n, -cp.set(b[i & 1 ? 3 : 0], b[i & 2 ? 4 : 1], b[i & 4 ? 5 : 2]).applyMatrix4(cam.matrixWorldInverse).z); const free = from > 0 && n > from + .2; dawn.value.x = free ? from : 0; dawn.value.y = free ? Math.max(from + .2, from + (n - from) * .7) : .001; }
   function sync() { if (stale) { stale = false; engine.x.update(0, 0); } own.sync(); }
   /** Karussell-Modul: alle Teile zu wenigen Meshes verschmolzen */
   const cache = new Map();
@@ -125,7 +139,7 @@ export async function createStage(canvas, engine, assets, tier) {
       const key = mat(name); (by[key] ??= []).push(g); if (key === 'glass') by.tint = [...color.subarray(i * 3, i * 3 + 3)];
     } });
     const out = { n, tint: by.tint, parts: klein.note(engine.meshes, engine.count, q => !SMALL.has(q) && mat(q) !== 'glass') }; for (const k of Object.keys(M)) if (by[k]) out[k] = mergeGeometries(by[k]); return out; };
-    const body = grab(1); body.fronts = Array.from({ length: body.n }, (_, i) => { const f = grab(2 + i), at = frontMatrix(type, wide, m, i, 0).clone().invert(); f.poses = Array.from({ length: 10 }, (_, k) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); frontMatrix(type, wide, m, i, k / 9).clone().multiply(at).decompose(p, q, new THREE.Vector3()); return { p, q }; }); return f; }); if (wide & 2) { const k = 'arm' + (wide & 25); if (!cache.has(k)) cache.set(k, grab(9)); body.arm = cache.get(k); } cache.set(id, body); return body;
+    const body = grab(1); body.fronts = Array.from({ length: body.n }, (_, i) => { const f = grab(2 + i), at = frontMatrix(type, wide, m, i, 0).clone().invert(); f.poses = Array.from({ length: 10 }, (_, k) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); frontMatrix(type, wide, m, i, k / 9).clone().multiply(at).decompose(p, q, new THREE.Vector3()); return { p, q }; }); return f; }); cache.set(id, body); return body;
   }
 
   /** Ein einzelner Fuß fürs Karussell, FOOT-fach vergrößert, mit dem Ende des Leiterrohrs darüber, damit man sieht, wo er sitzt */
@@ -135,6 +149,17 @@ export async function createStage(canvas, engine, assets, tier) {
     if (kind) for (const n of kind === 1 ? ['teller_c', 'teller_b'] : ['rolle_c', 'rolle_b', 'bremse_b']) add(mat(n), geo[n]); else add('foot', geo.foot, Y0);
     add('steel', new THREE.CylinderGeometry(.0095, .0095, .045, 40, 1, true), end + .0225); add('steel', new THREE.RingGeometry(.0080, .0095, 40).rotateX(-Math.PI / 2), high); add('foot', new THREE.CircleGeometry(.0081, 40).rotateX(-Math.PI / 2), high - .0004);
     const out = { n: 0, fronts: [], mid: high / 2 }; for (const k of Object.keys(by)) out[k] = mergeGeometries(by[k]); cache.set(id, out); return out;
+  }
+
+  /** Ein Farbmuster für den Material-Ring: die linke Leiter eines 40er Fachs mit ihrer Seitenwand, freigestellt und mit der Außenseite nach vorn gedreht. m: 0 Lack, 1 bis 3 Glas */
+  const LONE = new Set(['base', 'seg40', 'cap', 'plug', 'head', 'foot', 'side', 'gside', 'clipG']);
+  function sampleGeometry(m) {
+    const id = 's' + m; if (cache.has(id)) return cache.get(id); const X = new THREE.Matrix4(), by = {}; let tint = null; thumb(4, 0, 0, m, 1, 0);
+    engine.meshes.forEach(({ name, k, matrix, color, ext }) => { if (LONE.has(name)) for (let i = 0; i < engine.count[k]; i++) { if (matrix[i * 16 + 12] > -.1) continue; // nur die linke Leiter
+      const g = new THREE.BufferGeometry(), s = geo[name], n = s.attributes.position.count, e = new Float32Array(n * 4); for (let j = 3; j < e.length; j += 4) e[j] = ext[i * 4 + 3]; for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, s.attributes[a].clone()); g.setIndex(s.index.clone());
+      g.applyMatrix4(X.fromArray(matrix, i * 16)).translate(.19, 0, 0).rotateY(Math.PI / 2); g.setAttribute('aExt', new THREE.BufferAttribute(e, 4)); const key = mat(name); (by[key] ??= []).push(g); if (key === 'glass') tint = [...color.subarray(i * 3, i * 3 + 3)];
+    } });
+    const out = { n: 0, fronts: [], tint }; for (const k of Object.keys(M)) if (by[k]) out[k] = mergeGeometries(by[k]); cache.set(id, out); return out;
   }
 
   /** Dasselbe Modul für das Hologramm: alle Flächen in einem Stück, Drahtkanten der großen Teile, n Punkte auf der Oberfläche */
@@ -271,7 +296,7 @@ export async function createStage(canvas, engine, assets, tier) {
   rooms = createRooms({ R, scene, key, lampL, rim, res, mirror, rt, pass, quadCam, make, geo, tier, plots: { area, areas, mode, lift: floorU.lift, solid: floorU.solid } }); flips.push(rooms.g); Object.assign(floorU, rooms.rays);
   const rays = createRays({ R, scene, inst, furniture, floor, rooms, key, env, rt, pass, quadCam, geo, M, patch, make, main, res, boxes: { area, areas }, tier }); Object.assign(floorU, rays.panels.U); const klein = Object.assign(createKlein({ form: rays.form, panels: rays.panels }), { code: KLEIN(GLANZ) });
   /** Dasselbe Licht ohne Strahlen, für Geräte, denen das Verfolgen zu viel ist: im Voraus gerechnet, sobald jemand ein Modul antippt. spare: zweiter Kern, der das fertige Möbel schon kennt */
-  const spare = await createEngine(assets.wasm); palette(spare); const raster = createRaster({ inst, form: rays.form, M, engine, spare, make, ao, sheen: sheen.value, mark, grit: GRIT + PEEL, gloss: GLANZ, panels: rays.panels, ...(tier ? { cells: 9e4, sheet: 3e4 } : {}) }); Object.assign(floorU, raster.F); let rasK = 0;
+  const spare = await createEngine(assets.wasm); palette(spare); const raster = createRaster({ inst, form: rays.form, M, engine, spare, make, ao, sheen: sheen.value, mark, dawn, grit: GRIT + PEEL, gloss: GLANZ, panels: rays.panels, ...(tier ? { cells: 9e4, sheet: 3e4 } : {}) }); Object.assign(floorU, raster.F); let rasK = 0;
   /** Licht der kleinen Module: Es wird im Hintergrund übersetzt */
   let kleinAsk = null; const warmKlein = () => { const u = klein.uniforms(); kleinAsk = make([M.paint, M.steel].map(m => { const k = patch(m.clone(), false, true); k.defines.KLEIN = 1; k.userData.klein = { ...u, kK: { value: 0 } }; return new THREE.Mesh(inst[0].geometry, k); }), carCam, main, carScene); };
   const softP = pass({ t: { value: soft.texture }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.); for(int i=0;i<16;i++){ float f=float(i)+.5,r=sqrt(f/16.)*3.,a=f*2.4; c+=min(texture2D(t,vUv+vec2(cos(a),sin(a))*r*px),1.6); } gl_FragColor=c/16.; }', { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
@@ -345,7 +370,7 @@ export async function createStage(canvas, engine, assets, tier) {
   /** Standflächen der Reihen für den Kontaktschatten, die Grundreihe zuerst: Sie wächst weich, die Flügel stehen gleich richtig */
   function stand(list, k, dt) { areas.value = Math.min(AREAS, list.length); list.slice(0, AREAS).forEach(([x0, x1, z0, z1], i) => { const v = area.value[i], x = (x0 + x1) / 2, w = (x1 - x0) / 2, z = (z0 + z1) / 2; v.set(i ? x : damp(v.x, x, 6 * k, dt), i ? z : damp(v.y, z, 6 * k, dt), i ? w : damp(v.z, w, 6 * k, dt), (z1 - z0) / 2); }); }
   /** Das ganze Möbel rückt um dz, und die Kamera geht mit */
-  const move = dz => { view.tz += dz; area.value.forEach(q => { q.y += dz; }); rays.move(dz); raster.move(dz); slip.value += dz; accV.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); };
+  const move = dz => { view.tz += dz; area.value.forEach(q => { q.y += dz; }); rays.move(dz); raster.move(dz); slip.value += dz; camWas.elements[14] += dz; accV.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); };
   const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = i / b | 0; } return r; };
   /** Kamera so weit weg, dass die Hülle b genau in die freie Fläche rect (px) passt */
   function frame(b, rect, dt, hull = b, snap = false) {
@@ -501,7 +526,7 @@ export async function createStage(canvas, engine, assets, tier) {
   }
   const project = (x, y, z) => { v.set(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z }; };
   const ray = (px, py) => { const o = cam.position, d = new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return [o.x, o.y, o.z, d.x, d.y, d.z]; };
-  return { geo, kit, shoot, fit, prepare, rooms, rays, raster, klein, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, set plots(v) { plots = v; }, move, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, expectPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; },
+  return { geo, kit, shoot, fit, carry, rise, prepare, rooms, rays, raster, klein, setStyle, warm, get waits() { return waits; }, set solids(v) { setSolids(v); }, set plots(v) { plots = v; }, move, THREE, R, scene, carScene, cam, carCam, flyCam, flips, res, M, setPhoto, expectPhoto, framePhoto, get photoOn() { return shotV > .5 && !!shot; }, view, ghost, select, zones, sheen: sheen.value, sync, moduleGeometry, footGeometry, sampleGeometry, coat, holoGeometry, frontMatrix, haze: hazeC, mark, resize, frame, render, project, ray, spark, stepSparks, patch, get size() { return { W, H, dpr }; }, get noon() { return env.day; },
     /** Bildpunkte je Meter in der Mitte des Möbels, wenn es ganz zu sehen ist */ get base() { return H / 2 / view.base; }, get centre() { return { x: (view.cx + 1) / 2 * W, y: (1 - view.cy) / 2 * H }; },
     /** Zeichnet das Modul am Finger durch eine eigene Kamera: Objektiv oder Entfernung passen nicht zum Karussell */ get own() { return shotV > .5 && !!shot || Math.abs(cam.fov - 30) > .2 || view.dist > 40; } };
 }
