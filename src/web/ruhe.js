@@ -39,8 +39,8 @@ export function createRuhe({ R, outP, pass, quadCam, engine, cam, carCam, carSce
       const { width: w, height: h } = R.domElement; if (sum.width !== w || sum.height !== h) { sum.setSize(w, h); n = low = 0; } if (!box) { on = false; n = low = 0; return; }
       const px = drift(box, w, h) + Math.abs(dayV - day) * 60 + Math.abs(stir - look) * 60, car = turned(h), far = .4 * Math.max(1, w / innerWidth); day = dayV; look = stir; /* far: So weit darf ein altes Bild nachhängen */
       const most = ok ? Math.min(MOST, far / Math.max(px, 1e-4)) : 1, less = ok ? Math.min(most, far / Math.max(px, car, 1e-4)) : 1; on = most > 1; if (!on) { n = low = 0; return; } n = Math.min(n + 1, most); low = Math.max(1, Math.min(low + 1, less)); if (n <= 1) return;
-      // Je schneller es wandert, desto weniger alte Bilder zählen und desto kleiner ist der Versatz: Beim Losdrehen springt nichts
-      tick = (tick + 1) % 4; const wide = m => Math.max(0, Math.min(1, (m - 1) / 3)) * 2; for (const k of kept) { const e = k[0].projectionMatrix.elements, z = k[0] === cam ? wide(most) : wide(less); k[1] = e[8]; k[2] = e[9]; if (own && k[0] === cam) continue; e[8] += SEAT[tick][0] * z / w; e[9] += SEAT[tick][1] * z / h; }
+      // Je schneller es wandert, desto weniger alte Bilder zählen und desto kleiner ist der Versatz: Beim Losdrehen springt nichts. Das Karussell braucht mehr Bilder, bis der Versatz lohnt, sonst zittern seine Füße
+      tick = (tick + 1) % 4; const wide = (m, a, b) => Math.max(0, Math.min(1, (m - a) / b)) * 2; for (const k of kept) { const e = k[0].projectionMatrix.elements, z = k[0] === cam ? wide(most, 1, 3) : wide(less, 2, 6); k[1] = e[8]; k[2] = e[9]; if (own && k[0] === cam) continue; e[8] += SEAT[tick][0] * z / w; e[9] += SEAT[tick][1] * z / h; }
     },
     /** Nach dem Zeichnen stehen die Kameras wieder genau */
     back() { if (on && n > 1) for (const k of kept) { const e = k[0].projectionMatrix.elements; e[8] = k[1]; e[9] = k[2]; } },
