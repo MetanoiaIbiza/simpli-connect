@@ -5,13 +5,13 @@
  * Der Bildschirm wartet auf den nächsten Takt: 31 ms und 19 ms Rechenzeit sehen an 60 Hz beide nach 33 ms aus. Darum wird erst ganz unten geurteilt. Reicht es auch dort nicht,
  * gilt die feinste Sprosse, die genauso schnell war. Liegt es gar nicht an der Grafikkarte, ist das wieder die oberste.
  */
-const STEPS = [[1, 9, 9], [.77, 9, 9], [.62, 9, 9], [.62, 1.5, 9], [.62, 1.25, 9], [.62, 1.25, 0], [.62, 1, 0]];
+const STEPS = [[1, 9, 9], [.77, 9, 9], [.62, 9, 9], [.62, 1.5, 9], [.62, 1.25, 9], [.62, 1.25, 0], [.62, 1, 0], [.5, 1, 0]];
 /** Steht hier, damit sich die Leinwand (sharp.js) danach richtet. an: Die Bauansicht läuft mit verfolgtem Licht, soll: höchstens so viele Bildpunkte je CSS-Punkt (0: so viele wie möglich), top: so viele sind möglich */
 export const lage = { an: false, soll: 0, top: 9 };
 export function feinheit({ slow = 18.3, fast = 17.5, size = 48, pause = 15e3 } = {}) {
   const last = STEPS.length - 1, rec = new Map(); let i = 0, w = [], sum = 0, skip = 0, up = false, next = 0, again = pause, hold = 0, held = 45e3, good = 0;
   /** Leinwand der Sprosse. Ganz unten nie unter 1, auf Bildschirmen mit wenig Punkten ein Fünftel weniger */
-  const wide = j => STEPS[j][1] > 8 ? 0 : j === last ? Math.min(STEPS[j][1], .8 * lage.top) : STEPS[j][1], same = (a, b) => STEPS[a][0] === STEPS[b][0] && STEPS[a][2] === STEPS[b][2] && Math.min(wide(a) || 9, lage.top) === Math.min(wide(b) || 9, lage.top);
+  const wide = j => STEPS[j][1] > 8 ? 0 : STEPS[j][1] === 1 ? Math.min(1, .8 * lage.top) : STEPS[j][1], same = (a, b) => STEPS[a][0] === STEPS[b][0] && STEPS[a][2] === STEPS[b][2] && Math.min(wide(a) || 9, lage.top) === Math.min(wide(b) || 9, lage.top);
   /** n Sprossen weiter, d: Richtung. Sprossen, die auf diesem Bildschirm nichts ändern, zählen nicht */
   const walk = (d, n = 1) => { let j = i; while (n-- > 0 && j + d >= 0 && j + d <= last) { const a = j; do j += d; while (same(a, j) && j + d >= 0 && j + d <= last); } return j; };
   const clear = () => { w = []; sum = 0; }, settle = (ms = 250) => { clear(); skip = Math.max(skip, ms); }, to = j => { i = j; good = 0; settle(); };
