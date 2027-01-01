@@ -1,6 +1,6 @@
-// Der Material-Ring: Plätze, Aufstellung und angemischte Farben
+// Der Farbring und der Farbfächer auf seinem Knopf: Plätze, Aufstellung und angemischte Farben
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { apart, slots, plan, MIX } from '../src/web/ring.js'; import { COLORS } from '../src/web/design.js';
+import { apart, slots, plan, MIX } from '../src/web/ring.js'; import { COLORS } from '../src/web/design.js'; import { seat, others, createFan } from '../src/web/faecher.js';
 const WIDE = .38, D = 9, rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 /** Flächen des Rings auf echten Geräten: Bildhöhe, Fläche, Reichweite */
 const BOXES = { 'Handy 390x844': [844, { x: 12, y: 192, w: 366, h: 279 }, 1.98], 'kleines Handy 360x640': [640, { x: 8, y: 130, w: 344, h: 179 }, 1.98], 'quer 844x390': [390, { x: 0, y: 180, w: 560, h: 160 }, 2.2], 'Fold 1095x707': [707, { x: 270, y: 370, w: 555, h: 205 }, 2.2], 'Computer 1920x1080': [1080, { x: 300, y: 650, w: 1320, h: 290 }, 2.2] };
@@ -29,4 +29,24 @@ test('Die Muster stehen einzeln: Nachbarn berühren sich auf keinem Gerät', () 
 test('Die Muster sind auf die Farbwerte des Herstellers angemischt, in derselben Reihenfolge', () => {
   assert.equal(MIX.length, COLORS.length);
   MIX.forEach((m, i) => { const far = COLORS.map(c => Math.hypot(...rgb(c.hex).map((v, j) => v - rgb(m)[j]))); assert.equal(far.indexOf(Math.min(...far)), i, COLORS[i].name); assert.ok(far[i] < 34, `${COLORS[i].name}: ${far[i].toFixed(0)} daneben`); });
+});
+
+test('Im Farbfächer hat jede Farbe ihren eigenen Platz, die gewählte steht vorn', () => {
+  for (let c = 0; c < COLORS.length; c++) {
+    assert.equal(seat(c, c), 0); assert.deepEqual(COLORS.map((_, i) => seat(i, c)).sort((a, b) => a - b), [-3, -2, -1, 0, 1, 2, 3]);
+    const q = others(c); assert.equal(q.length, COLORS.length - 1); assert.ok(!q.includes(c)); // die Farbprobe zeigt jede andere Farbe genau einmal …
+    assert.deepEqual(q.map(i => seat(i, c)), [-3, -2, -1, 1, 2, 3]); // … in der Reihenfolge, in der die Blätter liegen
+  }
+});
+
+test('Der Farbfächer geht Blatt für Blatt auf und zeigt Glas als eigenes Blatt davor', () => {
+  const leaf = () => { const on = new Set(), vars = {}; return { on, vars, style: { setProperty: (k, v) => { vars[k] = v; } }, set className(v) { on.clear(); v.split(' ').forEach(k => k && on.add(k)); }, classList: { add: (...k) => k.forEach(q => on.add(q)), remove: (...k) => k.forEach(q => on.delete(q)), toggle: (k, v) => v ? on.add(k) : on.delete(k) } }; };
+  const before = globalThis.document, leaves = []; globalThis.document = { createElement: leaf };
+  try {
+    const fan = createFan({ appendChild: e => (leaves.push(e), e), classList: leaf().classList }, true), sheets = leaves.slice(0, COLORS.length), glass = leaves.at(-1), shut = () => sheets.filter(e => e.on.has('zu')).length;
+    assert.equal(leaves.length, COLORS.length + 1); assert.deepEqual(sheets.map(e => e.style.background), COLORS.map(q => q.hex)); // die Farbwerte des Herstellers
+    fan.set(3, 0); assert.equal(shut(), COLORS.length); assert.ok(glass.hidden); assert.deepEqual(sheets.map(e => e.on.has('vorn')), COLORS.map((_, i) => i === 3));
+    others(3).forEach((i, k) => { fan.deal(i); assert.equal(shut(), COLORS.length - 1 - k); }); fan.open(); assert.equal(shut(), 0);
+    fan.set(3, 2); assert.ok(!glass.hidden && glass.on.has('m2')); assert.ok(!sheets.some(e => e.on.has('vorn'))); assert.equal(shut(), 0);
+  } finally { globalThis.document = before; }
 });
