@@ -15,8 +15,8 @@ export function tempo({ level = 1, max = 3, slow = 30, quick = slow, off = 36, f
     get ms() { return last; },
     /** Etwas Neues wird geladen oder übersetzt: die nächsten Bilder nicht mitzählen */
     settle,
-    /** d: Dauer des letzten Bildes in ms, now: Uhrzeit in ms, calm: Möbel in Ruhe. Gibt die Stufe zurück */
-    feed(d, now, calm = true) {
+    /** d: Dauer des letzten Bildes in ms, now: Uhrzeit in ms, calm: Möbel in Ruhe, keep: nicht verringern, erst ist etwas anderes dran (feinheit.js). Gibt die Stufe zurück */
+    feed(d, now, calm = true, keep = false) {
       if (d <= 0) return level; const gap = d > 3000 && !long; long = d > 3000; if (gap) { clear(); return level; } if (skip > 0 || skipT > 0) { skip--; skipT -= d; return level; }
       w.push(d); sum += Math.min(d, 900); if (w.length < size && (w.length < 2 || sum < 1800)) return level; const ms = last = mean(); clear();
       if (climbed) { climbed = false; if (ms > limit() || ms > Math.max(was * 1.22, 14)) { cap = level - 1; capAt = now + capPause; capPause *= 3; was = 0; return to(cap); } was = 0; capPause = 45e3; } // eine Stufe höher war zu viel
@@ -27,7 +27,7 @@ export function tempo({ level = 1, max = 3, slow = 30, quick = slow, off = 36, f
         else { was = 0; rest = now + pause; pause *= 3; return to(from); }                                                                 // hat nichts gebracht: zurück
       }
       if (level < 0) return now > back && calm && ms < fast ? to(0) : level;                                                                       // Luft genug: noch einmal versuchen
-      if (ms > (level ? limit() : off)) { good = 0; if (now > rest) { was = ms; from = level; return to(ms > 60 || !level ? Math.min(0, level - 1) : level - 1); } return level; }
+      if (ms > (level ? limit() : off)) { good = 0; if (now > rest && !keep) { was = ms; from = level; return to(ms > 60 || !level ? Math.min(0, level - 1) : level - 1); } return level; }
       if (now > capAt) cap = max; if (ms < fast && calm && level < cap) { if (++good > 1) { was = ms; climbed = true; return to(level + 1); } } else good = 0;
       return level;
     },

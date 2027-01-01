@@ -289,11 +289,11 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   /** Hat sich etwas von der Einrichtung bewegt, ist verschwunden oder dazugekommen? */
   const shifted = () => { let any = false; for (const q of props) { const o = q[0], p = o.position, on = o.visible && (o.userData.gone || 0) <= .5, w = q[3] ||= [9, 9, 9, 9, 9, 0], v = [p.x, p.y, p.z, o.rotation.y, o.scale.x, +on]; if (v.some((x, i) => Math.abs(x - w[i]) > .003)) { q[3] = v; any = true; } } return any; };
   /** Zu langsam? Dann weniger Bildpunkte, zuletzt aus. Hilft das nicht, kommt die alte Stufe zurück (tempo.js). Die ersten Bilder nach dem Übersetzen und nach einem Größenwechsel zählen nicht. */
-  const speed = tempo({ level, max: tier ? 5 : 3, slow: tier ? 25 : 30, quick: tier ? 19 : 30 }), grain = feinheit(), begun = [false, false]; let spent = 0, out = false, sized = 0, set = 0, sparse = 5;
+  const speed = tempo({ level, max: tier ? 5 : 3, slow: tier ? 25 : 30, quick: tier ? 18.3 : 30 }), grain = feinheit(), begun = [false, false]; let spent = 0, out = false, sized = 0, set = 0, sparse = 5;
   function pace(t, i, rest) { const d = then ? t - then - spent : 0, n = res.value.x * res.value.y; then = t; spent = 0; if (forced) return 0; if (!begun[i]) { begun[i] = true; speed.settle(1, 1500); grain.settle(1500); } if (n !== sized) { sized = n; speed.settle(); grain.settle(); }
-    // Zu langsam: erst gröber zeichnen, das sieht man am wenigsten, danach das Licht verringern. Solange gröber gezeichnet wird, wird das Licht nicht feiner
-    const own = !i && tier; lage.an = own; if (own) { const k = grain.k; if (grain.feed(d, t, rest) !== k) speed.settle(); } lage.offen = own && !grain.end; if (own && grain.k < 1 && !grain.end) return d / 1e3;
-    const l = speed.feed(d, t, rest && (!own || grain.k === 1)); out = l < 0; if (!out) level = l; return d / 1e3; }
+    // Zu langsam: erst die feinsten Stufen des Lichts aufgeben, dann gröber zeichnen, das sieht man am wenigsten, und erst danach das Licht verringern. Solange gröber gezeichnet wird, wird das Licht nicht feiner
+    const own = !i && tier, coarse = own && !out && level < 2; lage.an = own; if (coarse) { const k = grain.k; if (grain.feed(d, t, rest) !== k) speed.settle(); } const open = lage.offen = coarse && !grain.end; if (open && grain.k < 1) return d / 1e3;
+    const l = speed.feed(d, t, rest && (!own || out || grain.k === 1), open); out = l < 0; if (!out) level = l; return d / 1e3; }
   /** Vor dem Hauptbild aufrufen. Gibt zurück, ob verfolgtes Licht bereitsteht.
    *  s: { ok, room, day, style, env, hull, rest: Möbel in Ruhe, dt, slow: Tempo der Teile } */
   function step(cam, s) {
