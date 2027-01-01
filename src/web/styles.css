@@ -47,7 +47,7 @@ body.day .sw{border-color:rgba(0,0,0,.16)}
 #sockets button::after{content:"";grid-area:1/1;width:33px;height:33px;border-radius:50%;border:1.5px solid rgba(234,196,67,.75);background:radial-gradient(circle,rgba(234,196,67,.34),rgba(12,12,16,.35) 70%);box-shadow:0 0 26px rgba(234,196,67,.28);transition:transform .25s}#sockets button::before{z-index:1}#sockets button.hot::after{transform:scale(1.25)}
 body.day #sockets button::before{background:#c79a00}body.day #sockets button::after{border-color:#a57f00;background:rgba(255,255,255,.75)}
 #sockets button.hot::before,#sockets button:hover::before{transform:scale(1.35);animation:none}
-#sockets.busy button{opacity:.22}#sockets.off button,#sockets button.thin{opacity:0;pointer-events:none}#sockets button.thin:focus-visible{opacity:1}
+#sockets.busy button{opacity:.22}#sockets.off button,#sockets button:is(.thin,.bed){opacity:0;pointer-events:none}#sockets button:is(.thin,.bed):focus-visible{opacity:1}
 #fit{position:fixed;z-index:3;display:flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 10px;border-radius:16px;font-size:12.5px;font-weight:650;white-space:nowrap;transform:translateX(-50%);transition:opacity .25s,transform .35s cubic-bezier(.2,1.05,.3,1),background .4s}#fit .i{width:16px;height:16px}#fit::before{content:"";position:absolute;inset:-7px -6px}#fit.off{opacity:0;pointer-events:none;visibility:hidden;transform:translate(-50%,14px);transition:opacity .25s,transform .35s,visibility 0s .3s}
 @keyframes pulse{50%{transform:scale(.86)}}
 #chip{position:fixed;display:flex;align-items:center;gap:10px;font-size:13px;height:38px;padding:0 5px 0 15px;border-radius:14px;z-index:3}

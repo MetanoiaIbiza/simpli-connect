@@ -949,13 +949,14 @@ function overlay() {
   });
   thin(pts);
   for (let n = 0; n < 3; n++) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j]; if (a.away || b.away) continue; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, m = 46 - l; if (m > 0) { b.x += dx / l * m / 2; b.y += (dy / l || 1) * m / 2; a.x -= dx / l * m / 2; a.y -= dy / l * m / 2; } }
-  S.pts.forEach((p, i) => { const q = pts[i]; p.x = q.x; p.y = q.y; const el = S.els[i]; el.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; el.classList.toggle('hot', p === hot); el.classList.toggle('thin', q.away); });
+  let menu = null; // Platz des Menüs am gewählten Modul. Punkte darunter kann niemand antippen, und sie schimmerten durch
+  if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(...at(s.c, colX(s.c) + wOf(s.c) / 2, levelY(s.r) + tall(cellAt(s)), Z)), w = p.offsetWidth, h = p.offsetHeight, [lo, hi] = gutter(photo), x = Math.max(lo, Math.min(hi - w, q.x - w / 2)) | 0, y = Math.max(desk.matches ? $('#chip').offsetTop + $('#chip').offsetHeight + 8 : rect.y - 8, q.y - h - 12) | 0; p.style.transform = `translate(${x}px,${y}px)`; if (w && !S.lift) menu = [x - 12, y - 12, x + w + 12, y + h + 12]; }
+  S.pts.forEach((p, i) => { const q = pts[i]; p.x = q.x; p.y = q.y; const el = S.els[i]; el.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; el.classList.toggle('hot', p === hot); el.classList.toggle('thin', q.away); el.classList.toggle('bed', !!menu && q.x > menu[0] && q.x < menu[2] && q.y > menu[1] && q.y < menu[3]); });
   $('#fit').classList.toggle('off', !part || kino || S.lift || !!dolly || shop.on);
   document.body.classList.toggle('near', part);
   { const sp = $('#spin'), on = photo && !off && !kino && !S.sel && !S.lift; sp.classList.toggle('off', !on && !S.spin); if (on || S.spin && photo) { // Griff am Ring, vorn dort, wo kein Punkt im Weg ist
       const c = Math.cos(S.place.turn), s = Math.sin(S.place.turn), m = middle(), spot = k => { const a = [.62, -.62, 0][k], b = -Math.sqrt(1 - a * a), q = stage.project(m[0] + (a * c + b * s) * S.guide.r, 0, m[1] + (a * s - b * c) * S.guide.r); q.x = Math.max(30, Math.min(innerWidth - 30, q.x)); q.y = Math.min(L.top - 2, q.y); q.free = Math.min(...pts.map(p => Math.hypot(p.x - q.x, p.y - q.y)), 99); return q; };
       if (!S.spin && spot(S.grip).free < 46) S.grip = [0, 1, 2].sort((a, b) => spot(b).free - spot(a).free)[0]; const q = spot(S.grip); sp.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`; } }
-  if (S.sel) { const p = $('#pop'), s = S.sel, q = stage.project(...at(s.c, colX(s.c) + wOf(s.c) / 2, levelY(s.r) + tall(cellAt(s)), Z)), w = p.offsetWidth, h = p.offsetHeight, [lo, hi] = gutter(photo); p.style.transform = `translate(${Math.max(lo, Math.min(hi - w, q.x - w / 2)) | 0}px,${Math.max(desk.matches ? $('#chip').offsetTop + $('#chip').offsetHeight + 8 : rect.y - 8, q.y - h - 12) | 0}px)`; }
   const D3 = $('#dims'); if (!S.dims) { if (D3.firstChild) D3.innerHTML = ''; return; }
   if (S.look) { D3.innerHTML = flat > .75 ? plan() : ''; return; }
   const { w, h, side } = D.size(S.d), [x0, , , x1, y1] = S.b, right = photo ? stage.cam.position.x > (x0 + x1) / 2 : stage.view.yaw < 0; let o = '';
