@@ -117,7 +117,7 @@ struct Part {
   float t, tc, ts, td; V3 p0, p1; Q q0, q1; float s0;
   V3 off, vel; float glow, seedv, hk;
   V3 cp; Q cq; float cs;                            // aktuelle Lage
-  V3 pp; bool seen;                                 // Lage im letzten Bild, für die Bewegungsunschärfe
+  V3 pp, po; bool seen;                             // zuletzt berechnete Lage und die im Bild davor, für die Geschwindigkeit
   float ex, sep, fix, sl, sr;                       // zerlegt, Kleinteile abgehoben, Fortschritt des Verschraubens, Schraube links und rechts
   Q hq2; float flip;                                // Seitenwand dreht sich um, sobald ein Nachbar andockt
   V3 arm, in, out; u8 kit, spare, foot, was; float fw; bool lead, swap, dealt;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), Füße, die vorigen und Zeit bis zum fertigen Wechsel, meldet das Andocken, löst eine andere ab. dealt: kommt aus dem Karussell
@@ -130,7 +130,7 @@ static Grid G;
 static Part parts[MAXP]; static int nparts;
 static Slot slots[MAXP]; static int nslots;
 static float mtx[MAXI][16], col[MAXI][3], ext[MAXI][4], velm[MAXI][3]; static int cnt[MESHES];
-static V3 curV; static float topSpeed;
+static V3 curV; static float topSpeed, lastDt; static bool carried; // carried: carry hat Teile verschoben, seitdem ist keine Zeit vergangen
 static float palette[8][3];
 static float events[256][5]; static int nevents;
 static float openT[MAXR][MAXC], openV[MAXR][MAXC];
@@ -347,7 +347,7 @@ EXPORT(shift_from) void shift_from(int c, float dx) {
 // hard: ohne sichtbaren Weg, weil die Kamera mitgeht. Dann ziehen auch Teile um, die gerade fliegen oder verschwinden.
 EXPORT(shift_all) void shift_all(float dx, float dz, int hard) {
   V3 d{dx, 0, dz};
-  for (int i = 0; i < nparts; i++) { Part &p = parts[i]; if (!p.alive) continue; if (!hard) { if (p.state != LEAVE) shift(p, d); continue; } p.home = p.home + d; p.p0 = p.p0 + d; p.p1 = p.p1 + d; p.cp = p.cp + d; p.pp = p.pp + d; }
+  for (int i = 0; i < nparts; i++) { Part &p = parts[i]; if (!p.alive) continue; if (!hard) { if (p.state != LEAVE) shift(p, d); continue; } p.home = p.home + d; p.p0 = p.p0 + d; p.p1 = p.p1 + d; p.cp = p.cp + d; p.pp = p.pp + d; p.po = p.po + d; }
 }
 
 /**
@@ -494,7 +494,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
 EXPORT(carry) int carry() {
   V3 d{io[0], io[1], io[2]}; Q r{io[3], io[4], io[5], io[6]}; int n = 0;
   for (int i = 0; i < nparts; i++) { Part &p = parts[i]; if (!p.alive || p.state != FLY || !p.dealt || p.t >= p.tc) continue; n++; p.p0 = rot(r, p.p0) + d; p.q0 = mul(r, p.q0); }
-  return n;
+  carried |= n > 0; return n;
 }
 
 EXPORT(set_targets) void set_targets(float explode, float hover) { explodeT = explode; hoverT = hover; }
@@ -617,14 +617,15 @@ static void openPose(const Part &p, float v, V3 &pos, Q &q) {
   if (p.type == P_DRAWH) pos = pos + W({0, 0, v * (p.sub ? PULL_U : PULL_L)});
   if (p.type == P_DOOR) { float s = p.sub ? 1.f : -1.f; Q t = axis({0, 1, 0}, s * v * 1.52f); V3 piv = W({s * .1822f, 0, .009f}); pos = pos + piv + rot(t, piv * -1.f); q = mul(t, q); }
 }
-/** Geschwindigkeit dieses Teils für die Bewegungsunschärfe merken. */
+/** Geschwindigkeit dieses Teils merken: Kantenglättung, Strahlen und Bewegungsunschärfe wandern damit mit. Nach carry rechnet dasselbe Bild ein zweites Mal ohne Zeit, da gilt der Weg seit dem Bild davor. */
 static void track(Part &p, float dt) {
-  curV = p.seen && dt > 1e-5f ? (p.cp - p.pp) * (1 / dt) : V3{0, 0, 0}; p.pp = p.cp; p.seen = true; topSpeed = maxf(topSpeed, len(curV));
+  if (dt > 1e-5f) p.po = p.seen ? p.pp : p.cp; else dt = carried ? lastDt : 0;
+  curV = p.seen && dt > 1e-5f ? (p.cp - p.po) * (1 / dt) : V3{0, 0, 0}; p.pp = p.cp; p.seen = true; topSpeed = maxf(topSpeed, len(curV));
 }
 
 /** Ein Zeitschritt. Rückgabe: Zahl der Teile, die noch unterwegs sind. */
 EXPORT(update) int update(float dt, float colorRate) {
-  clockT += dt; nevents = 0; int flying = 0; topSpeed = 0;
+  clockT += dt; nevents = 0; int flying = 0; topSpeed = 0; if (dt > 1e-5f) { lastDt = dt; carried = false; }
   for (int k = 0; k < MESHES; k++) cnt[k] = 0;
   explodeV += (explodeT - explodeV) * (1 - expneg(dt * 3.2f)); if (absf(explodeV - explodeT) < .0005f) explodeV = explodeT;
   float hs = dt / 1.25f; hoverV += maxf(-hs, minf(hs, hoverT - hoverV));
@@ -723,7 +724,7 @@ EXPORT(update) int update(float dt, float colorRate) {
   for (int h = 0; h < nhits; h++) for (int j = 0; j < nparts; j++) if (parts[j].alive && parts[j].state == REST) { // Nachbarn spüren das Einrasten
     float d = len(parts[j].home - hits[h].at); if (d < .5f && d > .001f) parts[j].vel = parts[j].vel + hits[h].n * (.035f * (1 - d * 2));
   }
-  return flying;
+  carried = false; return flying;
 }
 EXPORT(event_count) int event_count() { return nevents; }
 /** Farbwelle: Verzögerung nach Abstand zum Startpunkt. */

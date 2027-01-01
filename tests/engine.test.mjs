@@ -43,6 +43,14 @@ test('Ein neues Modul startet dort, wo es im Karussell steht, und macht bis zum 
   engine.io.set([.1, .2, -.3, 0, Math.SQRT1_2, 0, Math.SQRT1_2]); assert.ok(x.carry() > 0); x.update(0, 0); const [u, v, w] = mid(a), b = round([w + .1, v + .2, -u - .3]); assert.equal(b.length, a.length); near(mid(b), [w + .1, v + .2, -u - .3], .02, 'nach der Vierteldrehung'); // Vierteldrehung: x wird z, z wird -x
   for (let i = 0; i < 200; i++) x.update(.03, 9); assert.deepEqual(place(), goal); engine.io.set([1, 1, 1, 0, 0, 0, 1]); assert.equal(x.carry(), 0); // ist alles eingerastet, bewegt die Kamera nichts mehr
 });
+test('Nach dem Mitführen mit der Kamera kennt jedes fliegende Teil seine Geschwindigkeit', () => {
+  const one = { cols: [{ w: 80, cells: [{ t: 1, c: 3, m: 0 }] }] }, two = { cols: [...one.cols, { w: 80, cells: [{ t: 4, c: 3, m: 0 }] }] }, x = engine.x, DT = .02;
+  const list = () => engine.meshes.flatMap(({ k, matrix, vel }) => Array.from({ length: engine.count[k] }, (_, i) => ({ p: [...matrix.subarray(i * 16 + 12, i * 16 + 15)], v: [...vel.subarray(i * 3, i * 3 + 3)] })));
+  engine.setGrid(one, 0); x.rebuild(3, 0, 0); for (let i = 0; i < 150; i++) x.update(.03, 9); engine.setGrid(two, 0); engine.io.set([.5, .3, 2, 0, 0, 0, 1, .25, 0]); x.rebuild(0, 0, 1); for (let i = 0; i < 12; i++) x.update(DT, 9);
+  const before = list(); x.update(DT, 9); engine.io.set([.01, 0, 0, 0, 0, 0, 1]); assert.ok(x.carry() > 0); x.update(0, 0); const after = list(); assert.equal(after.length, before.length); let fast = 0;
+  after.forEach(({ p, v }, i) => { const way = Math.hypot(...p.map((q, j) => (q - before[i].p[j]) / DT)), told = Math.hypot(...v); if (way > .3) fast++; assert.ok(Math.abs(way - told) < .25 + way * .5, `Teil ${i}: ${way} ${told}`); }); assert.ok(fast > 10, 'fliegt ' + fast);
+  x.update(0, 0); assert.ok(list().every(q => !Math.hypot(...q.v)), 'ohne Zeit und ohne Mitführen steht alles');
+});
 const field = k => ({ w: 40, k, cells: Array.from({ length: 1 + rnd(5) }, () => ({ t: 4, c: rnd(7), m: 0 })) });
 /** Zufälliges Eckmöbel: side 0 links, 1 rechts, 2 beides */
 function nook(side) {
