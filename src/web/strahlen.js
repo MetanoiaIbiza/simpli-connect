@@ -3,7 +3,8 @@
 // zufällige Richtung, bei Lack einer in Spiegelrichtung. Das Ergebnis sammelt sich über die Bilder und wird dort geglättet, wo es noch rauscht.
 // Chrom verfolgt seine Spiegelbilder selbst, in voller Schärfe. Ohne passende Grafikkarte bleibt alles beim Licht aus scene.js und rooms.js.
 import * as THREE from 'three';
-import { tempo } from './tempo.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js'; import { toneOf } from './stock.js'; import { GRIFF } from './blech.js';
+import { tempo } from './tempo.js';
+import { feinheit, lage } from './feinheit.js'; import { SMALL, mat } from './parts.js'; import { LM, PU, PANE } from './rooms.js'; import { NA, PANELS, createPanels } from './studiolicht.js'; import { toneOf } from './stock.js'; import { GRIFF } from './blech.js';
 
 /** Rauheit des Lacks im Studio: So weich spiegelt Pulverlack auf den Vorlagenfotos */
 export const GLANZ = .26;
@@ -135,7 +136,7 @@ const SMOOTH = `layout(location=0) out vec4 oE; layout(location=1) out vec4 oS; 
 
 /** Spiegelstrahlen für Chrom, je Bildpunkt über die Krümmung verteilt, die er abdeckt. Trifft einer wieder auf Chrom, geht er noch einmal weiter. */
 const CHROME = `
-  vec3 mirrorRays(vec3 P,vec3 V,vec3 N,float ru){ vec3 nx=dFdx(N), ny=dFdy(N); float lx=length(nx), ly=length(ny), bend=lx+ly; nx*=min(1.,1./max(lx,1e-4)); ny*=min(1.,1./max(ly,1e-4)); int K=clamp(int(bend*18.)+RAYS/2,2,RAYS), i=0, b=0; float h0=rnd(7).x, wide=ru+.8*min(bend,1.6)/float(K); vec3 sum=vec3(0.), o=P, d=N, thr=vec3(1.); float path=0.;
+  uniform int most; vec3 mirrorRays(vec3 P,vec3 V,vec3 N,float ru){ vec3 nx=dFdx(N), ny=dFdy(N); float lx=length(nx), ly=length(ny), bend=lx+ly; nx*=min(1.,1./max(lx,1e-4)); ny*=min(1.,1./max(ly,1e-4)); int K=clamp(int(bend*18.)+RAYS/2,2,most), i=0, b=0; float h0=rnd(7).x, wide=ru+.8*min(bend,1.6)/float(K); vec3 sum=vec3(0.), o=P, d=N, thr=vec3(1.); float path=0.;
     // festes Muster statt Zufall: So steht das Spiegelbild ruhig, auch auf Rohren, die nur zwei Bildpunkte breit sind
     for(int s=0;s<RAYS*2;s++){ if(i>=K) break; if(b==0){ vec2 h=vec2((float(i)+.5)/float(K),fract(float(i)*.618034+.309))-.5; vec3 m=normalize(N+nx*h.x+ny*h.y); if(dot(m,V)<.02) m=normalize(m+V*(.04-dot(m,V))); d=reflect(-V,m); o=P+N*.0012; thr=vec3(1.); path=0.; }
       float t=walk(o,d,1e3,false,0,h0); if(wkM>=0.){ vec3 q=o+d*t; if(mod(floor(wkM*.5),2.)>.5&&b==0){ thr*=wkC*.94; o=q+wkN*.001; d=reflect(d,wkN); b=1; path=t; continue; } sum+=thr*min(skin(q,wkN,wkC,t,d),vec3(12.)); }
@@ -268,7 +269,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   function marks(room, cam) { if (off) return () => true; if (!T) size(); if (room) rooms.things(); let f; const had = new Set(), fresh = o => { const id = o.material.uuid + (o.isInstancedMesh ? o.instanceColor ? 2 : 1 : 0); return !had.has(id) && had.add(id); }; dressed(room, () => { f = make(swap.filter(([o, m]) => o.material !== m && fresh(o)).map(q => q[0]), cam, Gb[0]); }); return f; }
 
   // ---------- Chrom ----------
-  const RAYS = tier ? 8 : 4, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.09); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK;${room ? '' : ' reflectedLight.directSpecular*=1.-rayK;'} }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
+  const RAYS = tier ? 8 : 4, most = { value: RAYS } /* so viele Strahlen höchstens je Bildpunkt: gröber gezeichnet weniger, die übrigen kommen aus den nächsten Bildern */, chrome = [false, true].map(room => { const m = patch(new THREE.MeshStandardMaterial({ color: '#d9dbdf', roughness: .17, metalness: 1 })), f = m.onBeforeCompile; m.defines.CHROM = 1; m.onBeforeCompile = s => { f(s); Object.assign(s.uniforms, RU, U, { most }); s.fragmentShader = s.fragmentShader.replace('/*STRAHLEN*/', () => (room ? '#define RAUM\n' + LM : PANELS) + CORE + RND + `\n#define RAYS ${RAYS}\n` + CHROME).replace('/*CHROM*/', () => `if(rayK>0.){ vec3 a=mirrorRays(vW,inverseTransformDirection(geometryViewDir,viewMatrix),inverseTransformDirection(geometryNormal,viewMatrix),.09); radiance=mix(radiance,a,rayK); iblIrradiance=mix(iblIrradiance,a*PI,rayK); ryW=rayK;${room ? '' : ' reflectedLight.directSpecular*=1.-rayK;'} }`); }; m.customProgramCacheKey = () => 'c' + +room; return m; });
   const ready = [false, false], asked = [null, null]; let refused = false;
   /** Programme fürs Studio oder fürs Zimmer im Hintergrund übersetzen. Bis sie fertig sind, bleibt das bisherige Licht. Gibt eine Frage zurück: Sind sie so weit?
    *  Kommt eine Grafikkarte mit einem davon nicht zurecht, bleibt es dabei. */
@@ -279,7 +280,7 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
 
   // ---------- Ablauf ----------
   /** Stufen: Anteil der Bildpunkte je Richtung, Strahlensätze, Glättungen, höchste Zahl der Bildpunkte */
-  const LEVEL = [[.30, 1, 3, 3.2e5], [.40, 1, 4, 3.2e5], [.50, 1, 4, tier ? 9e5 : 3.2e5], [.50, 2, 4, tier ? 9e5 : 3.6e5], [.72, 1, 4, 1.5e6], [1, 1, 4, 2.4e6]]; let level = tier ? 2 : 1, off = !able, w = 0, h = 0, fresh = true, last = '', then = 0, forced = false;
+  const LEVEL = [[.30, 1, 3, 3.2e5], [.40, 1, 4, 3.2e5], [.50, 1, 4, tier ? 9e5 : 3.2e5], [.50, 2, 4, tier ? 9e5 : 3.6e5], [.72, 1, 4, 1.5e6], [1, 1, 4, 2.4e6]]; let level = 1, off = !able, w = 0, h = 0, fresh = true, last = '', then = 0, forced = false;
   function size() { const f = LEVEL[level][0], k = Math.min(1, Math.sqrt(LEVEL[level][3] / (res.value.x * res.value.y * f * f))); if (!T) { Gb = [pair(1), pair(1)]; T = rt(4, 4, { ...near, depthBuffer: false, type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI' }); H = [pair(), pair()]; S = [pair(), pair()]; fresh = true; } w = Math.max(8, Math.round(res.value.x * f * k)); h = Math.max(8, Math.round(res.value.y * f * k)); }
   /** Erst beim Beschreiben auf die neue Größe bringen: Das letzte Bild bleibt lesbar, darum rauscht es beim Wechsel der Stufe nicht */
   const fit = t => { if (t.width !== w || t.height !== h) t.setSize(w, h); };
@@ -288,13 +289,15 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   /** Hat sich etwas von der Einrichtung bewegt, ist verschwunden oder dazugekommen? */
   const shifted = () => { let any = false; for (const q of props) { const o = q[0], p = o.position, on = o.visible && (o.userData.gone || 0) <= .5, w = q[3] ||= [9, 9, 9, 9, 9, 0], v = [p.x, p.y, p.z, o.rotation.y, o.scale.x, +on]; if (v.some((x, i) => Math.abs(x - w[i]) > .003)) { q[3] = v; any = true; } } return any; };
   /** Zu langsam? Dann weniger Bildpunkte, zuletzt aus. Hilft das nicht, kommt die alte Stufe zurück (tempo.js). Die ersten Bilder nach dem Übersetzen und nach einem Größenwechsel zählen nicht. */
-  const speed = tempo({ level, max: tier ? 5 : 3, slow: tier ? 25 : 30 }), begun = [false, false]; let spent = 0, out = false, sized = 0;
-  function pace(t, i, rest) { const d = then ? t - then - spent : 0, n = res.value.x * res.value.y; then = t; spent = 0; if (forced) return 0; if (!begun[i]) { begun[i] = true; speed.settle(1, 1500); } if (n !== sized) { sized = n; speed.settle(); }
-    const l = speed.feed(d, t, rest); out = l < 0; if (!out) level = l; return d / 1e3; }
+  const speed = tempo({ level, max: tier ? 5 : 3, slow: tier ? 25 : 30, quick: tier ? 19 : 30 }), grain = feinheit(), begun = [false, false]; let spent = 0, out = false, sized = 0, set = 0, sparse = 5;
+  function pace(t, i, rest) { const d = then ? t - then - spent : 0, n = res.value.x * res.value.y; then = t; spent = 0; if (forced) return 0; if (!begun[i]) { begun[i] = true; speed.settle(1, 1500); grain.settle(1500); } if (n !== sized) { sized = n; speed.settle(); grain.settle(); }
+    // Zu langsam: erst gröber zeichnen, das sieht man am wenigsten, danach das Licht verringern. Solange gröber gezeichnet wird, wird das Licht nicht feiner
+    const own = !i && tier; lage.an = own; if (own) { const k = grain.k; if (grain.feed(d, t, rest) !== k) speed.settle(); } lage.offen = own && !grain.end; if (own && grain.k < 1 && !grain.end) return d / 1e3;
+    const l = speed.feed(d, t, rest && (!own || grain.k === 1)); out = l < 0; if (!out) level = l; return d / 1e3; }
   /** Vor dem Hauptbild aufrufen. Gibt zurück, ob verfolgtes Licht bereitsteht.
    *  s: { ok, room, day, style, env, hull, rest: Möbel in Ruhe, dt, slow: Tempo der Teile } */
   function step(cam, s) {
-    F.rayK.value = 0; if (off || !s.ok) { fresh = true; fade = then = 0; return false; } size(); const i = +s.room; if (!ready[i]) { ask(s.room, cam)(); if (!ready[i]) { then = 0; return false; } } const real = pace(performance.now(), i, s.rest); if (out) { if (fade > 0) { speed.settle(); fade -= Math.max(s.dt, real) * 3.5; } if (fade <= 0) { fade = 0; fresh = true; return false; } }
+    F.rayK.value = 0; lage.an = lage.offen = false; if (off || !s.ok) { fresh = true; fade = then = 0; return false; } size(); const i = +s.room; if (!ready[i]) { ask(s.room, cam)(); if (!ready[i]) { then = 0; return false; } } const real = pace(performance.now(), i, s.rest); if (out) { if (fade > 0) { speed.settle(); fade -= Math.max(s.dt, real) * 3.5; } if (fade <= 0) { fade = 0; fresh = true; return false; } }
     const id = [s.room, s.day, s.style].join(); U.dayK.value = s.day ? 1 : 0; F.rayD.value = s.room && s.day ? 0 : 1; F.atelier.value = s.room ? 0 : 1; if (id !== last) { last = id; fresh = true; was.forEach(q => { q.n = -1; }); } if (s.room) gather(4); const moved = [changed(), s.room && grown, s.room && shifted()].some(Boolean); if (s.room && grown || fade < 1) age = 0; else age++; const more = s.room && grown; if (s.room) grown = false; if (moved || fresh) collect(s.room, s.day);
     U.shT.value = key.shadow.map?.depthTexture || null; U.shB.value = key.shadow.bias; U.frame.value++;
     if (s.room) { U.hull.value.set(Math.max(.19, s.hull[6] || 0) + .35, Math.min(s.hull[4] + .28, rooms.U.R1.value.y - .1)); const q = rooms.sky.uniforms; U.skM.value = q.map.value; U.skK.value.set(q.raw.value, q.haze.value, q.bright.value); }
@@ -309,6 +312,6 @@ export function createRays({ R, scene, inst, furniture, floor, rooms, key, env, 
   }
   /** Fürs Hauptbild: Chrom gegen das spiegelnde tauschen und wieder zurück */
   const shiny = inst.filter((m, k) => mat(names[k]) === 'chrome'), wear = (on, room) => { for (const m of shiny) m.material = on ? chrome[+room] : M.chrome; };
-  return { step, wear, ask, marks, gather, /** Rechenzeit, die nicht am Licht liegt, zählt beim Tempo nicht mit */ idle(ms) { spent += ms; }, /** Dieses Bild fällt aus */ hold() { then = 0; }, panels, form, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
+  return { step, wear, ask, marks, /** Anteil der Bildpunkte je Richtung für die Bauansicht, siehe feinheit.js */ get fine() { return set || (tier ? grain.k : 1); }, set fine(k) { set = k; }, /** So viele Bildpunkte hat das Hauptbild: Danach richtet sich, welche Stelle des Lichts zu welchem gehört */ share(a, b) { F.ryR.value.z = w / a; F.ryR.value.w = h / b; most.value = a < res.value.x ? sparse : RAYS; }, get sparse() { return sparse; }, set sparse(n) { sparse = n; }, gather, /** Rechenzeit, die nicht am Licht liegt, zählt beim Tempo nicht mit */ idle(ms) { spent += ms; }, /** Dieses Bild fällt aus */ hold() { then = 0; }, panels, form, U, F, get depth() { return Gb[0]?.textures[0]; }, get drift() { return Gb[0]?.textures[1]; },
     /** Möbel und Kamera sind zusammen um dz gerückt: Was schon gesammelt ist, rückt mit */ move(dz) { prev.multiply(new THREE.Matrix4().makeTranslation(0, 0, -dz)); U.eC.value.z += dz; panels.move(dz); }, get able() { return able; }, /** So viele Bilder lang steht das Licht schon: 0, solange es einblendet oder Einrichtung dazukommt */ get age() { return age; }, get off() { return off || out && fade <= 0; }, set off(v) { off = v || !able; fresh = true; }, get level() { return level; }, set level(v) { level = v; forced = true; }, get ready() { return ready; }, get stats() { return { np, nn, w, h, ms: speed.ms, level: out ? -1 : level }; }, reset() { if (refused) off = !able; refused = false; asked.fill(null); ready.fill(false); fresh = true; tree.needsUpdate = true; }, debug: { trace, T: () => T, H: () => H, S: () => S, G: () => Gb } };
 }
