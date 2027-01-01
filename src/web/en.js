@@ -292,8 +292,8 @@ export const EN = {
   'Tipp ein Modul an deinem Möbel an.': 'Tap a module on your furniture.',
   'Klick ein Modul an deinem Möbel an.': 'Click a module on your furniture.',
   'Hier öffnest, tauschst oder entfernst du es. Auch die Breite lässt sich ändern.': 'Open, swap or remove it here. You can change the width too.',
-  'Material wählen': 'Select material',
-  '„Material“ öffnet einen Ring aus allen Farben und Gläsern. Was vorn steht, gilt für das ganze Möbel oder das gewählte Modul.': '“Material” opens a ring of all colours and glass types. The front one applies to the whole furniture or the selected module.',
+  'Farbe wählen': 'Choose a colour',
+  '„Farben“ öffnet einen Ring aus allen Farben und Gläsern. Was vorn steht, gilt für das ganze Möbel oder das gewählte Modul.': '“Colours” opens a ring of all colours and glass types. The front one applies to the whole furniture or the selected module.',
   'Genau ansehen': 'Take a closer look',
   'Hier stehen die Maße, alle Einzelteile und dein Möbel im Raum, auf Wunsch in deinem eigenen Zimmer.': 'Here you find the dimensions, all components and your furniture in a room, even in your own.',
   'Preis und Warenkorb': 'Price and basket',
@@ -386,7 +386,7 @@ export const EN = {
   'Setz dein erstes Modul': 'Place your first module',
   '${0} hinzufügen': 'Add ${0}',
   'Ecke ${0}, umschalten': 'Corner ${0}, switch',
-  'Material': 'Material',
+  'Farben': 'Colours',
   'Farbe': 'Colour',
   'Weiterbauen': 'Keep building',
   'Beispiel öffnen': 'Open an example',
@@ -804,7 +804,7 @@ export const EN = {
   'Schlösser': 'Locks',
   'Gasdruckdämpfer für obere Klappen': 'Gas springs for lift-up flap doors',
   'Regalleiter-Erweiterungen': 'Ladder frame extensions',
-  // Knopf „Material“ in main.js
+  // Knopf „Farben“ in main.js
   'Nur ein Modul färben? Wähl es vorher am Möbel aus.': 'Want to colour just one module? Select it on the furniture first.',
   'dieses Modul': 'this module',
   'erstes Modul': 'first module',

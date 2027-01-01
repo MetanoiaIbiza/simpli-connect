@@ -1,5 +1,5 @@
 // Material-Ring: zehn echte Farbmuster auf einer Drehscheibe. Jedes ist eine 40er Leiter mit ihrer Seitenwand, so wie sie am Möbel sitzt: sieben Lacke, drei Gläser.
-// Er springt aus dem Knopf „Material“ heraus und dreht mit dem Finger. Was vorn steht, gilt.
+// Er springt aus dem Knopf „Farben“ heraus und dreht mit dem Finger. Was vorn steht, gilt.
 // Aus der Nähe (near) rollt er sich zu einer Wand ab: Farbe an Farbe, so groß, dass man die Struktur des Lacks sieht.
 import { damp } from './scene.js';
 import { shadeOf } from './carousel.js';

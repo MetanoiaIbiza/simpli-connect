@@ -12,7 +12,7 @@ export function createRuhe({ R, outP, pass, quadCam, engine, cam, carCam, carSce
   const lay = outP.children[0], from = lay.material, part = { value: new THREE.Vector2(1, 1) }, line = { value: 0 }, sumP = new THREE.Scene();
   const ink = new THREE.ShaderMaterial({ uniforms: { ...from.uniforms, part, line }, vertexShader: from.vertexShader, fragmentShader: 'uniform vec2 part; uniform float line;\n' + from.fragmentShader.replace('void main()', 'void paint()') + '\nvoid main(){ paint(); gl_FragColor.a=mix(part.x,part.y,smoothstep(line,line+.02,vUv.y)); }', depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   sumP.add(new THREE.Mesh(lay.geometry, ink)); sumP.children[0].frustumCulled = false;
-  const was = new Float64Array(P * 2), kept = [cam, carCam].map(c => [c, 0, 0]); const seat = new WeakMap(); let n = 0 /* oben */, low = 0 /* unten */, tick = 0, parts = 0, day = 0, look = 0, on = false;
+  const was = new Float64Array(P * 2), kept = [cam, carCam].map(c => [c, 0, 0]); const seat = new WeakMap(); let n = 0 /* oben */, low = 0 /* unten */, tick = 0, parts = 0, day = 0, look = 0, play = 0, on = false;
   // Vier Lagen im Bildpunkt, jede in einer eigenen Zeile und Spalte. Der kurze Takt ist Absicht: Mit sechzehn Lagen zitterten helle Rohre sichtbar, weil das Mittel langsamen Schwankungen folgt
   const SEAT = [[-.125, -.375], [.125, .375], [.375, -.125], [-.375, .125]];
   /** Prüfsumme über Lage und Farbe aller Teile */
@@ -34,10 +34,10 @@ export function createRuhe({ R, outP, pass, quadCam, engine, cam, carCam, carSce
     for (const g of carScene.children) if (g.isGroup && g.visible && g.matrixWorld.elements[14] < -.5) look(g); /* die anderen warten noch auf ihren Platz */ line.value = top * .5 + .5; return most;
   }
   return { sum, sumP, copyP, /** Die Grafikkarte hat alles vergessen */ reset() { n = low = 0; },
-    /** Vor dem Zeichnen: misst die Bewegung und versetzt die Kameras. ok: Es darf gemittelt werden, own: Die Hauptkamera versetzt schon jemand anderes, stir: Summe aus Glanzstreifen, Hervorhebung, Tönung und Blende */
-    begin({ ok, box, dayV, own, stir = 0 }) {
+    /** Vor dem Zeichnen: misst die Bewegung und versetzt die Kameras. ok: Es darf gemittelt werden, own: Die Hauptkamera versetzt schon jemand anderes, stir: Summe aus Glanzstreifen, Hervorhebung, Tönung und Blende, hues: So weit haben sich die Farben im Karussell bewegt */
+    begin({ ok, box, dayV, own, stir = 0, hues = 0 }) {
       const { width: w, height: h } = R.domElement; if (sum.width !== w || sum.height !== h) { sum.setSize(w, h); n = low = 0; } if (!box) { on = false; n = low = 0; return; }
-      const px = drift(box, w, h) + Math.abs(dayV - day) * 60 + Math.abs(stir - look) * 60, car = turned(h), far = .4 * Math.max(1, w / innerWidth); day = dayV; look = stir; /* far: So weit darf ein altes Bild nachhängen */
+      const px = drift(box, w, h) + Math.abs(dayV - day) * 60 + Math.abs(stir - look) * 60, car = turned(h) + Math.abs(hues - play) * 60, far = .4 * Math.max(1, w / innerWidth); day = dayV; look = stir; play = hues; /* far: So weit darf ein altes Bild nachhängen */
       const most = ok ? Math.min(MOST, far / Math.max(px, 1e-4)) : 1, less = ok ? Math.min(most, far / Math.max(px, car, 1e-4)) : 1; on = most > 1; if (!on) { n = low = 0; return; } n = Math.min(n + 1, most); low = Math.max(1, Math.min(low + 1, less)); if (n <= 1) return;
       // Je schneller es wandert, desto weniger alte Bilder zählen und desto kleiner ist der Versatz: Beim Losdrehen springt nichts. Das Karussell braucht mehr Bilder, bis der Versatz lohnt, sonst zittern seine Füße
       tick = (tick + 1) % 4; const wide = (m, a, b) => Math.max(0, Math.min(1, (m - a) / b)) * 2; for (const k of kept) { const e = k[0].projectionMatrix.elements, z = k[0] === cam ? wide(most, 1, 3) : wide(less, 2, 6); k[1] = e[8]; k[2] = e[9]; if (own && k[0] === cam) continue; e[8] += SEAT[tick][0] * z / w; e[9] += SEAT[tick][1] * z / h; }
