@@ -12,7 +12,7 @@ export const linear = i => { const n = parseInt(COLORS[i].hex.slice(1), 16); ret
 /** Kleinteile in voller Feinheit, sie werden nur hier so nah gezeigt */
 let SHADED = [];
 function shapes(geo) {
-  const fine = readParts(detail); SHADED = [...Object.keys(fine), 'rohr_c'].filter(n => n !== 'zylinder_s'); Object.assign(geo, fine);
+  const fine = readParts(detail); SHADED = [...Object.keys(fine), 'rohr_c', 'bracket', 'clamp'].filter(n => n !== 'zylinder_s'); Object.assign(geo, fine);
   const set = (g, x, y, z, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)), q = Math.PI / 2;
   const back = g => { const m = g.clone(), n = m.attributes.normal.array, i = m.index.array; for (let k = 0; k < n.length; k++) n[k] = -n[k]; for (let k = 0; k < i.length; k += 3) [i[k], i[k + 1]] = [i[k + 1], i[k]]; return m; };
   geo.schlitz_b = new THREE.BoxGeometry(.0015, .0084, .0008).translate(0, 0, .0014);
@@ -21,7 +21,7 @@ function shapes(geo) {
   geo.rohr_c = mergeGeometries([...[tube(.0095, .0095, -.14, -.0004), tube(.0091, .0095, -.0004, 0), set(new THREE.RingGeometry(.0083, .0091, 64), 0, 0, 0, -q)].map(g => shade(g, () => 1)), shade(back(tube(.0083, .0083, -.03, 0, 10)), y => Math.max(.04, 1 + y / .011))]);
 }
 
-const NAMES = ['base', 'seg40', 'seg20', 'cap', 'plug', 'foot', 'tube80', 'tube40', 'conn', 'cin', 'cout', 'joint', 'back80', 'back40', 'gback80', 'gback40', 'clipB80', 'clipB40', 'wall', 'wallh', 'front', 'fhalf', 'door', 'hfront', 'hhalf', 'hdoor', 'lock', 'strip', 'bracket', 'body', 'rolle_c', 'rolle_b', 'bremse_b', 'teller_c', 'teller_b', 'rohr_c', 'eckin_k', 'eckout_k', 'winkel_c', 'stopfen_c', 'zylinder_s', 'schlitz_b'];
+const NAMES = ['base', 'seg40', 'seg20', 'cap', 'plug', 'foot', 'tube80', 'tube40', 'conn', 'cin', 'cout', 'joint', 'back80', 'back40', 'gback80', 'gback40', 'clipB80', 'clipB40', 'wall', 'wallh', 'clamp', 'front', 'fhalf', 'door', 'hfront', 'hhalf', 'hdoor', 'lock', 'bracket', 'body', 'rolle_c', 'rolle_b', 'bremse_b', 'teller_c', 'teller_b', 'rohr_c', 'eckin_k', 'eckout_k', 'winkel_c', 'stopfen_c', 'zylinder_s', 'schlitz_b'];
 const GLASS = { black: [.012, .013, .016, .86], satin: [.80, .88, .87, .62], clear: [.62, .74, .74, .20] };
 
 /** Jede Aufstellung: put(Form, Lage, Farbe). Gibt sie eine Hülle zurück, zeigt das Bild nur diesen Ausschnitt. */
@@ -35,9 +35,9 @@ const SCENES = {
   schwarz: put => [[-.36, .02], [-.12, -.08], [.13, .06], [.38, -.04]].forEach(([x, z]) => put('foot', at(x, Y0 * 6.4, z, 0, 0, 0, 6.4))), // die schwarzen gehören zu jeder Leiter, einzeln gibt es sie nicht
   flaeche: (put, o, c) => pair(o.w, g => put(o.w === 80 ? 'back80' : 'back40', g, c)),
   glas: (put, o) => pair(o.w, g => { put(o.w === 80 ? 'gback80' : 'gback40', g, GLASS[o.f]); put(o.w === 80 ? 'clipB80' : 'clipB40', g); }),
-  wand: put => { const g = at(0, .1828, 0, 78); put('wall', g); put('wallh', g); },
+  wand: put => { const g = at(0, .1828, 0, -102); put('wall', g); put('wallh', g); for (const z of [.1384, -.0752]) put('clamp', g.clone().multiply(at(0, 0, z))); }, // die linke Wand eines Fachs, von innen gesehen
   glasecke: put => [[-.38, .04, 20], [-.13, -.03, 105], [.12, .04, 200], [.39, -.03, 285]].forEach(([x, z, r]) => put('winkel_c', at(x, .078, z, -22, 56, 0, 4.2).multiply(at(0, 0, 0, r)))),
-  klapp: (put, o, c) => { const g = at(0, .1815, 0, 6); put('front', g, c); put('hfront', g); for (const s of [-1, 1]) { put('strip', g.clone().multiply(at(s * .342, 0, 0, s < 0 ? 0 : 180))); put('bracket', g.clone().multiply(at(s * .3515, -.135, -.025, s < 0 ? 0 : 180))); } },
+  klapp: (put, o, c) => { const g = at(0, .1815, 0, 6); put('front', g, c); put('hfront', g); for (const s of [-1, 1]) put('bracket', g.clone().multiply(at(s * .3515, -.135, -.025, 0, 0, s < 0 ? 0 : 180))); },
   front: (put, o, c) => { const g = at(0, .1815, 0, 6); put('front', g, c); put('hfront', g); },
   sfront: (put, o, c) => { const g = at(0, .0908, 0, 6); put('fhalf', g, c); put('hhalf', g); },
   tuer: (put, o, c) => { const g = at(0, .1825, 0, -4); put('door', g, c); put('hdoor', g); },

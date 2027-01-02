@@ -25,7 +25,7 @@ function slim(ao, look, glass) {
 const paints = ao => ({
   paint: slim(ao, { roughness: .40 }), chrome: slim(ao, { color: '#d9dbdf', roughness: .17, metalness: 1 }), steel: slim(ao, { color: '#b2b6bd', roughness: .46, metalness: .30, side: THREE.DoubleSide }),
   inlay: slim(ao, { color: '#b2b6bd', roughness: .46, metalness: .30, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
-  cast: slim(ao, { color: '#8d8f92', roughness: .50, metalness: .72 }), foot: slim(ao, { color: '#0b0b0c', roughness: .6 }), glass: slim(ao, { roughness: .07, transparent: true, depthWrite: false, side: THREE.DoubleSide }, true),
+  cast: slim(ao, { color: '#8d8f92', roughness: .50, metalness: .72 }), foot: slim(ao, { color: '#0b0b0c', roughness: .6 }), messing: slim(ao, { color: '#e0bf79', roughness: .30, metalness: 1 }), glass: slim(ao, { roughness: .07, transparent: true, depthWrite: false, side: THREE.DoubleSide }, true),
 });
 /** Hologramm, erst nur die Tiefe, dann die vorderste Fläche. Farben sind schon mit der Deckkraft malgenommen, so leuchtet es auf dem Kamerabild. */
 const veil = (U, depth) => new THREE.ShaderMaterial({ uniforms: U, transparent: true, premultipliedAlpha: true, colorWrite: !depth, depthWrite: depth, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 3,

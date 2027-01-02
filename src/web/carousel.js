@@ -4,7 +4,7 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, FOOT } from './scene.js';
 import { COLORS } from './design.js';
-const KIND = { paint: 0, chrome: 1, steel: 2, inlay: 2, foot: 3, cast: 4 }, POSES = 10;
+const KIND = { paint: 0, chrome: 1, steel: 2, inlay: 2, foot: 3, cast: 4, messing: 1 }, POSES = 10;
 const LAYER = THREE => ({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
 /** Weicher Schatten auf dem Boden, auch für den Ring der Farbmuster (ring.js) */
 export const shadeOf = THREE => new THREE.ShaderMaterial({ ...LAYER(THREE), uniforms: { half_: { value: new THREE.Vector2() }, k: { value: 0 }, fall: { value: 9 }, tight: { value: 0 } },

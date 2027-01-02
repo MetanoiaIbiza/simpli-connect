@@ -6,7 +6,7 @@ import { createEngine, palette, centre, outer } from './engine.js'; import { mat
 /** Schattenbild: oben die gebackenen Schatten, darunter ein heller Streifen für Flächen, die keinen haben */
 const SIDE = 1024, USED = 1008, K = USED / SIDE, BARE = (SIDE - 8) / SIDE;
 /** Verzichtbar, wenn ein sehr großes Möbel sonst zu schwer fürs Handy wird, das Unwichtigste zuerst */
-const SPARE = ['wallh', 'joint', 'bar', 'slideC', 'slideI', 'slideO', 'hinge', 'bracket', 'plate', 'plater', 'head', 'cin', 'cout', 'conn', 'plug'];
+const SPARE = ['wallh', 'joint', 'bar', 'slideC', 'slideI', 'slideO', 'hinge', 'cup', 'clamp', 'stay', 'bracket', 'plate', 'plater', 'head', 'cin', 'cout', 'conn', 'plug'];
 
 /** Die Dreiecke eines Teils, die nach oben zeigen (1), und alle anderen (0), jeweils mit eigenen Punkten; 2: das ganze Teil */
 const cuts = new WeakMap();
@@ -56,7 +56,7 @@ async function plates(ao) {
   const half = table(v => { const a = deep(v, .45); return 255 * a / (.5 + .5 * a); });
   return { light: print([half, half, half], THREE.NoColorSpace), paint: rgb => print(rgb.map(l => table(v => toS(l * (.5 + .5 * deep(v, l))))), THREE.SRGBColorSpace) };
 }
-const LOOK = { paint: { roughness: .40 }, chrome: { color: '#d9dbdf', roughness: .17, metalness: 1 }, steel: { color: '#b2b6bd', roughness: .46, metalness: .30 }, cast: { color: '#8d8f92', roughness: .50, metalness: .72 }, foot: { color: '#0b0b0c', roughness: .6 }, glass: { roughness: .06 } };
+const LOOK = { paint: { roughness: .40 }, chrome: { color: '#d9dbdf', roughness: .17, metalness: 1 }, steel: { color: '#b2b6bd', roughness: .46, metalness: .30 }, cast: { color: '#8d8f92', roughness: .50, metalness: .72 }, foot: { color: '#0b0b0c', roughness: .6 }, messing: { color: '#e0bf79', roughness: .30, metalness: 1 }, glass: { roughness: .06 } };
 
 /** Das eingefrorene Möbel als Gruppe mit einfachen Materialien, wie sie auch Apples Ansicht versteht */
 export async function solid(frozen, ao) {

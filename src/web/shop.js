@@ -143,7 +143,7 @@ export function createShop({ stage, wasm, tilt, calm, hooks }) {
   /** list: [Leinwand, { code, open, yaw, pitch, zoom } oder { part, o, c, paint }], W × H Bildpunkte. open: wie weit Türen, Klappen und Schubladen offen stehen, 0 bis 1. Was es schon gibt, steht sofort da. Der Rest kommt nach und nach, je Takt so viele Bilder, wie das Gerät schafft, danach steht die Bühne wieder da.
    *  near(Leinwand): die kleinste Zahl kommt zuerst */
   async function fill(list, W = 184, H = 128, near = null) {
-    await load(); const key = v => `${JSON.stringify(v)} ${+hooks.day()} ${W}`, put = (cv, c) => { cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); };
+    await load(); const key = v => `${JSON.stringify(v)} ${+hooks.day()} ${W} ${H}`, put = (cv, c) => { cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); };
     let rest = list.filter(([cv, v]) => { const c = stock.get(key(v)); if (c) put(cv, c); return !c; }), n = 1, was = 0;
     while (rest.length) {
       const now = await new Promise(requestAnimationFrame), raw = was ? now - was : 16; was = now; n = clamp(raw > 24 ? n * .7 : n + .34, 1, 6);

@@ -1,12 +1,12 @@
-// Liest parts.bin: die Bauteile aus den CAD-Dateien, kompakt gespeichert von src/blender/import_parts.py
+// Liest parts.bin: die Bauteile aus den CAD-Dateien, kompakt gespeichert von src/blender/import_parts.py, Bleche und Beschläge von src/blender/bleche.py
 import { BufferGeometry, BufferAttribute } from 'three'; import { feet } from './feet.js';
 
 const PAINT = new Set(['shelf80','back80','shelf40','back40','side','front','fhalf','door']);
-const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
+const STEEL = new Set(['wall','body','plate','plater','bar','joint','bracket','hinge','cup','stay','slideO','slideC','slideI']);
 /** Kleinteile werfen keinen eigenen Schatten und fehlen im Spiegelbild: spart dem Handy Arbeit, sichtbar ist es nicht */
-export const SMALL = new Set(['wallh','plug','conn','cin','cout','head','thread','strip','lock','plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI']);
+export const SMALL = new Set(['wallh','plug','conn','cin','cout','head','thread','strip','lock','plate','plater','bar','joint','bracket','hinge','cup','clamp','stay','slideO','slideC','slideI']);
 /** Woraus ein Bauteil besteht */
-export const mat = n => n === 'strip' ? 'inlay' : PAINT.has(n) ? 'paint' : STEEL.has(n) ? 'steel' : n === 'foot' || n === 'wallh' || n.endsWith('_b') ? 'foot' : n.endsWith('_s') ? 'steel' : n.endsWith('_k') ? 'cast' : n[0] === 'g' ? 'glass' : 'chrome';
+export const mat = n => n === 'strip' ? 'inlay' : n === 'clamp' ? 'messing' : PAINT.has(n) ? 'paint' : STEEL.has(n) ? 'steel' : n === 'foot' || n === 'wallh' || n.endsWith('_b') ? 'foot' : n.endsWith('_s') ? 'steel' : n.endsWith('_k') ? 'cast' : n[0] === 'g' ? 'glass' : 'chrome';
 
 export function readParts(bytes) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), n = new DataView(buf).getUint32(0, true);

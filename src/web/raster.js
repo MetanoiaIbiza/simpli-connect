@@ -83,12 +83,12 @@ export const RASTER_AT = `uniform sampler2D rF,rG; uniform vec4 rFa,rGa; uniform
   vec3 sheet(sampler2D t,vec4 a,vec2 p){ vec2 q=(p-a.xy)*a.zw, m=smoothstep(0.,.10,min(q,1.-q)); vec3 c=texture2D(t,q).rgb; return mix(vec3(1.),c*c*1.5,m.x*m.y); }
   vec3 rasterAt(vec2 p){ return rN<.001?sheet(rF,rFa,p):rN>.999?sheet(rG,rGa,p):mix(sheet(rF,rFa,p),sheet(rG,rGa,p),rN); }\n`;
 
-const V3 = THREE.Vector3, V4 = THREE.Vector4, TONE = { chrome: [.69, .70, .72], steel: [.44, .46, .50], cast: [.26, .27, .28], foot: [.004, .004, .004] }, solid = n => !SMALL.has(n) && !GRIFF.has(n) && mat(n) !== 'glass' && !/^(conn|cin|cout|clip|gside|gs|gb)/.test(n);
+const V3 = THREE.Vector3, V4 = THREE.Vector4, TONE = { chrome: [.69, .70, .72], steel: [.44, .46, .50], cast: [.26, .27, .28], foot: [.004, .004, .004], messing: [.74, .52, .19] }, solid = n => !SMALL.has(n) && !GRIFF.has(n) && mat(n) !== 'glass' && !/^(conn|cin|cout|clip|gside|gs|gb)/.test(n);
 /** cells, sheet: höchste Zahl der Würfel und der Bildpunkte der Bodenkarte. spare: ein zweiter Kern, der das Möbel schon fertig aufstellt, während die Teile noch fliegen */
 export function createRaster({ inst, form, geo, res, wearing, engine, spare, make, ao, sheen, mark, dawn, grit, gloss, panels, cells = 45e3, sheet = 16e3 }) {
   const tex3 = (n, d) => { const t = new THREE.Data3DTexture(d, n[0], n[1], n[2] * 3); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }, tex2 = (n, d) => { const t = new THREE.DataTexture(d, n[0], n[1], THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const none = () => ({ v: tex3([1, 1, 1], new Uint8Array([128, 128, 128, 255, 255, 255, 255, 255, 0, 0, 0, 255])), f: tex2([1, 1], new Uint8Array([208, 208, 208, 255])), va: new V4(0, 0, 0, .03), vb: new V4(1, 1, 1, 0), fa: new V4(0, 0, 1, 1) });
-  const F = { rF: { value: null }, rG: { value: null }, rFa: { value: null }, rGa: { value: null }, rN: { value: 0 }, rK: { value: 0 } }, U = { rV: { value: null }, rW: { value: null }, rVa: { value: null }, rVb: { value: null }, rWa: { value: null }, rWb: { value: null }, rN: F.rN, aoT: { value: ao }, sheen: { value: sheen }, mark, dawn, gndC: { value: new V3() }, ...panels.U };
+  const F = { rF: { value: null }, rG: { value: null }, rFa: { value: null }, rGa: { value: null }, rN: { value: 0 }, rK: { value: 0 } }, U = { rV: { value: null }, rW: { value: null }, rVa: { value: null }, rVb: { value: null }, rWa: { value: null }, rWb: { value: null }, rN: F.rN, aoT: { value: ao }, sheen: { value: sheen }, mark, pale: mark.pale, ink: mark.ink, apart: { value: 0 }, dawn, gndC: { value: new V3() }, ...panels.U };
   let old = none(), neu = old, next = null, goal = 1, share = null, loaded = false; const show = () => { U.rV.value = old.v; U.rVa.value = old.va; U.rVb.value = old.vb; U.rW.value = neu.v; U.rWa.value = neu.va; U.rWb.value = neu.vb; F.rF.value = old.f; F.rFa.value = old.fa; F.rG.value = neu.f; F.rGa.value = neu.fa; }, drop = q => { q.v.dispose(); q.f.dispose(); }; show();
 
   // ---------- Materialien ----------
@@ -107,12 +107,12 @@ export function createRaster({ inst, form, geo, res, wearing, engine, spare, mak
         vBx=vec4(m[0].xyz,normal.z); at=spread(at,-(viewMatrix*(m*vec4(position,1.))).z*2./(projectionMatrix[1][1]*res.y));
       #endif
       vec4 w=m*vec4(at,1.); vW=w.xyz; vLoc=at; vExt=aExt; vAo=vec3(uv,normal.y); vN=vM=mat3(m)*(normal/max(vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)),1e-8)); gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: LOOK + PANELS + `uniform sampler2D aoT; uniform vec3 sheen,tone,gndC,dawn; uniform float mark; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM; float sq(float x){ return x*x; }
+    fragmentShader: LOOK + PANELS + `uniform sampler2D aoT; uniform vec3 sheen,tone,gndC,dawn,pale; uniform vec4 ink; uniform float mark,apart; varying vec4 vExt; centroid varying vec3 vAo; varying vec3 vW,vLoc,vIns,vCol; centroid varying vec3 vN; varying vec3 vM; float sq(float x){ return x*x; }
       ${kind === 'LACK' ? BLECH + grit : ''}
       float sees(vec4 a,vec3 d){ return smoothstep(.10,1.,a.w+dot(a.xyz,d)); }
       vec3 around(vec3 o,vec3 d,float ru){ vec3 c=tentAt(d,true); if(d.y<-.01) c=mix(c,gndC,exp(-sq(o.y/-d.y)*.04)*smoothstep(-.01,-.16,d.y)); vec3 e=d; float f=1.; if(d.y<0.){ e=normalize(vec3(d.x,-d.y*.35,d.z)); f=smoothstep(-.62,-.30,d.y); } return c+min(panels(o,e,ru,true)*f,vec3(4.5)); }
       void main(){ vec3 n=normalize(vN), e=normalize(cameraPosition-vW), p=vW, k; if(!gl_FrontFacing) n=-n; float aoV=max(mix(1.,texture2D(aoT,vAo.xy).r,mix(vExt.y,vExt.x,step(.5,vAo.z))),0.), crease=smoothstep(0.,.05,aoV)*mix(1.,aoV,.45), nv=1.-clamp(dot(n,e),0.,1.);
-        vec4 a,b,c; look(p,n,a,b,c); float open=clamp(a.w+.6667*dot(a.xyz,n),0.,1.);
+        vec4 a,b,c; look(p,n,a,b,c); a=mix(a,vec4(0.,0.,0.,1.),apart); b=mix(b,vec4(1.),apart); c.w=mix(c.w,1.,apart); /* zerlegt steht jedes Teil frei im Licht, auch der Boden eines eben noch geschlossenen Fachs */ float open=clamp(a.w+.6667*dot(a.xyz,n),0.,1.);
       #ifdef CHROM
         vec3 nm=normalize(vM), nx=dFdx(nm), ny=dFdy(nm), s=vec3(0.), near=c.rgb+gndC*.1; float lx=length(nx), ly=length(ny), ru=.09+.30*min(lx+ly,1.6); nx*=min(1.5,1.4/max(lx,1e-4)); ny*=min(1.5,1.4/max(ly,1e-4));
         for(int i=0;i<RAYS;i++){ vec2 h=vec2((float(i)+.5)/float(RAYS),fract(float(i)*.618034+.309))*2.-1.; h=sign(h)*(1.-sqrt(1.-abs(h))); vec3 m=normalize(n+nx*h.x+ny*h.y); if(dot(m,e)<.02) m=normalize(m+e*(.04-dot(m,e))); vec3 d=reflect(-e,m); s+=mix(near,around(p,d,ru),sees(a,d)); }
@@ -141,8 +141,13 @@ export function createRaster({ inst, form, geo, res, wearing, engine, spare, mak
       #endif
         float fr=sq(nv); k+=vExt.z*(.10+.9*fr)*(col*.5+.5)*.55;
         { float sd=(dot(vW,vec3(1.,.42,.55))-sheen.x)/sheen.y, sb=exp(-sd*sd)+.35*exp(-sq((sd-2.6)/.5)); k+=sb*sheen.z*.4*(.35+.65*fr)*(col*.75+.25)*aoV; }
-        k*=1.-mark*(1.-smoothstep(.02,.16,vExt.z)); gl_FragColor=vec4(min(k,vec3(2.4)),1.); }`.replaceAll('RAYS', '5').replace('*shiny', kind === 'MATT' ? '*.6' : '') });
-  const mats = { ...Object.fromEntries(FRONTS.map(name => [name, lean('LACK', { color: [1, 1, 1], name })])), paint: lean('LACK', { color: [1, 1, 1] }), chrome: lean('CHROM', { color: TONE.chrome }), steel: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide }), inlay: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide, back: true }), foot: lean('MATT', { color: TONE.foot, side: THREE.DoubleSide }) }; mats.cast = mats.chrome; const worn = n => mats[n] || mats[mat(n)];
+        if(mark>.001){ float lit=smoothstep(.02,.16,vExt.z);
+      #ifdef CHROM
+          k=mix(k,ink.rgb*(.22+dot(k,vec3(.3,.6,.1))),ink.a*lit*min(1.,mark*1.4));
+      #endif
+          k=mix(k,pale,mark*(1.-lit)); }
+        gl_FragColor=vec4(min(k,vec3(2.4)),1.); }`.replaceAll('RAYS', '5').replace('*shiny', kind === 'MATT' ? '*.6' : '') });
+  const mats = { ...Object.fromEntries(FRONTS.map(name => [name, lean('LACK', { color: [1, 1, 1], name })])), paint: lean('LACK', { color: [1, 1, 1] }), chrome: lean('CHROM', { color: TONE.chrome }), steel: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide }), inlay: lean('MATT', { color: TONE.steel, side: THREE.DoubleSide, back: true }), foot: lean('MATT', { color: TONE.foot, side: THREE.DoubleSide }), messing: lean('CHROM', { color: TONE.messing }) }; mats.cast = mats.chrome; const worn = n => mats[n] || mats[mat(n)];
   const names = inst.map(m => m.userData.name), firm = names.map(solid); let asked = null, ready = false, refused = false;
   /** Programme im Hintergrund übersetzen. Gibt eine Frage zurück: Sind sie so weit? */
   function ask(cam, main, scene) { if (asked) return asked; const seen = new Set(), l = []; inst.forEach((m, k) => { const q = worn(names[k]), id = q && q.name + !!m.instanceColor; if (!q || seen.has(id)) return; seen.add(id); const d = new THREE.InstancedMesh(m.geometry, q, 1); d.instanceColor = m.instanceColor; l.push(d); }); const f = make(l, cam, main, scene); return asked = () => { if (!ready && !refused && f()) { if (f.fine()) ready = true; else refused = true; } return ready || refused; }; }
@@ -175,9 +180,9 @@ export function createRaster({ inst, form, geo, res, wearing, engine, spare, mak
     engine.setGrid = (d, x0, from) => { setGrid(d, x0, from); spare.setGrid(d, x0); plan = grid = 2; };
     const x = engine.x; engine.x = { ...x }; for (const k of ['set_open', 'clear_open', 'shift_open']) engine.x[k] = (...a) => { x[k](...a); spare.x[k](...a); plan ||= grid && 1; }; // Türen und Schubladen: Der zweite Kern weiß sofort, wie sie am Ende stehen
   }
-  /** Ein Bild. s: { hull, day, dayV, yaw, pitch, dt, traced: die Strahlen haben die Leuchten schon gestellt }. Gibt zurück, ob das Licht bereitsteht */
+  /** Ein Bild. s: { hull, day, dayV, yaw, pitch, dt, lift: wie weit zerlegt, traced: die Strahlen haben die Leuchten schon gestellt }. Gibt zurück, ob das Licht bereitsteht */
   function step(s) {
-    const day = s.day ? 1 : 0, h = mix(print(engine), day); if (h === last) still++; else { still = 0; last = h; }
+    U.apart.value = .9 * (s.lift || 0); const day = s.day ? 1 : 0, h = mix(print(engine), day); if (h === last) still++; else { still = 0; last = h; }
     if (plan) { spare.x.rebuild(3, 0, 0); spare.x.update(9, 9); spare.x.bounds(); const built = plan > 1; plan = null; const io = spare.io, key = mix(print(spare), day); if (key !== shown) { const have = spots(engine), need = new Set([...spots(spare)].filter(q => !have.has(q))); send(spare, [io[0], io[1], io[2], io[3], io[4], io[5], io[9], 0], day, built ? { need } : null, key); } } /* geht nur eine Tür auf, kommt das neue Licht sofort */
     else if (!s.idle && !busy && !next && still > 3 && h !== shown) send(engine, s.hull, day, null, h);
     if (slow) { const t = performance.now(); let r; do r = slow.next(); while (!r.done && performance.now() - t < 5); if (r.done) done(r.value); }

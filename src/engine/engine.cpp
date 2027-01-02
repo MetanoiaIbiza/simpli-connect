@@ -67,7 +67,7 @@ enum Mesh { SHELF80, BACK80, SHELF40, BACK40, SIDE, FRONT, FHALF, DOOR, BODY, WA
             GSHELF80, GBACK80, GSHELF40, GBACK40, GSIDE,
             TUBE80, TUBE80D, TUBE40, SEG40, SEG20, BASE, CAP, PLUG, CONN, CIN, COUT, HEAD, THREAD,
             CLIPS80, CLIPB80, CLIPS40, CLIPB40, CLIPG, HFRONT, HHALF, HDOOR, STRIP, LOCK,
-            PLATE, PLATER, BAR, JOINT, BRACKET, HINGE, SLIDEO, SLIDEC, SLIDEI, FOOT, ROLLC, ROLLB, BRAKEB, PLATEC, PLATEB, MESHES };
+            PLATE, PLATER, BAR, JOINT, BRACKET, HINGE, CUP, CLAMP, STAY, SLIDEO, SLIDEC, SLIDEI, FOOT, ROLLC, ROLLB, BRAKEB, PLATEC, PLATEB, MESHES };
 enum PartType { P_BASE, P_SEG40, P_SEG20, P_CAP, P_TUBE80, P_TUBE40, P_SHELF80, P_SHELF40, P_BACK80, P_BACK40, P_SIDE,
                 P_WALL, P_FLAP, P_FLAPUP, P_DRAWH, P_DRAWF, P_DOOR, P_TYPES };
 //                         Leiter----------  Rohre  Flächen Rückw. Seite Wand Fronten
@@ -98,9 +98,9 @@ static constexpr int most(int k) {
     case CIN: case COUT: return (MAXR + 1) * MAXC / 2;
     case SEG40: return seams * MAXR; case SEG20: case BASE: case CAP: return seams; case PLUG: case FOOT: case ROLLC: case ROLLB: case BRAKEB: case PLATEC: case PLATEB: return seams * 2;
     case FRONT: case HFRONT: case LOCK: case PLATE: case PLATER: return cells;
-    case STRIP: case HINGE: case SLIDEO: case SLIDEC: case SLIDEI: return cells * 4;
+    case STRIP: case HINGE: case CUP: case CLAMP: case SLIDEO: case SLIDEC: case SLIDEI: return cells * 4;
     case BAR: return cells * 8; case JOINT: return cells * 16;
-    default: return cells * 2;                       // Seiten, Funktionswände, Türen, halbe Fronten, Schubkästen, Winkel
+    default: return cells * 2;                       // Seiten, Funktionswände, Türen, halbe Fronten, Schubkästen, Winkel, Dämpferhalter
   }
 }
 /** Alle Sorten liegen hintereinander in einem Puffer, jede mit einem Viertel Reserve für Teile, die gerade gehen. Füße und Kappen haben doppelt Platz, weil beim Tauschen die alte und die neue Leiter zugleich da sind. */
@@ -120,7 +120,7 @@ struct Part {
   V3 pp, po; bool seen;                             // zuletzt berechnete Lage und die im Bild davor, für die Geschwindigkeit
   float ex, sep, fix, sl, sr;                       // zerlegt, Kleinteile abgehoben, Fortschritt des Verschraubens, Schraube links und rechts
   Q hq2; float flip;                                // Seitenwand dreht sich um, sobald ein Nachbar andockt
-  V3 arm, in, out; u8 kit, spare, foot, was; float fw; bool lead, swap, dealt;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, übrig (siehe unten), Füße, die vorigen und Zeit bis zum fertigen Wechsel, meldet das Andocken, löst eine andere ab. dealt: kommt aus dem Karussell
+  V3 arm, in, out; u8 kit, unit, spare, foot, was; float fw; bool lead, swap, dealt;  // Leiter: Abstand zum Drehpunkt ihres Flugs, Richtung beim Andocken und beim Gehen, Größe, 0 ganze Leiter oder ab 1 der Aufsatz darüber, übrig (siehe unten), Füße, die vorigen und Zeit bis zum fertigen Wechsel, meldet das Andocken, löst eine andere ab. dealt: kommt aus dem Karussell
 };
 /** Eine gerade Reihe von Spalten: from bis vor to, t Vierteldrehungen, left: links der Grundreihe. X: linker Rand in der Abwicklung, (x, z): derselbe Punkt im Raum */
 struct Run { short from, to; u8 t, left; float X, x, z; };
@@ -218,8 +218,9 @@ static void layout(const Grid &g) {
         if (!cr && !(wallAt(*k, 1) && rr && wallAt(*rr, 0))) slot(P_SIDE, {xr, ym, 0}, rr && hasSides(*rr) ? QI : QZ, r, c, k, 1);
       }
       int fit = k->type == DRAW1 ? SLIDES1 : k->type == DRAW2 ? SLIDES2 : k->type == FLAP ? FLAPS_DOWN : k->type == FLAPUP ? FLAPS_UP : HINGES;
+      // Links und rechts steht dasselbe Blech aufrecht, rechts um die Hochachse gedreht: glatte Seite ins Fach, Fenster der Klemmschrauben oben
       if (wallAt(*k, 0) && !shutL) slot(P_WALL, {xl, ym, 0}, QI, r, c, k, 0, fit);
-      if (wallAt(*k, 1) && !shutR) slot(P_WALL, {xr, ym, 0}, QZ, r, c, k, 1, fit);
+      if (wallAt(*k, 1) && !shutR) slot(P_WALL, {xr, ym, 0}, QY, r, c, k, 1, fit);
       if (k->type == FLAP) slot(P_FLAP, {x, ym, FZ}, QI, r, c, k);
       if (k->type == FLAPUP) slot(P_FLAPUP, {x, ym, FZ}, QZ, r, c, k);
       if (k->type == DRAW1) slot(P_DRAWF, {x, ym, FZ}, QI, r, c, k);
@@ -249,7 +250,7 @@ static V3 outwardLocal(const Part &p) {
     case P_FLAP: case P_FLAPUP: case P_DRAWH: case P_DRAWF: case P_DOOR: return {0, 0, 1};
     case P_BACK80: case P_BACK40: return {0, .05f, -.85f};
     case P_SIDE: return {sx * .55f, 0, .10f};
-    case P_WALL: return {sx * .16f, .0f, .34f};
+    case P_WALL: return {-sx * .16f, 0, .34f};      // ins eigene Fach: Zwei Wände an einer Leiter gehen auseinander statt durcheinander
     case P_SHELF80: case P_SHELF40: return {0, p.ao == 2 ? .42f : p.ao == 1 ? -.05f : .10f, .12f};
     case P_TUBE80: case P_TUBE40: return {0, .06f, p.sub ? .22f : -.22f};
     default: return {0, 0, 0};
@@ -435,13 +436,13 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
   }
   int free = 0; auto fresh = [&]() { while (free < MAXP && parts[free].alive) free++; if (free >= MAXP) return false; if (free >= nparts) nparts = free + 1; parts[free] = Part(); parts[free].alive = true; parts[free].foot = parts[free].was = (u8)feet; return true; };
   auto cap = [](Part &p, const Slot &s, const Part &q) { // Kappe auf dem Ende q einer Leiter: Sie gehört sofort dazu und macht jede Bewegung mit
-    p.type = P_CAP; p.row = s.row; p.col = s.col; p.sub = s.sub; p.wing = s.wing; p.kit = q.kit; p.in = q.in; p.home = s.p; p.hq = s.q; p.cq = q.cq; p.cs = q.cs; p.cp = q.cp + rot(mul(q.cq, conj(q.hq)), s.p - q.home) * q.cs; p.rgb = paint(0);
+    p.type = P_CAP; p.row = s.row; p.col = s.col; p.sub = s.sub; p.wing = s.wing; p.kit = q.kit; p.unit = q.unit; p.in = q.in; p.home = s.p; p.hq = s.q; p.cq = q.cq; p.cs = q.cs; p.cp = q.cp + rot(mul(q.cq, conj(q.hq)), s.p - q.home) * q.cs; p.rgb = paint(0);
     p.state = q.state; p.t = q.t; p.tc = q.tc; p.ts = q.ts; p.td = q.td; p.p0 = q.p0; p.p1 = q.p1; p.q0 = q.q0; p.q1 = q.q1; p.s0 = q.s0; p.off = q.off; p.vel = q.vel; p.seedv = q.seedv; p.dealt = q.dealt; p.arm = q.arm + (s.p - q.home); seat(p);
   };
   for (int i = 0; i < nslots; i++) {
     Slot &s = slots[i]; bool lad = ladder(s.type), flies = lad && (match[i] < 0 || parts[match[i]].group == 200); float ord = ORDER[s.type]; const Rig &g = rigs[flies ? rigOf[i] : 0]; V3 aim = flies ? g.hub : s.p; // aim: Ziel des Drehpunkts
     if (match[i] >= 0) {
-      Part &p = parts[at[i] = match[i]]; bool travel = p.group == 200; p.group = 0; p.spare = NEEDED; p.kit = s.kit;
+      Part &p = parts[at[i] = match[i]]; bool travel = p.group == 200; p.group = 0; p.spare = NEEDED; p.kit = s.kit; p.unit = s.unit;
       if (lad && same(p.hq, mul(s.q, QY))) flip(p, s.q);
       p.color = s.color; p.mat = s.mat; p.row = s.row; p.col = s.col; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing;
       if (travel) {
@@ -459,7 +460,7 @@ EXPORT(rebuild) void rebuild(int mode, int mr, int mc) {
       if (s.type == P_CAP) { cap(parts[free], s, parts[at[i - 1]]); at[i] = free; continue; }
       if (capped[s.col] != i) { cap(parts[free], s, parts[at[i - 1]]); parts[free].spare = OLD_CAP; if (!fresh()) break; } // bis der neue Aufsatz sitzt
     }
-    at[i] = free; Part &p = parts[free]; p.kit = s.kit; p.type = s.type; p.color = s.color; p.mat = s.mat; p.row = s.row; p.col = s.col; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing;
+    at[i] = free; Part &p = parts[free]; p.kit = s.kit; p.unit = s.unit; p.type = s.type; p.color = s.color; p.mat = s.mat; p.row = s.row; p.col = s.col; p.sub = s.sub; p.ao = s.ao; p.wing = s.wing;
     p.home = s.p; p.hq = s.q; p.rgb = paint(s.color); p.seedv = rnd(); p.cs = 1; p.cp = s.p; p.cq = s.q;
     float j = lad ? jitter[s.col] : p.seedv; V3 o = outward(p); if (lad) { p.seedv = j; p.arm = s.p - aim; p.in = g.in; p.swap = g.swap; p.lead = i == g.first; }
     V3 jj = lad ? jv[s.col] : V3{rs(), rs(), rs()};
@@ -500,6 +501,7 @@ EXPORT(carry) int carry() {
 EXPORT(set_targets) void set_targets(float explode, float hover) { explodeT = explode; hoverT = hover; }
 /** Zerlegen: wie weit die Teile seitlich und nach oben auseinanderfahren. Hochkant ist eher Platz in der Höhe. */
 static float spreadX = 1, spreadY = 1;
+static const float GAP = .24f;                       // so viel Luft ist zerlegt zwischen der Leiter und jedem Aufsatz darüber, zusammengebaut keine
 EXPORT(set_spread) void set_spread(float x, float y) { spreadX = x; spreadY = y; }
 /** Eine Teilesorte leuchten lassen. mask: Bit je PartType, color und mat: -1 für alle, bei Leitern ist color die Größe, v: Stärke */
 static unsigned markMask = 0; static int markColor = -1, markMat = -1; static float markV = 0;
@@ -533,6 +535,8 @@ static const V3 WHITE{1, 1, 1};
 // Gerechnet wird in der Ebene (y, z) eines Fachs mit unten angeschlagener Klappe; die obere ist ihr Spiegelbild.
 // Wie im Aufbauvideo zieht der Beschlag die Klappe beim Öffnen ein Stück nach vorn.
 static const float FLAP_A = 1.536f, FLAP_FWD = .058f, FLAP_UP_ = .0135f, FLAP_P = .181f;
+static const float DOOR_A = 1.52f, HINGE_Y[] = {.126f, -.120f}; // so weit geht eine Tür auf, Höhe ihrer zwei Scharniere über der Mitte des Fachs
+static const float CLAMP_Z[] = {.1384f, -.0752f};   // Fenster der zwei Klemmschrauben im Blech der Funktionswand, vorn und hinten
 static V3 flapPoint(float v, float y, float z) {     // Punkt der Front (y, z ab Frontmitte) im Fach
   float a = v * FLAP_A, c = cosf_(a), s = sinf_(a), dy = y + FLAP_P, dz = z + .004f;
   return {0, FLAP_UP_ * (1 - c) - FLAP_P + c * dy - s * dz, FZ + FLAP_FWD * s - .004f + s * dy + c * dz};
@@ -581,12 +585,16 @@ static void draw(const Part &p, float shade, float v, bool in) {
     case P_SIDE: if (glass) { one(GSIDE, tint, al); one(CLIPG, WHITE); } else one(SIDE, p.rgb); break;
     case P_WALL: {
       if (!in) break; one(WALL, WHITE); if (lite) break; one(HOLES, WHITE);
-      float sx = p.sub ? -1.f : 1.f, o = .06f * e; Q f = p.sub ? mul(p.cq, QZ) : p.cq, half = p.sub ? QZ : QI; // f = Lage des Fachs, x zeigt nach rechts
+      for (float z : CLAMP_Z) kid(CLAMP, {.6157f * .05f * e, -.788f * .05f * e, z}); // zwei Klemmschrauben, schräg von unten gegen die obere Sprosse
+      float sx = p.sub ? -1.f : 1.f, o = .06f * e; Q f = p.sub ? mul(p.cq, QY) : p.cq, half = p.sub ? QZ : QI; // f = Lage des Fachs, x zeigt nach rechts. Der Beschlag richtet sich nach dem Fach, nicht nach dem Blech
       auto hang = [&](int k, V3 off, Q r = QI, V3 z = WHITE) { put(k, p.cp + rot(f, V3{sx * (off.x + o), off.y, off.z}) * p.cs, mul(f, r), {z.x * p.cs, z.y * p.cs, z.z * p.cs}, WHITE, 1, 1, g, 1); };
       if (p.ao == SLIDES1 || p.ao == SLIDES2) for (int i = 0; i < p.ao; i++) { // Kugelauszug: außen fest, Käfig läuft den halben Weg
         float y = i ? .0361f : -.1474f, z = v * (p.ao == SLIDES1 ? PULL : i ? PULL_U : PULL_L); hang(SLIDEO, {0, y, 0}, half); hang(SLIDEC, {0, y, z * .5f}, half);
       }
-      if (p.ao == HINGES) for (int i = -1; i <= 1; i += 2) hang(HINGE, {0, i * .155f, .166f}, half);
+      if (p.ao == HINGES) { // zwei Topfscharniere auf den Lochgruppen A und C, ein Lenker verbindet den Arm mit dem Topf in der Tür
+        float w = v * DOOR_A, c = cosf_(w), n = sinf_(w), dx = (G.w[p.col] > .5f ? .0091f : .0078f) + .0213f * c + .0164f * n - .0271f, dz = .010f + .0213f * n - .0164f * c, L = sqrtf_(dx * dx + dz * dz), h = maxf(.001f, sqrtf_((1 + dz / L) / 2));
+        for (float y : HINGE_Y) { hang(HINGE, {0, y, 0}, half); hang(BAR, {.0271f, y, .1890f}, mul({0, sx * dx / L / (2 * h), 0, h}, {.70710678f, 0, 0, .70710678f}), {1, L, 1}); }
+      }
       if (p.ao == FLAPS_DOWN || p.ao == FLAPS_UP) {
         bool over = p.ao == FLAPS_UP; float m = over ? -1.f : 1.f; hang(over != (p.sub != 0) ? PLATER : PLATE, {0, 0, 0}, over ? QZ : QI);
         auto bar = [&](float x, V3 a, V3 b) { a.y *= m; b.y *= m; V3 d = b - a; float L = len(d), c = maxf(.001f, sqrtf_((1 + d.y / L) / 2)); hang(BAR, {x, a.y, a.z}, {d.z / L / (2 * c), 0, 0, c}, {1, L, 1}); };
@@ -594,17 +602,17 @@ static void draw(const Part &p, float shade, float v, bool in) {
         static const float H[2][5] = {{.0190f, -.150f, .128f, -.147f, .080f}, {.0218f, -.128f, .150f, -.123f, .080f}}; // zwei Hebelpaare
         for (auto &h : H) { V3 A{0, h[1], h[2]}, C = flapPoint(v, h[3], -.030f), J = elbow(A, C, h[4], .073f); bar(h[0], A, J); bar(h[0] + .0027f, J, C); pin(h[0], A); pin(h[0] + .001f, J); pin(h[0] + .002f, C); }
         if (over) { // Gasfeder drückt die Klappe nach oben
-          V3 A{0, .165f, .160f}, B = flapPoint(v, -.090f, -.012f), d = B - A; float L = len(d); d = d * (1 / L); float ny = d.y * m, nz = d.z; Q r{0, -nz * .70710678f, ny * .70710678f, .70710678f};
-          V3 a = A + d * .10f, b = B - d * ((L - .19f) / 2); hang(TUBE40, {.030f, a.y * m, a.z}, r, {.564f, .65f, .65f}); hang(TUBE40, {.030f, b.y * m, b.z}, r, {(L - .19f) / .3544f, .32f, .32f}); pin(.030f, A); pin(.030f, B);
+          V3 A{0, .1485f, .1513f}, B = flapPoint(v, -.090f, -.012f), d = B - A; float L = len(d); d = d * (1 / L); float ny = d.y * m, nz = d.z; Q r{0, -nz * .70710678f, ny * .70710678f, .70710678f};
+          V3 a = A + d * .10f, b = B - d * ((L - .19f) / 2); hang(TUBE40, {.030f, a.y * m, a.z}, r, {.564f, .65f, .65f}); hang(TUBE40, {.030f, b.y * m, b.z}, r, {(L - .19f) / .3544f, .32f, .32f}); hang(STAY, {0, A.y * m, A.z}, half); pin(.030f, B); // unten steckt sie auf dem Bolzen ihres Halters
         }
       }
       break; }
     case P_FLAP: case P_FLAPUP: case P_DRAWF: case P_DRAWH: {
       bool low = p.type == P_DRAWH, flap = p.type <= P_FLAPUP; one(low ? FHALF : FRONT, p.rgb); kid(low ? HHALF : HFRONT, {0, 0, e * .05f}); if (!in || lite) { if (in && !flap) kid(BODY, {0, low ? -.0078f : -.0991f, -.1887f}); break; }
-      for (int i = -1; i <= 1; i += 2) kid(STRIP, {i * .342f, 0, 0}, i < 0 ? QI : QZ, {1, low ? .485f : 1, 1});
+      if (low) for (int i = -1; i <= 1; i += 2) kid(STRIP, {i * .342f, 0, 0}, i < 0 ? QI : QZ, {1, .485f, 1}); // die hohe Front schließt innen mit ihrem eigenen Blech
       if (flap) { for (int i = -1; i <= 1; i += 2) kid(BRACKET, {i * (W80 / 2 - .0235f), -.135f, -.025f}, i < 0 ? QI : QZ); break; } // gilt für beide: die obere Front ist um 180 Grad gedreht
       float z = -e * .10f; kid(BODY, {0, low ? -.0078f : -.0991f, -.1887f + z}); for (int i = -1; i <= 1; i += 2) kid(SLIDEI, {i * W80 / 2, low ? -.05715f : -.1474f, -FZ + z}, i < 0 ? QI : QZ); break; }
-    case P_DOOR: one(DOOR, p.rgb); kid(HDOOR, {0, 0, e * .05f}); if (in && !lite) kid(STRIP, {-.1575f, 0, 0}); if (p.ao) kid(LOCK, {0, 0, e * .03f}); break;
+    case P_DOOR: one(DOOR, p.rgb); kid(HDOOR, {0, 0, e * .05f}); if (in && !lite) for (float y : HINGE_Y) kid(CUP, {-.1609f, p.sub ? -y : y, -.0074f}); if (p.ao) kid(LOCK, {0, 0, e * .03f}); break;
   }
 }
 
@@ -615,7 +623,7 @@ static void openPose(const Part &p, float v, V3 &pos, Q &q) {
   if (p.type == P_FLAP || p.type == P_FLAPUP) { float m = p.type == P_FLAP ? 1.f : -1.f; V3 c = flapPoint(v, 0, 0); pos = pos + W({0, c.y * m, c.z - FZ}); q = mul(axis(W({1, 0, 0}), m * v * FLAP_A), q); }
   if (p.type == P_DRAWF) pos = pos + W({0, 0, v * PULL});
   if (p.type == P_DRAWH) pos = pos + W({0, 0, v * (p.sub ? PULL_U : PULL_L)});
-  if (p.type == P_DOOR) { float s = p.sub ? 1.f : -1.f; Q t = axis({0, 1, 0}, s * v * 1.52f); V3 piv = W({s * .1822f, 0, .009f}); pos = pos + piv + rot(t, piv * -1.f); q = mul(t, q); }
+  if (p.type == P_DOOR) { float s = p.sub ? 1.f : -1.f; Q t = axis({0, 1, 0}, s * v * DOOR_A); V3 piv = W({s * .1822f, 0, .009f}); pos = pos + piv + rot(t, piv * -1.f); q = mul(t, q); }
 }
 /** Geschwindigkeit dieses Teils merken: Kantenglättung, Strahlen und Bewegungsunschärfe wandern damit mit. Nach carry rechnet dasselbe Bild ein zweites Mal ohne Zeit, da gilt der Weg seit dem Bild davor. */
 static void track(Part &p, float dt) {
@@ -638,6 +646,8 @@ EXPORT(update) int update(float dt, float colorRate) {
   static bool see[MAXR][MAXC]; float apart = maxf(explodeV, hoverV), rest = 1 - smooth(apart * 6); bool all = apart > 0 || explodeT > 0 || hoverT > 0;
   for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) see[r][c] = all || openV[r][c] > .0005f;
   for (int i = 0; i < nparts; i++) if (parts[i].alive && parts[i].state == FLY && isFront(parts[i].type)) see[parts[i].row][parts[i].col] = true;
+  static V3 shown[MAXR * MAXC * 2]; int nshown = 0; for (int i = 0; !all && i < nparts; i++) { const Part &p = parts[i]; if (p.alive && p.type == P_WALL && see[p.row][p.col]) shown[nshown++] = p.home; }
+  auto behind = [&](const Part &p) { for (int k = 0; k < nshown; k++) if (len(shown[k] - p.home) < .003f) return true; return false; }; // Durch die Fenster einer Funktionswand fällt der Blick auf die Wand des geschlossenen Nachbarfachs
   static bool loose[MAXC + 2]; for (bool &l : loose) l = false; // Naht, an der gerade getauscht wird: Dort sind die Schrauben heraus
   for (int i = 0; i < nparts; i++) { // Schwebt die passende Leiter neben ihrem Platz, macht die alte Platz
     const Part &f = parts[i]; if (!f.alive || f.type != P_BASE || f.state == LEAVE) continue; if (f.swap && !seated(f)) loose[f.col] = true;
@@ -692,7 +702,7 @@ EXPORT(update) int update(float dt, float colorRate) {
     float ex = p.ex = smooth(explodeV * 1.7f - .7f * (1 - ord / 6.f)); // Fronten zuerst, Leitern zuletzt
     if (ex > 0) {
       V3 rel = p.home - mid; bool lad = ladder(p.type); float w = clockT * .5f + p.seedv * 6;
-      V3 d{rel.x * .42f * spreadX, lad ? .06f + mid.y * .34f * (spreadY - 1) : p.home.y * .34f * spreadY + .02f, bent(G) ? rel.z * .42f * spreadX : 0}; d = d + V3{o.x * spreadX, o.y, o.z} * .62f;
+      V3 d{rel.x * .42f * spreadX, lad ? .06f + mid.y * .34f * (spreadY - 1) + p.unit * GAP : p.home.y * .34f * spreadY + .02f, bent(G) ? rel.z * .42f * spreadX : 0}; d = d + V3{o.x * spreadX, o.y, o.z} * .62f;
       if (!lad) d = d + V3{0, sinf_(w) * .008f, 0};
       pos = pos + d * ex; shade *= 1 - .85f * ex;
       if (!lad) q = mul(axis({p.type >= P_BACK80 ? sinf_(p.seedv * 40) * .3f : 0, sinf_(p.seedv * 90), 0}, ex * (.05f + .03f * sinf_(w * .8f))), q);
@@ -717,7 +727,8 @@ EXPORT(update) int update(float dt, float colorRate) {
       }
       if (ladder(p.type)) p.cp = p.cp + rot(mul(p.cq, conj(q)), p.arm) * p.cs; // vom Drehpunkt der Leiter zu diesem Stück
     } else { p.cp = pos; p.cq = q; }
-    track(p, dt); draw(p, clamp01(shade), p.state == REST ? openV[p.row][p.col] * rest : 0, p.state != REST || see[p.row][p.col]);
+    bool in = p.state != REST || see[p.row][p.col]; lite = !in && p.type == P_WALL && behind(p); // dort genügt das Blech
+    track(p, dt); draw(p, clamp01(shade), p.state == REST ? openV[p.row][p.col] * rest : 0, in || lite); lite = false;
   }
   for (int k = 0; k < ngoing; k++) draw(parts[going[k].i], going[k].shade, 0, true);
   while (nparts > 0 && !parts[nparts - 1].alive) nparts--;

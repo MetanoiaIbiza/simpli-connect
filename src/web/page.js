@@ -1,4 +1,4 @@
-// Unter dem Konfigurator geht die Seite weiter: Spiele, das Prinzip am eigenen Möbel, Ideen, Filme, Fragen, ganz unten der Fuß mit den Rechtstexten.
+// Unter dem Konfigurator geht die Seite weiter: zuerst der Shop mit drei Möbelideen, das Prinzip am eigenen Möbel, Filme, Fragen und zuletzt die Spiele, ganz unten der Fuß mit den Rechtstexten.
 // Am unteren Rand schaut immer ein Streifen davon heraus. Er ist die Oberkante der Seite selbst: antippen, hochziehen oder weiterrollen öffnet sie.
 // #below rollt und lässt in seiner Lücke (#gap) alle Griffe zur Bühne durch, erst #page nimmt sie an.
 import { $, esc, euro, icon, icons } from './ui.js'; import { LANG, T } from './i18n.js'; import { pieces } from './shop-data.js'; import { priceOf } from './shop.js'; import { FAQ } from './help.js'; import { CINE_ON, films, reels, BOOK, clock } from './film-data.js'; import * as D from './design.js';
@@ -16,22 +16,24 @@ const ideas = ['SR-SIDEBOARD-MIX-1x3', 'SR-KLARLINIE-80-2x3', 'SR-TREPPE-80-GEST
 const asks = [[0, 0], [0, 4], [1, 1], [2, 0], [2, 1], [2, 2], [3, 0]].map(([g, i]) => FAQ[g][1][i]);
 /** So weit ist das Fenster durchgerollt, wenn der erste, zweite und dritte Satz an der Reihe ist */
 export const CUES = [.26, .46, .66, .84];
+/** Adressen, die auf einen Abschnitt zeigen */
+export const PLACES = /^#(?:ideen|prinzip|filme|fragen|spiele|fuss)$/;
 
 /** Eine Zeile bricht am liebsten zwischen zwei Sätzen um */
 const lines = t => t.replace(/([.?!]) /g, '$1|').split('|').map(s => `<span>${s}</span>`).join(' ');
 
-const html = () => `${PLAY ? `<section id="spiele"><div class="in"><h2>${T('Drei Spiele aus echten Simpli-Modulen')}</h2></div>
-  <div class="regal">${games.map(([to, pic, c, name, text]) => `<a class="fach" href="${PLAY}#${to}"${near ? '' : ' target="_blank" rel="noopener"'} style="--c:${D.COLORS[c].hex}"><span class="bild"><img src="${SHOTS[pic]}" alt="" loading="lazy" decoding="async" width="1200" height="675"></span><span class="front"><b>${name}</b><small>${text}</small><i>${icon('play')}${T('Spielen')}</i></span></a>`).join('')}</div></section>` : ''}
+const html = () => `<section id="ideen"><div class="in"><h2>${lines(T('Eine gute Idee. Bereit für dein Zuhause.'))}</h2><button class="cta" data-go="shop">${T`Alle ${pieces.length} Möbel ansehen`}</button></div>
+  <div class="reihe">${ideas.map((p, i) => { const { w, h } = D.size(D.decode(p.code)); return `<button data-idea="${i}"><i><canvas width="0" height="0" aria-hidden="true"></canvas></i><span><b>${esc(p.name)}</b><small>${w} × ${h} cm</small><em>${euro(priceOf(p.code))}</em></span></button>`; }).join('')}</div></section>
 <section id="prinzip"><div class="blick"><h2>${lines(T('Das Prinzip ist klar. Was daraus wird, entscheidest du.'))}</h2><div class="frei"></div><ul>${parts.map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul></div></section>
-<section id="ideen"><div class="in"><h2>${lines(T('Eine gute Idee. Bereit für dein Zuhause.'))}</h2><button class="weiter" data-go="shop">${T`Alle ${pieces.length} Möbel ansehen`}</button></div>
-  <div class="reihe">${ideas.map((p, i) => { const { w, h } = D.size(D.decode(p.code)); return `<button data-idea="${i}"><canvas aria-hidden="true"></canvas><span><b>${esc(p.name)}</b><small>${w} × ${h} cm</small><em>${euro(priceOf(p.code))}</em></span></button>`; }).join('')}</div></section>
 ${CINE_ON ? `<section id="filme"><div class="in"><h2>${T('Filme und Aufbauanleitung')}</h2></div><div class="wand">${[['spot', 'filme/werbefilm.webp', reels.watch.rows[0].name, clock(films.werbefilm.secs)], ['steps', 'filme/aufbau.webp', reels.steps.name, clock(films.aufbau.secs)], ['book', 'heft/deckblatt.webp', BOOK.name, T`${BOOK.pages} Seiten`]].map(([k, pic, name, long]) => `<button data-film="${k}"><img src="${pic}" alt="" loading="lazy" decoding="async"><span>${icon(k === 'book' ? 'book' : 'play')}<b>${name}</b><small>${long}</small></span></button>`).join('')}</div></section>` : ''}
-<section id="fragen"><div class="in"><h2>${lines(T('Fragen? Antworten.'))}</h2><div class="liste">${asks.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}<p class="mehr"><button class="weiter" data-go="help">${T('Alle Fragen und die Hilfe')}</button></p></div></div></section>`;
+<section id="fragen"><div class="in"><h2>${lines(T('Fragen? Antworten.'))}</h2><div class="liste">${asks.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}<p class="mehr"><button class="weiter" data-go="help">${T('Alle Fragen und die Hilfe')}</button></p></div></div></section>
+${PLAY ? `<section id="spiele"><div class="in"><h2>${T('Drei Spiele aus echten Simpli-Modulen')}</h2></div>
+  <div class="regal">${games.map(([to, pic, c, name, text]) => `<a class="fach" href="${PLAY}#${to}"${near ? '' : ' target="_blank" rel="noopener"'} style="--c:${D.COLORS[c].hex}"><span class="bild"><img src="${SHOTS[pic]}" alt="" loading="lazy" decoding="async" width="1200" height="675"></span><span class="front"><b>${name}</b><small>${text}</small><i>${icon('play')}${T('Spielen')}</i></span></a>`).join('')}</div></section>` : ''}`;
 
-/** host: blocked() verbietet das Öffnen, whole() ob das ganze Möbel zu sehen ist, turn(auf) nach dem Umschalten, wake() zeichnet die Bühne einmal, peep(k, Fläche) das Fenster zur Bühne, dazu fill, pick, film, shop, help, legal, speak */
+/** host: blocked() verbietet das Öffnen, whole() ob das ganze Möbel zu sehen ist, idle() ob auf der Bühne gerade nichts los ist, turn(auf, fort) nach dem Umschalten (fort: nicht zurück zum Entwurf, sondern weiter in den Shop oder zu einer Idee), wake() zeichnet die Bühne einmal, peep(k, Fläche) das Fenster zur Bühne, dazu fill, pick, film, shop, help, legal, speak */
 export function createPage({ calm, host }) {
   const box = $('#below'), gap = $('#gap'), page = $('#page'), tab = $('#tab'), grip = $('#tab button'), main = $('#more'), cls = document.body.classList;
-  let p = 0, busy = false, view = null, inside = false, filled = '', wide = 0, drag = null, told = false;
+  let p = 0, busy = false, view = null, inside = false, due = 0, drag = null, told = false;
   const reach = () => gap.offsetHeight, top = e => page.offsetTop + e.offsetTop, on = () => p > .5;
 
   /** Der Inhalt entsteht erst, wenn ihn jemand braucht */
@@ -39,16 +41,17 @@ export function createPage({ calm, host }) {
     if (view) return; main.insertAdjacentHTML('afterbegin', html()); icons(main); const l = $('#prinzip'); view = { el: l, pane: l.querySelector('.blick'), free: l.querySelector('.frei'), says: [...l.querySelectorAll('li')] };
     for (const a of tab.querySelectorAll('nav a')) a.hidden = !$(a.getAttribute('href'));
   }
-  /** Die drei Ideen stehen im selben Maßstab nebeneinander, gezeichnet von der Bühne. Nach einem Wechsel von Tag und Nacht oder der Breite entstehen sie neu. */
+  /** Die drei Ideen stehen im selben Maßstab nebeneinander, gezeichnet von der Bühne, eine nach der anderen. Solange die Seite zu ist, wartet das, bis dort nichts los ist. So stehen sie meist schon da, wenn sie aufgeht. Nach einem Wechsel von Tag und Nacht oder der Größe entstehen sie neu. */
   function paint() {
-    const key = `${cls.contains('day')} ${box.clientWidth}`; if (key === filled) return; filled = key; const k = Math.min(devicePixelRatio || 1, 2);
-    main.querySelectorAll('[data-idea] canvas').forEach((cv, i) => setTimeout(() => { const r = cv.getBoundingClientRect(); if (key === filled && r.width > 40) host.fill([[cv, { code: ideas[cv.parentElement.dataset.idea].code, open: 0 }]], Math.round(r.width * k), Math.round(r.height * k)); }, 120 + 140 * i)); // nacheinander, damit das Rollen flüssig bleibt
+    clearTimeout(due); due = 0; if (!view) return; if (!p && !host.idle()) return later(400); const k = Math.min(devicePixelRatio || 1, 2);
+    for (const b of main.querySelectorAll('[data-idea]')) { const cv = b.querySelector('canvas'), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), is = `${cls.contains('day')} ${w} ${h}`; if (w < 40 || cv.dataset.is === is) continue; cv.dataset.is = is; host.fill([[cv, { code: ideas[b.dataset.idea].code, open: 0 }]], w, h); return later(140); }
   }
+  const later = ms => { due ||= setTimeout(paint, ms); };
   /** Zustand aus der Rollstrecke. p: 0 zu, 1 ganz auf. */
   function update() {
-    if (busy) return; const h = reach(), was = p, y = box.scrollTop; p = h > 0 ? Math.min(1, y / h) : 0; if (p > 0) furnish(); cls.toggle('down', p > .02); cls.toggle('under', p > .995); if (!p && was > 0) roll.tail = true; if (told !== on()) turn(); if (p > .995 && was <= .995) paint(); if (view) look(y);
+    if (busy) return; const h = reach(), was = p, y = box.scrollTop; p = h > 0 ? Math.min(1, y / h) : 0; if (p > 0) { furnish(); if (!was) paint(); } cls.toggle('down', p > .02); cls.toggle('under', p > .995); if (!p && was > 0) roll.tail = true; if (told !== on()) turn(); if (view) look(y);
   }
-  function turn() { told = on(); main.inert = !told; tab.classList.toggle('on', told); grip.setAttribute('aria-expanded', told); host.turn(told); }
+  function turn(gone) { told = on(); main.inert = !told; tab.classList.toggle('on', told); grip.setAttribute('aria-expanded', told); host.turn(told, gone); }
   /** Das Fenster zur Bühne: Kurz bevor es zu sehen ist, stellt sich die Bühne darauf ein, danach ist dort alles wie vorher */
   function look(y) {
     const H = box.clientHeight, a = top(view.el), b = a + view.el.offsetHeight, see = p > .995 && a - y < H + (y > reach() + 2 ? 90 : -1) && b - y > -90; if (see !== inside) { inside = see; if (!see) host.peep(null); } if (!see) return;
@@ -56,7 +59,7 @@ export function createPage({ calm, host }) {
   }
   /** Auf und zu als eine Bewegung, von jeder Stelle aus: Das ganze Rollfeld fährt, so wie es gerade steht. Was oben schon hinausgerollt war, bleibt abgeschnitten, und das Einrasten merkt davon nichts. */
   async function slide(up, to) {
-    const y = up ? to : box.scrollTop; busy = roll.tail = true; if (up) { box.scrollTop = y; cls.add('down'); p = 1; } else { p = 0; if (inside) host.peep(null, false, null, true); inside = false; cls.remove('under'); host.wake(); } turn(); if (up && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    const y = up ? to : box.scrollTop; busy = roll.tail = true; if (up) { box.scrollTop = y; cls.add('down'); p = 1; paint(); } else { p = 0; if (inside) host.peep(null, false, null, true); inside = false; cls.remove('under'); host.wake(); } turn(); if (up && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
     if (!calm) { page.style.pointerEvents = 'none'; const l = [{ transform: `translateY(${reach()}px)` }, { transform: 'none' }], m = box.animate(up ? l : l.reverse(), { duration: up ? 620 : 520, easing: up ? 'cubic-bezier(.2,.9,.25,1)' : 'cubic-bezier(.4,0,.15,1)', fill: 'both' }); await m.finished.catch(() => {}); if (!up) box.scrollTop = 0; m.cancel(); page.style.pointerEvents = ''; } else if (!up) box.scrollTop = 0;
     busy = false; p = -1; update(); if (!up && box.contains(document.activeElement)) grip.focus({ preventScroll: true });
   }
@@ -65,7 +68,7 @@ export function createPage({ calm, host }) {
   function close() { if (!busy && on()) slide(false); }
   const go = id => on() ? $(id) && box.scrollTo({ top: Math.min(box.scrollHeight - box.clientHeight, id === '#page' ? reach() : top($(id)) - tab.offsetHeight + 1), behavior: calm ? 'auto' : 'smooth' }) : open(id);
   /** Etwas aus der Seite fliegt auf die Bühne: Das Blatt blendet aus, statt zu fahren */
-  function leave() { host.peep(null); inside = false; cls.remove('under', 'down'); cls.add('off'); busy = true; p = 0; turn(); setTimeout(() => { box.scrollTop = 0; busy = false; update(); requestAnimationFrame(() => cls.remove('off')); }, calm ? 0 : 460); }
+  function leave() { host.peep(null); inside = false; cls.remove('under', 'down'); cls.add('off'); busy = true; p = 0; turn(true); setTimeout(() => { box.scrollTop = 0; busy = false; update(); requestAnimationFrame(() => cls.remove('off')); }, calm ? 0 : 460); }
 
   /** Tasten auf der offenen Seite: blättern, an den Anfang, ans Ende. Gerollt wird von hier aus, weil Chrome bei „Ende“ über das Blatt hinaus zielt und dann an dessen Anfang einrastet. Wer oben noch weiter nach oben will, kommt zurück zum Konfigurator. */
   const jump = { to: 0, at: -1e9 };
@@ -94,10 +97,10 @@ export function createPage({ calm, host }) {
     box.scrollTo({ top: to, behavior: calm ? 'auto' : 'smooth' }); const wait = () => { if (Math.abs(box.scrollTop - to) < 2 || performance.now() - t0 > 900) return snap(true); requestAnimationFrame(wait); }; wait();
   });
 
-  box.addEventListener('scroll', update, { passive: true }); new ResizeObserver(() => { if (wide !== box.clientWidth) { wide = box.clientWidth; filled = ''; } update(); if (on() && !busy) paint(); }).observe(box);
+  box.addEventListener('scroll', update, { passive: true }); new ResizeObserver(() => { update(); later(60); }).observe(box);
   grip.addEventListener('click', () => on() ? close() : open()); const end = $('#fuss > p'); end.innerHTML = lines(end.textContent); $('#jahr').textContent = new Date().getFullYear(); for (const b of page.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === LANG);
-  if (!PLAY || !CINE_ON) tab.querySelector('.u').textContent = PLAY ? T('Spiele, Fragen, Impressum') : T('Ideen, Fragen, Impressum'); for (const a of page.querySelectorAll('#fuss a[href^="#"]')) a.hidden = !(a.getAttribute('href') === '#spiele' ? PLAY : CINE_ON);
-  (window.requestIdleCallback || (f => setTimeout(f, 3e3)))(() => furnish(), { timeout: 9e3 });
+  if (!CINE_ON) tab.querySelector('.u').textContent = T('Shop, Fragen, Impressum'); for (const a of page.querySelectorAll('#fuss a[href^="#"]')) a.hidden = !(a.getAttribute('href') === '#spiele' ? PLAY : CINE_ON);
+  (window.requestIdleCallback || (f => setTimeout(f, 3e3)))(() => { furnish(); later(0); }, { timeout: 9e3 });
   // Die Rechtstexte gehen als Fenster auf, auch aus dem Shop. Mit gedrückter Taste öffnet sich die eigene Seite des Textes.
   addEventListener('click', e => { const b = e.target.closest?.('a[data-law]'); if (!b || near && (e.ctrlKey || e.metaKey || e.shiftKey)) return; e.preventDefault(); host.legal(b.dataset.law); });
   page.addEventListener('click', e => {
@@ -106,7 +109,7 @@ export function createPage({ calm, host }) {
     ({ shop: () => { leave(); host.shop(); }, help: host.help, top: () => go('#page'), plan: close })[q.go]?.();
   });
   return {
-    open, close, go, leave, wheel, key, get on() { return on() || !!busy; }, /** offen oder auf dem Weg dorthin */ get up() { return told; }, get p() { return p; }, get busy() { return !!busy; },
+    open, close, go, leave, wheel, key, /** Tag und Nacht haben gewechselt: Die Bilder der Ideen ziehen nach */ paint: () => later(60), get on() { return on() || !!busy; }, /** offen oder auf dem Weg dorthin */ get up() { return told; }, get p() { return p; }, get busy() { return !!busy; },
     /** Die Seite deckt die Bühne ganz zu, dann muss niemand zeichnen */
     get covers() { return !busy && p > .995 && !inside; },
   };

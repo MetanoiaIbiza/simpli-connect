@@ -3,8 +3,9 @@
 Aufruf:  python -I src/blender/import_parts.py <Ordner mit den GLB-Dateien> <Korpus.blend> <Zielordner>
          Die Originaldateien und die fertige .blend liegen absichtlich nicht in diesem öffentlichen Repository.
 Jedes Teil wird aus dem CAD-Netz herausgelöst, verschweißt, auf wenige Dreiecke gebracht, an seine
-Achse gesetzt und bekommt den Umgebungsschatten eingebacken. Nichts wird nachgebaut, außer den
-Lochbildern und Beschlägen der Funktionswand: Sie fehlen im CAD und folgen den Aufbauvideos.
+Achse gesetzt und bekommt den Umgebungsschatten eingebacken. Nichts wird nachgebaut, außer dem, was
+im CAD fehlt: Das Innenblech der Fronten, die Löcher der Funktionswand und ihre Beschläge setzt zum
+Schluss bleche.py ein.
 Koordinaten: x = Breite, y = Höhe, z = Tiefe (vorne +z), Meter.
 """
 import bpy, bmesh, json, math, os, struct, sys
@@ -121,9 +122,6 @@ def pack(objs, path):
 def box(c, s):
     v = np.array([[c[0]+s[0]*x/2, c[1]+s[1]*y/2, c[2]+s[2]*z/2] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
     f = [(0,1,3),(0,3,2),(4,6,7),(4,7,5),(0,4,5),(0,5,1),(2,3,7),(2,7,6),(0,2,6),(0,6,4),(1,5,7),(1,7,3)]; return v, np.array(f)
-def disc(c, r, n=8, up='x', s=1):
-    a = np.arange(n)*2*math.pi/n; u, w = np.cos(a)*r, np.sin(a)*r; v = np.stack([np.zeros(n), u, w], 1)
-    f = np.array([(0, i, i+1) if s > 0 else (0, i+1, i) for i in range(1, n-1)]); return v+np.array(c), f
 def rod(a, b, r, n=12, cap=True):
     a, b = np.array(a, float), np.array(b, float); d = b-a; d /= np.linalg.norm(d); u = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0]); u /= np.linalg.norm(u); w = np.cross(d, u)
     t = np.arange(n)*2*math.pi/n; ring = np.outer(np.cos(t), u)*r+np.outer(np.sin(t), w)*r; v = np.concatenate([a+ring, b+ring])
@@ -269,32 +267,9 @@ for tag, w in (('80', .735), ('40', .365)):
     finish('clipB'+tag, move(turn(corners(w, .365), math.pi/2, 'x'), z=GH-SX/2)); finish('gshelf'+tag, move(box((0, 0, 0), (w, SX, .365)), y=GH+.0002)); finish('gback'+tag, move(box((0, 0, 0), (w, .365, SX)), z=GH+.0002))
 finish('clipG', move(turn(corners(.365, .365), math.pi/2, 'z'), x=-GH+SX/2)); finish('gside', move(box((0, 0, 0), (SX, .365, .365)), x=-GH-.0002))
 
-# ---------- Funktionswand: Blech aus dem CAD, Löcher und Sicken nach dem Aufbauvideo ----------
-W = center(at(pick(drawers, 1300, (-.3638, .2322, None)), x=-W80/2), 'yz'); xi = np.sort(np.unique(np.round(W[0][:, 0], 5))); xo = xi[0]; BLACK = []
-def holes():
-    out = []; g = []
-    for z in (.166, -.166):
-        s = 1 if z > 0 else -1
-        for y, dz, r in ((.158, 0, 2), (.158, .012, 2), (.133, 0, 2), (.133, .012, 2), (.062, 0, 1.6), (.050, 0, 1.6), (.050, .010, 1.6), (.034, 0, 3.4), (-.088, .012, 1.6), (-.100, 0, 1.6), (-.112, 0, 1.6), (-.128, .012, 1.6), (-.140, 0, 2), (-.140, .012, 2), (-.165, 0, 2), (-.165, .012, 2)): g.append((z-s*dz, y, r/1000))
-    g += [(.03, -.135, .0022), (-.09, .03, .0018), (.05, .168, .0045), (-.07, .168, .0045)]
-    for z, y, r in g: n = 6 if r < .0021 else 10; out += [disc((xo+.0015, y, z), r, n, s=1), disc((xo-.0002, y, z), r, n, s=-1)]
-    return join(*out)
-def bead(z, y=.012, h=.095, w=.0034, t=.0016):
-    x = xo+.0011; v = np.array([(x, y-h, z), (x, y+h, z), (x, y-h+.006, z-w), (x, y+h-.006, z-w), (x, y-h+.006, z+w), (x, y+h-.006, z+w), (x+t, y-h+.012, z), (x+t, y+h-.012, z)])
-    return v, np.array([(0,6,2),(2,6,7),(2,7,3),(3,7,1),(0,4,6),(4,5,7),(4,7,6),(5,1,7)])[:, ::-1]
-Wh = holes(); finish('wall', join(slim(W, 240), bead(-.075), bead(.062)), 60, size(W)); finish('wallh', Wh)
-
-# ---------- Beschläge nach den Aufbauvideos: Platte, Hebel, Winkel, Scharnier ----------
-x0 = xo+.0032
-def spring(a, b, r, n):
-    a, b = np.array(a), np.array(b); return join(*[rod(a+(b-a)*(i/n), a+(b-a)*((i+.55)/n), r, 7) for i in range(n)])
-finish('plate', join(box((x0+.0012, -.1335, .008), (.0024, .096, .322)), box((x0+.0045, -.0875, .008), (.0066, .0018, .322)), box((x0+.0045, -.1795, .008), (.0066, .0018, .322)), spring((x0+.008, -.118, .078), (x0+.008, -.112, -.062), .0042, 15), rod((x0, -.118, .080), (x0+.013, -.118, .080), .004, 8), rod((x0, -.150, .128), (x0+.015, -.150, .128), .0055, 10), rod((x0, -.128, .150), (x0+.015, -.128, .150), .0055, 10),
-    *[join(rod((x0+.0024, y, z), (x0+.0042, y, z), .0048, 8)) for y in (-.108, -.160) for z in (-.140, .155)]), 34)
-finish('slots', join(*[box((x0+.0026, y, z), (.0004, h, l)) for y, z, h, l in ((-.100, -.085, .010, .080), (-.100, .030, .010, .070), (-.150, -.030, .018, .020), (-.150, .060, .018, .020), (-.150, -.110, .018, .020))]))
+# ---------- Zugstange und Gelenk der Beschläge, der Rest kommt aus bleche.py ----------
 finish('bar', join(box((0, .5, 0), (.0026, 1, .0115))), 34)
 finish('joint', join(rod((-.004, 0, 0), (.004, 0, 0), .0068, 12)), 34)
-finish('bracket', join(box((0, 0, 0), (.0022, .040, .034)), box((.013, 0, .0165), (.026, .044, .0022)), rod((.018, .013, .0154), (.018, .013, .0190), .0038, 8), rod((.018, -.013, .0154), (.018, -.013, .0190), .0038, 8)), 34)
-finish('hinge', join(box((.0095, 0, -.026), (.0030, .034, .044)), box((.013, 0, .002), (.012, .030, .016)), rod((.013, -.017, .012), (.013, .017, .012), .0042, 10), *[rod((.0108, y, z), (.0126, y, z), .0040, 8) for y in (-.0095, .0095) for z in (-.018, -.036)]), 34)
 
 # ---------- Requisiten für die Raumansicht (keine SIMPLI-Teile) ----------
 def lathe(prof, seg=36):
@@ -314,7 +289,7 @@ bow = [(0, .02, 0)]+[(.42-.42*math.cos(math.pi*i/28), 1.45+.42*math.sin(math.pi*
 finish('lampstem', join(*[rod(a, b, .009, 10) for a, b in zip(bow, bow[1:])], lathe([(.15, 0), (.15, .021), (.146, .025), (.001, .025)], 44)), 60)
 
 # ---------- Gemeinsamer Atlas und gebackener Umgebungsschatten ----------
-PAINT = ['shelf80', 'back80', 'shelf40', 'back40', 'side', 'front', 'fhalf', 'door', 'body', 'wall']; HOLES = {'slots': 'plate'}; DARK = ['wallh', 'slots']
+PAINT = ['shelf80', 'back80', 'shelf40', 'back40', 'side', 'front', 'fhalf', 'door', 'body']
 bpy.ops.object.select_all(action='DESELECT')
 for n in PAINT: OBJ[n].data.uv_layers.new(name='ao'); OBJ[n].select_set(True)
 bpy.context.view_layer.objects.active = OBJ[PAINT[0]]
@@ -323,8 +298,8 @@ bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.003, area_
 bpy.ops.object.mode_set(mode='OBJECT')
 for n, ob in OBJ.items():
     if n in PAINT: continue
-    x = (2/SIZE, 2/SIZE) if n not in DARK else (7/SIZE, 2/SIZE); uv = ob.data.uv_layers.new(name='ao')                       # weißer Fleck, schwarzer Fleck
-    for l in uv.data: l.uv = x
+    uv = ob.data.uv_layers.new(name='ao')
+    for l in uv.data: l.uv = (2/SIZE, 2/SIZE)                                                                                # weißer Fleck, daneben liegt ein schwarzer
     if n.startswith('tube'):                                                                                                 # im Rohr ist es dunkel
         for f in ob.data.polygons:
             for i in f.loop_indices:
@@ -354,7 +329,7 @@ for t, w in (('80', W80), ('40', W40)):
     ao = np.minimum(ao, bake(frame(w, t)+[(s, (0, 0, 0), I), (b, (0, P/2, -D), I)]+sides, [(s, (0, P, 0), I)]))
 fr = frame(W80, '80')
 for h, f, p in (('hfront', 'front', (0, P/2, D)), ('hhalf', 'fhalf', (0, P/2+.093, D)), ('hdoor', 'door', (-.1837, P/2, D))): ao = np.minimum(ao, bake(fr+[(h, p, I)], [(f, p, I)]))
-for n in ('body', 'wall'): ao = np.minimum(ao, bake([], [(n, (0, 0, 0), I)]))
+ao = np.minimum(ao, bake([], [('body', (0, 0, 0), I)]))
 k = np.array([1, 4, 6, 4, 1], np.float32)/16                                                                                 # leicht glätten gegen Rauschen
 for ax in (0, 1): ao = sum(np.roll(ao, i-2, ax)*k[i] for i in range(5))
 ao[:5, :5] = 1; ao[:5, 5:10] = 0
@@ -362,9 +337,10 @@ img = bpy.data.images.new('atlas', SIZE, SIZE); img.colorspace_settings.name = '
 img.filepath_raw = OUT+'/ao.png'; img.file_format = 'PNG'; img.save()
 
 # ---------- Ausgabe: parts.bin (kompakt, siehe src/web/parts.js) und die Blender-Datei ----------
-for a, b in HOLES.items():
-    bpy.ops.object.select_all(action='DESELECT'); OBJ[a].select_set(True); OBJ[b].select_set(True); bpy.context.view_layer.objects.active = OBJ[b]; bpy.ops.object.join(); del OBJ[a]
-total = pack(OBJ, OUT+'/parts.bin')
+pack(OBJ, OUT+'/parts.bin'); sys.path.insert(0, HERE); import bleche
+vorher = bleche.lies(OUT+'/parts.bin'); fertig = bleche.einbauen(vorher, np.clip(ao, 0, 1).astype(float)); bleche.schreib(fertig, OUT+'/parts.bin'); alt = {k['n']: b for k, b in vorher}
+for k, b in fertig:                                                                                                          # dieselben Netze auch in die Blender-Datei
+    if alt.get(k['n']) != b: bpy.data.objects.remove(OBJ.pop(k['n'])) if k['n'] in OBJ else None; finish(k['n'], bleche.netz((k, b))[:2])
 for o in OBJ.values(): o.hide_render = False; o.data.materials.clear()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'simpli-parts.blend'), compress=True)
-print('Teile', len(OBJ), 'Dreiecke', total, 'Bytes', os.path.getsize(OUT+'/parts.bin'), 'Schatten min/mittel', ao.min(), ao.mean())
+print('Teile', len(OBJ), 'Dreiecke', sum(k['i'] for k, _ in fertig)//3, 'Bytes', os.path.getsize(OUT+'/parts.bin'), 'Schatten min/mittel', ao.min(), ao.mean())

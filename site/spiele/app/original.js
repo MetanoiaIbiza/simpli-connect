@@ -11,7 +11,7 @@ export const LACK = Object.fromEntries(COLORS.map((c, i) => [c.key, { i, hex: c.
 export const lack = k => LACK[k] || LACK[COLORS[nr(k)].key];
 
 // Metallanteil, Rauheit, Lack (nimmt die Modulfarbe an), Grundfarbe: Werte aus src/web/scene.js
-const STOFF = { paint: [0, 0.4, 1, '#ffffff'], chrome: [1, 0.17, 0, '#d9dbdf'], steel: [0.3, 0.46, 0, '#b2b6bd'], inlay: [0.3, 0.46, 0, '#b2b6bd'], cast: [0.72, 0.5, 0, '#8d8f92'], foot: [0, 0.6, 0, '#0b0b0c'], glass: [0, 0.07, 1, '#ffffff'] };
+const STOFF = { paint: [0, 0.4, 1, '#ffffff'], chrome: [1, 0.17, 0, '#d9dbdf'], steel: [0.3, 0.46, 0, '#b2b6bd'], inlay: [0.3, 0.46, 0, '#b2b6bd'], cast: [0.72, 0.5, 0, '#8d8f92'], foot: [0, 0.6, 0, '#0b0b0c'], messing: [1, 0.3, 0, '#e0bf79'], glass: [0, 0.07, 1, '#ffffff'] };
 const LEITER = new Set(['base', 'seg40', 'seg20', 'cap', 'plug', 'foot']);
 const M = new T.Matrix4(), C = new T.Color();
 

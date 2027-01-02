@@ -4,7 +4,7 @@ export const MESHES = ['shelf80','back80','shelf40','back40','side','front','fha
   'gshelf80','gback80','gshelf40','gback40','gside',
   'tube80','tube80d','tube40','seg40','seg20','base','cap','plug','conn','cin','cout','head','thread',
   'clipS80','clipB80','clipS40','clipB40','clipG','hfront','hhalf','hdoor','strip','lock',
-  'plate','plater','bar','joint','bracket','hinge','slideO','slideC','slideI','foot','rolle_c','rolle_b','bremse_b','teller_c','teller_b'];
+  'plate','plater','bar','joint','bracket','hinge','cup','clamp','stay','slideO','slideC','slideI','foot','rolle_c','rolle_b','bremse_b','teller_c','teller_b'];
 export const PARTS = ['base','seg40','seg20','cap','tube80','tube40','shelf80','shelf40','back80','back40','side','wall','flap','flapup','drawh','drawf','door'];
 /** Raster der echten Bauteile in Metern: Spaltenbreiten, Ebene, halbe Tiefe, Achse der untersten Rohre */
 export const W80 = .75, W40 = .38, H = .38, H20 = .20, Z = .19, Y0 = .0473;

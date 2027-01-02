@@ -1,7 +1,7 @@
 // Zählt der C++-Kern dieselben Teile wie die Original-Stückliste? 400 zufällige Möbel.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { createEngine, PARTS, base } from '../src/web/engine.js';
-import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice, widen, roomy, swaps, mend, cost } from '../src/web/design.js'; import { first } from '../src/web/chain.js';
+import { valid, bom, encode, decode, carouselTypes, START, LOW, lifted, own, tall, fitsLow, lowSpots, stack, tidy, size, bent, clone, footPrice, widen, roomy, swaps, mend, cost } from '../src/web/design.js'; import { first } from '../src/web/chain.js'; import { readParts } from '../src/web/parts.js';
 let s = 11; const rnd = n => (s = (s * 48271) % 2147483647) % n;
 export function random() {
   const low = !rnd(3), cols = Array.from({ length: 1 + rnd(6) }, () => { const w = rnd(3) ? 80 : 40; return { w, cells: Array.from({ length: 1 + rnd(low ? 2 : 5) }, () => { const m = rnd(3) ? 0 : 1 + rnd(3), l = carouselTypes(w, m); return { t: l[rnd(l.length)], c: rnd(7), m }; }) }; });
@@ -94,7 +94,8 @@ test('Code hin und zurück', () => { for (let i = 0; i < 100; i++) { const d = r
 // ---------- Leitern sind ganze, fertige Teile ----------
 const LAD = ['base', 'seg40', 'seg20', 'cap', 'foot', 'plug'].map(n => engine.meshes.find(m => m.name === n));
 const pt = (m, i, x, y, z) => [0, 1, 2].map(k => m[i * 16 + k] * x + m[i * 16 + 4 + k] * y + m[i * 16 + 8 + k] * z + m[i * 16 + 12 + k]), gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-/** Hängt jedes gezeichnete Leiterstück starr an seinem Nachbarn? Gibt den Fehler zurück oder null. */
+const GAP = .24; let seams = []; // Luft über der ganzen Leiter und über jedem Aufsatz, wie sie dieses Bild zeigt
+/** Hängt jedes gezeichnete Leiterstück starr an seinem Nachbarn? Zerlegt darf zwischen einer Leiter und jedem Aufsatz Luft sein, aber nur genau entlang der Holme. Gibt den Fehler zurück oder null. */
 function loose(feet = true) {
   const [base, seg40, seg20, cap, foot, plug] = LAD.map(m => Array.from({ length: engine.count[m.k] }, (_, i) => ({ at: (x, y, z) => pt(m.matrix, i, x, y, z), n: m.name })));
   const segs = [...seg40.map(s => ({ ...s, h: .38 })), ...seg20.map(s => ({ ...s, h: .20 }))], O = q => q.at(0, 0, 0), ON = [...segs, ...cap], fits = (a, b, dy) => gap(a.at(0, dy, 0), O(b)) < 1e-3 && gap(a.at(0, dy, .19), b.at(0, 0, .19)) < 1e-3; // gleiche Lage und gleiche Drehung
@@ -102,7 +103,8 @@ function loose(feet = true) {
   for (const [host, small] of feet ? [[base, foot], [cap, plug]] : [[cap, plug]]) for (const h of host) for (const s of [-1, 1]) if (!small.some(q => gap(O(q), h.at(0, 0, s * .19)) < 1e-3)) return `${small[0].n} sitzt nicht an der Leiter`;
   for (const b of base) if (!segs.some(s => fits(b, s, 0))) return 'Fußstück ohne Leiter';
   for (const c of cap) if (!segs.some(s => fits(s, c, s.h))) return 'Kappe ohne Leiter';
-  for (const s of segs) if (!ON.some(q => fits(s, q, s.h)) && !segs.some(q => q !== s && gap(s.at(0, s.h, 0), O(q)) < .03)) return `${s.n} ist oben offen`; // außer der Aufsatz sitzt gleich
+  const minus = (a, b) => a.map((v, i) => v - b[i]), above = (s, q, near) => { const o = O(s), up = minus(s.at(0, 1, 0), o), k = up.reduce((n, v) => n + v * v, 0), v = minus(O(q), s.at(0, s.h, 0)), a = v.reduce((n, w, i) => n + w * up[i], 0) / k; return q !== s && a > 0 && a < GAP + (near || 1e-4) && Math.hypot(...v.map((w, i) => w - a * up[i])) < (near || 1e-3) && (near || gap(minus(q.at(0, 0, .19), O(q)), minus(s.at(0, 0, .19), o)) < 1e-3) ? a : 0; };
+  seams = []; for (const s of segs) if (!ON.some(q => fits(s, q, s.h)) && !segs.some(q => q !== s && gap(s.at(0, s.h, 0), O(q)) < .03)) { const a = Math.max(...segs.map(q => above(s, q))); if (a) seams.push(a); else if (!segs.some(q => above(s, q, .03))) return `${s.n} ist oben offen`; } // außer der Aufsatz sitzt gleich, zerlegt mit etwas Luft
   return null;
 }
 test('Leitern fliegen, stehen und gehen nur als ganzes, fertiges Teil', () => {
@@ -230,6 +232,39 @@ test('Einen 20er-Aufsatz gibt es nur auf 40 und 80 cm, nie ein 20er-Aufbaumodul'
   assert.equal(encode(decode('A430430C430430A430430X')), 'A430430e30C430430A430430', 'Eckfeld und erste Spalte des Flügels tragen nie einen');
 });
 /** Möbel aus lauter 80er-Rahmen mit diesen Spaltenhöhen in cm */
+// ---------- Zerlegt: die ganze Leiter und jeder 40er-Aufsatz für sich ----------
+const NOMINAL = { SIM001: 40, SIM060: 60, SIM002: 80, SIM100: 100, SIM003: 120, SIM004: 160, SIM005: 200 };
+/** Jede Leiter von unten nach oben gelesen. Was ohne Luft aufeinander sitzt, ist eine Baugruppe: [200, 40, 40] ist die 2-m-Leiter mit zwei einzelnen Aufsätzen */
+function units() {
+  const [base, seg40, seg20, cap] = LAD.map(m => Array.from({ length: engine.count[m.k] }, (_, i) => (x, y, z) => pt(m.matrix, i, x, y, z))), segs = [...seg40.map(at => ({ at, h: .38, cm: 40 })), ...seg20.map(at => ({ at, h: .20, cm: 20 }))], on = p => segs.find(s => gap(s.at(0, 0, 0), p) < 1e-3);
+  return base.map(b => {
+    const out = [], o = b(0, 0, 0), up = b(0, 1, 0).map((v, i) => v - o[i]); let p = o, s = on(p); assert.ok(s, 'Fußstück ohne Leiter');
+    while (s) { let cm = 0; for (; s; s = on(p)) { cm += s.cm; p = s.at(0, s.h, 0); } out.push(cm); s = on(p.map((v, i) => v + up[i] * GAP)); if (s) p = s.at(0, 0, 0); }
+    assert.ok(cap.some(c => gap(c(0, 0, 0), p) < 1e-3), 'Die Kappe sitzt nicht auf der obersten Baugruppe'); return out;
+  });
+}
+const pull = (on, n = 260) => { engine.x.set_targets(on, 0); for (let i = 0; i < n; i++) engine.x.update(.03, 8); }, shot = () => LAD.map(m => Array.from(m.matrix.subarray(0, engine.count[m.k] * 16)));
+const same = (a, b) => a.every((l, k) => l.length === b[k].length && l.every((v, i) => Math.abs(v - b[k][i]) < 1e-3)), text = l => l.map(u => u.join('+')).sort().join(' ');
+test('Ein 40er-Stück der Leiter ist ein unten offenes U: zwei Holme, die einzige Sprosse oben', () => {
+  const g = readParts(new Uint8Array(readFileSync(new URL('../src/assets/parts.bin', import.meta.url)))), rungs = n => { // Höhen, in denen das Netz die Mitte zwischen den Holmen kreuzt
+    const p = g[n].attributes.position, ix = g[n].index.array, l = []; for (let i = 0; i < ix.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const u = ix[i + a], v = ix[i + b], zu = p.getZ(u), zv = p.getZ(v); if (zu * zv < 0) l.push(p.getY(u) + (p.getY(v) - p.getY(u)) * zu / (zu - zv)); } return l; };
+  const top = rungs('seg40'), low = rungs('base'); assert.ok(top.length > 20 && Math.min(...top) > .34 && Math.max(...top) < .40, `Sprosse des Aufsatzes ${Math.min(...top)} bis ${Math.max(...top)}`); assert.ok(low.length > 20 && Math.max(...low) < .06, 'die unterste Sprosse gehört zur ganzen Leiter');
+});
+test('Zerlegt bleibt die Leiter bis 2 m am Stück, jeder 40er-Aufsatz hängt mit Luft für sich darüber, zusammengebaut sitzt alles bündig', () => {
+  const free = /* bei geraden Möbeln kennt man jede Leiter */ l => Array.from({ length: l.length + 1 }, (_, b) => Math.max(l[b - 1] ?? 0, l[b] ?? 0)).map(h => h <= 200 ? [h] : [200, ...Array((h - 200) / 40).fill(40)]);
+  const check = (d, want) => {
+    settle(d); const code = encode(d), still = shot(), q = ordered(d), n = Object.keys(NOMINAL).reduce((n, id) => n + q[id], 0); assert.equal(loose(), null, code); assert.equal(seams.length, 0, `${code}: zusammengebaut ohne Luft`);
+    pull(1); assert.equal(loose(), null, code); assert.equal(seams.length, q.SIM001A, `${code}: eine Fuge je Aufsatz`); for (const a of seams) assert.ok(Math.abs(a - GAP) < 1e-3, `${code}: Luft ${a}`);
+    const l = units(); if (want) assert.equal(text(l), text(want), code); assert.equal(l.length, n, code); assert.equal(engine.count[MESH.base], n, code); assert.equal(engine.count[MESH.cap], n, `${code}: je Leiter eine Kappe`); assert.equal(engine.count[MESH.foot], 2 * n, `${code}: nur die Füße der ganzen Leiter`);
+    for (const [id, cm] of Object.entries(NOMINAL)) assert.equal(l.filter(u => u[0] === cm).length, q[id], `${code}: ${id}`); assert.ok(l.every(u => u.slice(1).every(h => h === 40) && (u.length < 2 || u[0] === 200)), `${code}: ${text(l)}`);
+    for (let k = 0; k < 24; k++) { engine.x.set_targets(rnd(2) ? 1 : rnd(100) / 100, 0); for (let i = 1 + rnd(14); i > 0; i--) engine.x.update(1 / 60, 8); assert.equal(loose(), null, `${code}: mitten im Hin und Her`); } // vor, zurück, schnell gewechselt
+    pull(0); assert.equal(loose(), null, code); assert.equal(seams.length, 0, `${code}: wieder zusammen`); assert.ok(same(shot(), still), `${code}: nach dem Zusammenbau wieder genau am Platz`); return q.SIM001A;
+  };
+  for (const l of [[40], [60], [80], [100], [120], [160], [200], [240], [280], [320], [360], [400], [80, 240, 160], [240, 280, 320, 200], [100, 80, 240], [320, 40, 280], [40, 60, 40]]) { const d = skyline(l); assert.ok(valid(d), l.join()); check(d, free(l)); }
+  const kinds = [0, 0, 0], grow = d => { for (const c of d.cols) if (rnd(2) && !lifted(c)) for (let n = rnd(6); n > 0 && c.cells.length < 9; n--) stack(c, { t: 4, c: rnd(7), m: 0 }); tidy(d); return valid(d) ? d : null; }; let parts = 0;
+  for (let i = 0; i < 6000 && kinds.some(n => n < 30); i++) { const k = rnd(3); if (kinds[k] >= 30) continue; let d = nook(k); d = d && grow(d); if (!d) continue; kinds[k]++; parts += check(d); } // Eckmöbel, auch gestufte mit gemeinsamen Leitern
+  assert.ok(kinds.every(n => n === 30) && parts > 60, [...kinds, parts].join());
+});
 const skyline = l => ({ cols: l.map(h => ({ w: 80, cells: [...Array.from({ length: h / 40 | 0 }, () => ({ t: 4, c: 3, m: 0 })), ...(h % 40 ? [{ t: LOW, c: 3, m: 0 }] : [])] })) });
 test('Leitern mit 60 und 100 cm stehen nur neben gleich großen oder kleineren Spalten, nie neben einer größeren', () => {
   let yes = 0, no = 0; const H = [40, 60, 80, 100, 120, 160]; // alle Möbel mit ein bis vier Spalten
