@@ -1,0 +1,19 @@
+{
+  "name": "simpli-connect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SIMPLI Connect: 3D-Konfigurator für Desktop und Smartphone",
+  "scripts": {
+    "engine": "tools/build-engine.sh",
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "esbuild": "^0.28.2",
+    "three": "^0.186.1",
+    "uqr": "^0.1.3"
+  }
+}

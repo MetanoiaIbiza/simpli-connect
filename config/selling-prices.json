@@ -1,0 +1,443 @@
+{
+ "observedAt": "2026-10-29",
+ "context": {
+  "currency": "EUR",
+  "country": "DE",
+  "taxRate": 19
+ },
+ "articles": {
+  "SIM001": {
+   "sku": "SIM001",
+   "net": 16,
+   "gross": 19.04,
+   "taxRate": 19
+  },
+  "SIM001A": {
+   "sku": "SIM001a",
+   "net": 16,
+   "gross": 19.04,
+   "taxRate": 19
+  },
+  "SIM002": {
+   "sku": "SIM002",
+   "net": 24,
+   "gross": 28.56,
+   "taxRate": 19
+  },
+  "SIM003": {
+   "sku": "SIM003",
+   "net": 30,
+   "gross": 35.7,
+   "taxRate": 19
+  },
+  "SIM005": {
+   "sku": "SIM005",
+   "net": 45,
+   "gross": 53.55,
+   "taxRate": 19
+  },
+  "SIM006": {
+   "sku": "SIM006",
+   "net": 6.95,
+   "gross": 8.27,
+   "taxRate": 19
+  },
+  "SIM007": {
+   "sku": "SIM007",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-white": {
+   "sku": "SIM010",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-grey": {
+   "sku": "SIM010-grey",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-yellow": {
+   "sku": "SIM010-yellow",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-blue": {
+   "sku": "SIM010-blue",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-green": {
+   "sku": "SIM010-green",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-orange": {
+   "sku": "SIM010-orange",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM010-red": {
+   "sku": "SIM010-red",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM011-white": {
+   "sku": "SIM011",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM011-grey": {
+   "sku": "SIM011-grey",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM011-yellow": {
+   "sku": "SIM011-yellow",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM011-blue": {
+   "sku": "SIM011-blue",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM011-green": {
+   "sku": "SIM011-green",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM011-orange": {
+   "sku": "SIM011-orange",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM011-red": {
+   "sku": "SIM011-red",
+   "net": 22,
+   "gross": 26.18,
+   "taxRate": 19
+  },
+  "SIM012s": {
+   "sku": "SIM014B",
+   "net": 26,
+   "gross": 30.94,
+   "taxRate": 19
+  },
+  "SIM018": {
+   "sku": "SIM018",
+   "net": 160,
+   "gross": 190.4,
+   "taxRate": 19
+  },
+  "SIM018-gray": {
+   "sku": "SIM018-front-grey",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM018-blue": {
+   "sku": "SIM018-front-blue",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM018-yellow": {
+   "sku": "SIM018-front-yellow",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM018-green": {
+   "sku": "SIM018-front-green",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM018-orange": {
+   "sku": "SIM018-front-orange",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM019-white": {
+   "sku": "SIM019-white",
+   "net": 40,
+   "gross": 47.6,
+   "taxRate": 19
+  },
+  "SIM019-orange": {
+   "sku": "SIM019-orange",
+   "net": 45,
+   "gross": 53.55,
+   "taxRate": 19
+  },
+  "SIM019-red": {
+   "sku": "SIM019-red",
+   "net": 45,
+   "gross": 53.55,
+   "taxRate": 19
+  },
+  "SIM019-yellow": {
+   "sku": "SIM019-yellow",
+   "net": 45,
+   "gross": 53.55,
+   "taxRate": 19
+  },
+  "SIM023": {
+   "sku": "SIM023",
+   "net": 25,
+   "gross": 29.75,
+   "taxRate": 19
+  },
+  "SIM025-white": {
+   "sku": "SIM025-white",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM025-gray": {
+   "sku": "SIM025-grey",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM025-blue": {
+   "sku": "SIM025-blue",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM025-yellow": {
+   "sku": "SIM025-yellow",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM025-orange": {
+   "sku": "SIM025-orange",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM025-green": {
+   "sku": "SIM025-green",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM029": {
+   "sku": "SIM029",
+   "net": 35,
+   "gross": 41.65,
+   "taxRate": 19
+  },
+  "SIM030": {
+   "sku": "SIM030",
+   "net": 12,
+   "gross": 14.28,
+   "taxRate": 19
+  },
+  "SIM004": {
+   "sku": "SIM004",
+   "net": 38,
+   "gross": 45.22,
+   "taxRate": 19
+  },
+  "SIM060": {
+   "sku": "SIM060",
+   "net": 25,
+   "gross": 29.75,
+   "taxRate": 19
+  },
+  "SIM100": {
+   "sku": "SIM100",
+   "net": 30,
+   "gross": 35.7,
+   "taxRate": 19
+  },
+  "SIM014": {
+   "sku": "SIM014",
+   "net": 26,
+   "gross": 30.94,
+   "taxRate": 19
+  },
+  "SIM014K": {
+   "sku": "SIM014K",
+   "net": 26,
+   "gross": 30.94,
+   "taxRate": 19
+  },
+  "SIM015": {
+   "sku": "SIM015",
+   "net": 35,
+   "gross": 41.65,
+   "taxRate": 19
+  },
+  "SIM015K": {
+   "sku": "SIM015K",
+   "net": 35,
+   "gross": 41.65,
+   "taxRate": 19
+  },
+  "SIM013": {
+   "sku": "SIM015B",
+   "net": 35,
+   "gross": 41.65,
+   "taxRate": 19
+  },
+  "SIM018-front-white": {
+   "sku": "SIM018-front-white",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM018-front-red": {
+   "sku": "SIM018-front-red",
+   "net": 20,
+   "gross": 23.8,
+   "taxRate": 19
+  },
+  "SIM019-grey": {
+   "sku": "SIM019-grey",
+   "net": 40,
+   "gross": 47.6,
+   "taxRate": 19
+  },
+  "SIM019-green": {
+   "sku": "SIM019-green",
+   "net": 45,
+   "gross": 53.55,
+   "taxRate": 19
+  },
+  "SIM019-blue": {
+   "sku": "SIM019-blue",
+   "net": 45,
+   "gross": 53.55,
+   "taxRate": 19
+  },
+  "SIM032-white": {
+   "sku": "SIM032-white",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM032-grey": {
+   "sku": "SIM032-grey",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM032-red": {
+   "sku": "SIM032-red",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM032-orange": {
+   "sku": "SIM032-orange",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM032-green": {
+   "sku": "SIM032-green",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM032-blue": {
+   "sku": "SIM032-blue",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM032-yellow": {
+   "sku": "SIM032-yellow",
+   "net": 52,
+   "gross": 61.88,
+   "taxRate": 19
+  },
+  "SIM031": {
+   "sku": "SIM031",
+   "net": 18.5,
+   "gross": 22.02,
+   "taxRate": 19
+  },
+  "SIM033": {
+   "sku": "SIM033",
+   "net": 18.5,
+   "gross": 22.02,
+   "taxRate": 19
+  },
+  "SIM101": {
+   "sku": "SIM101",
+   "net": 8.5,
+   "gross": 10.12,
+   "taxRate": 19
+  },
+  "SIM0004": {
+   "sku": "SIM0004",
+   "net": 2,
+   "gross": 2.38,
+   "taxRate": 19
+  },
+  "SIM0009": {
+   "sku": "SIM0009",
+   "net": 1.5,
+   "gross": 1.79,
+   "taxRate": 19
+  },
+  "SIM0011": {
+   "sku": "SIM0011",
+   "net": 4.5,
+   "gross": 5.36,
+   "taxRate": 19
+  },
+  "SIM094": {
+   "sku": "SIM094",
+   "net": 0.5,
+   "gross": 0.6,
+   "taxRate": 19
+  },
+  "SIM1000a": {
+   "sku": "SIM1000a",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM1000b": {
+   "sku": "SIM1000b",
+   "net": 15,
+   "gross": 17.85,
+   "taxRate": 19
+  },
+  "SIM025-red": {
+   "sku": "SIM025-red",
+   "net": 55,
+   "gross": 65.45,
+   "taxRate": 19
+  },
+  "SIM001B": {
+   "sku": "SIM001b",
+   "net": 12.8,
+   "gross": 15.23,
+   "taxRate": 19,
+   "observedAt": "2026-10-30T11:30:52.9321155Z"
+  }
+ }
+}

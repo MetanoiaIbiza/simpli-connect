@@ -1,0 +1,2 @@
+// PNG der Ausblicke als WebP ablegen: node webp.mjs <Quellordner> <Zielordner>
+import sharp from 'sharp'; import { readdirSync } from 'node:fs'; const [src, out] = process.argv.slice(2); for (const f of readdirSync(src).filter(f => f.endsWith('.png'))) { const i = await sharp(`${src}/${f}`).removeAlpha().webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(`${out}/${f.replace('.png', '.webp')}`); console.log(f, (i.size / 1024).toFixed(0), 'KB'); }
