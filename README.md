@@ -63,9 +63,18 @@ python -I src/blender/import_details.py <Ordner mit den GLB-Dateien> src/assets/
 Nach dem ersten Skript `parts.bin` nach `src/assets` kopieren und `ao.png` dort als `ao.webp` speichern. Raster der Originalteile: 75 oder 38 cm breit, 38 cm hoch und tief. Funktionswand-Lochung, Klappenmechanik und Scharniere sind nach den Aufbauvideos ergänzt, weil sie in den GLB-Dateien fehlen.
 
 ## Veröffentlichen (Cloudflare Workers)
+Die Testadresse holt sich neue Stände selbst aus dem Zweig `testadresse`. Alles, was dort landet, geht ohne weitere Rückfrage online, deshalb kommt nur ein freigegebener Stand dorthin:
+
+```sh
+git push origin <Commit>:testadresse
+```
+
+Von Hand geht es weiterhin:
+
 ```sh
 npx wrangler deploy    # lädt site/ hoch, Adresse: simpli-connect.<Konto>.workers.dev
 ```
+
 `src/host/worker.js` schickt die Filme aus `site/intro` und `site/filme` abschnittsweise, sonst spielt Safari sie nicht ab und niemand kann darin springen. Eine Datei darf höchstens 25 MB haben. `src/host/_headers` sperrt die Testadresse für Suchmaschinen (`noindex`); vor dem Umzug auf die eigene Domain in beiden Dateien entfernen.
 
 Die Kasse ist noch nicht verbunden: Der Warenkorb rechnet und merkt sich alles auf dem Gerät, bestellt wird nichts.
